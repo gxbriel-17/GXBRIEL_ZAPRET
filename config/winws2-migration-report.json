@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "target_engine": "winws2",
+  "note": "No automatic winws1-to-winws2 guessing. Translate and verify each profile before WORK.",
+  "profiles": [
+    {
+      "SourcePath": "profiles/work/general (ALT).bat",
+      "SourceBucket": "work",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "05e87b4d2797b7414ef94c087b3fb6e4ad547a1d4c2d75344b7c224c17da18d1"
+    },
+    {
+      "SourcePath": "profiles/work/general (ALT11).bat",
+      "SourceBucket": "work",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "265ded85fdd75de203de9b1fd6216fdcacb1bc420ea39c30220464bb5e098255"
+    },
+    {
+      "SourcePath": "profiles/work/general (ALT9).bat",
+      "SourceBucket": "work",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "ca601b4a97200a3694e75b40d232b08c9acc1e9f29f2f00a19cc3169abd7cb3d"
+    },
+    {
+      "SourcePath": "profiles/work/general v9.2 (ALT).bat",
+      "SourceBucket": "work",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "bd12f589198967454c1f3c2bd4410eab5b77d0efa6879906261d8301d80b22ef"
+    },
+    {
+      "SourcePath": "profiles/work/reference general (ALT11).bat",
+      "SourceBucket": "work",
+      "Status": "BROKEN",
+      "Reason": "duplicate_legacy_strategy",
+      "DuplicateOf": "profiles/work/general (ALT11).bat",
+      "Fingerprint": "265ded85fdd75de203de9b1fd6216fdcacb1bc420ea39c30220464bb5e098255"
+    },
+    {
+      "SourcePath": "profiles/work/UltimateFix v9.2.bat",
+      "SourceBucket": "work",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "1dff0b00b252a58eb1df366df56ba0f03d37a21e2bc7cee03ddbbf891a9703e7"
+    },
+    {
+      "SourcePath": "profiles/broken/broad syndata (ALT5).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "b8a84021fa14cddda99c1cbd7ac6797ccf823ce1a99a45c62667a2e81085806c"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT10).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "11efbcb2b33049011860cf307385a9406a446e761ce9a352c43c8c96219d6f14"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT12).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "2a2384addf1becf072e037f93aa84bb095b464a1bbd2f0ac5ffba0e1e1f2ab5a"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT13).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "af8a7f17d31935e6ad8d0377c64f33fd0bf1df21d9542f99e78684a77b1dd7e1"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT14).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "911978e2d53db26a505f70459a1197dbd4430806d055dc1d7e1511788f1082ea"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT2).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "85139e5e5420eadb752cd0af9b6375ad7225775c3b7be79ef593923b6959e0d3"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT3).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "0efbed7253dac2e337012d6a5fb291ea119df78ba46f2b4652b1e358ecc7196d"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT4).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "67697914dc086c2eb234d7cb2ebf045e7360976b490f92d24fb72ed0bdf9ed67"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT5).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "duplicate_legacy_strategy",
+      "DuplicateOf": "profiles/broken/broad syndata (ALT5).bat",
+      "Fingerprint": "b8a84021fa14cddda99c1cbd7ac6797ccf823ce1a99a45c62667a2e81085806c"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT6).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "75d95a7f87ecd3f606c3a7de46e1373bce9d9dda760d239376233874fbc9a387"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT7).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "1484c11c519518d25b8172780d47d875a244b273baa1678ef406de067ce1b106"
+    },
+    {
+      "SourcePath": "profiles/broken/general (ALT8).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "862f95d33332689a6fee90b88590f6f90320bb321a6943e378723d9585c36f2d"
+    },
+    {
+      "SourcePath": "profiles/broken/general (FAKE TLS AUTO ALT3).bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "f292e8185b8b806f50466fff1624ad9e2ff36629aaf0be67fee8eb0d79957d37"
+    },
+    {
+      "SourcePath": "profiles/broken/preset_russia.bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "ec90454050821b48be7ae416f2e3f926ff60dd7ff06a63307295ff7997906df6"
+    },
+    {
+      "SourcePath": "profiles/broken/youtube-optimized.bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "54368d8cf4e7467aa024f40f98a8758d1e9bf40ee4fb0800616abae129a71acf"
+    },
+    {
+      "SourcePath": "profiles/broken/youtube-quic-killer.bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "0f93277d330092a5750647b5ea951edc9b258a9a44599406b649a734ce102f66"
+    },
+    {
+      "SourcePath": "profiles/broken/YoutubeFix v9.3.bat",
+      "SourceBucket": "broken",
+      "Status": "BROKEN",
+      "Reason": "legacy_winws1_requires_manual_translation",
+      "DuplicateOf": null,
+      "Fingerprint": "deb5763df9bb799ca9a738e9791afafea51fb15f0210bbfc97e603731084c039"
+    }
+  ]
+}

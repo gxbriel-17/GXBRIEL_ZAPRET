@@ -1,0 +1,231 @@
+﻿[
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Bound",
+        "localAddress":  "::",
+        "localPort":  58597,
+        "remoteAddress":  "::",
+        "remotePort":  0,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  10,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Established",
+        "localAddress":  "::1",
+        "localPort":  58597,
+        "remoteAddress":  "::1",
+        "remotePort":  35783,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  10,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Bound",
+        "localAddress":  "0.0.0.0",
+        "localPort":  58603,
+        "remoteAddress":  "0.0.0.0",
+        "remotePort":  0,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  13,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Listening",
+        "localAddress":  "127.0.0.1",
+        "localPort":  24563,
+        "remoteAddress":  "0.0.0.0",
+        "remotePort":  0,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  5,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Established",
+        "localAddress":  "192.168.0.108",
+        "localPort":  58577,
+        "remoteAddress":  "104.18.124.108",
+        "remotePort":  443,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  5,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Established",
+        "localAddress":  "192.168.0.108",
+        "localPort":  58603,
+        "remoteAddress":  "44.211.101.99",
+        "remotePort":  443,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  5,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Established",
+        "localAddress":  "192.168.0.108",
+        "localPort":  63096,
+        "remoteAddress":  "54.211.132.71",
+        "remotePort":  443,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+                                 "account-public-service-prod03.ol.epicgames.com",
+                                 "weighted-account-service-prod.ol.epicgames.com",
+                                 "weighted-account-service-prod-public.faef.live.use1a.on.epicgames.com"
+                             ],
+        "confidence":  "high",
+        "firstSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  1,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "EpicGamesLauncher",
+        "pid":  14584,
+        "protocol":  "TCP",
+        "state":  "Established",
+        "localAddress":  "192.168.0.108",
+        "localPort":  63082,
+        "remoteAddress":  "54.225.217.234",
+        "remotePort":  443,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+                                 "datarouter.cfef.live.use1a.on.epicgames.com",
+                                 "datarouter.ol.epicgames.com",
+                                 "datarouter-weighted.ol.epicgames.com"
+                             ],
+        "confidence":  "high",
+        "firstSeen":  "2026-08-27T15:55:31.7451489+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  2,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "Launcher",
+        "pid":  11672,
+        "protocol":  "UDP",
+        "state":  "Bound",
+        "localAddress":  "0.0.0.0",
+        "localPort":  61163,
+        "remoteAddress":  "",
+        "remotePort":  null,
+        "remoteKind":  "unknown",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-08-27T15:55:03.8778182+03:00",
+        "lastSeen":  "2026-08-27T15:55:43.9305965+03:00",
+        "observationCount":  10,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    }
+]

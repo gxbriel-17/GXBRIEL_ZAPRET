@@ -1,0 +1,28 @@
+﻿total normalized endpoints: 0
+total raw live_trace records: 0
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 0
+established count: 0
+syn-sent count: 0
+unique IP count: 0
+unique domain count: 0
+unique port count: 0
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 0
+top ports:
+top domains:
+top IPs:
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-telegram-domains.txt
+  ips: output\apptrace-telegram-ips.txt
+  ports: output\apptrace-telegram-ports.txt
+  syn-sent: output\apptrace-telegram-syn-sent.txt
+  established: output\apptrace-telegram-established.txt
+  endpoints csv: output\apptrace-telegram-endpoints.csv
+  endpoints json: output\apptrace-telegram-endpoints.json
+  summary: output\apptrace-telegram-summary.txt

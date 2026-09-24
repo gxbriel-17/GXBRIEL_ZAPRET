@@ -1,0 +1,28 @@
+﻿total normalized endpoints: 12
+total raw live_trace records: 12
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 3
+established count: 1
+syn-sent count: 0
+unique IP count: 0
+unique domain count: 0
+unique port count: 0
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 5
+top ports:
+top domains:
+top IPs:
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-blitz-domains.txt
+  ips: output\apptrace-blitz-ips.txt
+  ports: output\apptrace-blitz-ports.txt
+  syn-sent: output\apptrace-blitz-syn-sent.txt
+  established: output\apptrace-blitz-established.txt
+  endpoints csv: output\apptrace-blitz-endpoints.csv
+  endpoints json: output\apptrace-blitz-endpoints.json
+  summary: output\apptrace-blitz-summary.txt

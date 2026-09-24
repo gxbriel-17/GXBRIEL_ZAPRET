@@ -1,0 +1,43 @@
+﻿total normalized endpoints: 124
+total raw live_trace records: 124
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 30
+established count: 24
+syn-sent count: 0
+unique IP count: 10
+unique domain count: 3
+unique port count: 2
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 9
+top ports:
+443	40
+5223	2
+top domains:
+clientconfig.rpg.riotgames.com	4
+euw-red.lol.sgp.pvp.net	4
+sieve.services.riotcdn.net	4
+top IPs:
+104.18.34.3	8
+104.16.56.40	6
+104.18.40.25	6
+104.18.156.37	4
+104.18.36.199	4
+104.18.41.183	4
+172.64.153.253	4
+104.16.119.50	2
+104.16.56.21	2
+172.65.252.238	2
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-lol-auth-failure-domains.txt
+  ips: output\apptrace-lol-auth-failure-ips.txt
+  ports: output\apptrace-lol-auth-failure-ports.txt
+  syn-sent: output\apptrace-lol-auth-failure-syn-sent.txt
+  established: output\apptrace-lol-auth-failure-established.txt
+  endpoints csv: output\apptrace-lol-auth-failure-endpoints.csv
+  endpoints json: output\apptrace-lol-auth-failure-endpoints.json
+  summary: output\apptrace-lol-auth-failure-summary.txt

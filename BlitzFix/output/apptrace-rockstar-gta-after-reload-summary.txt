@@ -1,0 +1,41 @@
+﻿total normalized endpoints: 74
+total raw live_trace records: 74
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 11
+established count: 5
+syn-sent count: 0
+unique IP count: 4
+unique domain count: 8
+unique port count: 1
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 12
+top ports:
+443	23
+top domains:
+daily-cloudcode-pa.googleapis.com	9
+dns.gravityless.space	9
+edgedl.me.gvt1.com	9
+lh3.googleusercontent.com	9
+msedge.b.tlu.dl.delivery.mp.microsoft.com	9
+www.googleapis.com	9
+connect.epicgames.dev	4
+weighted-epic-connect-manager-prod.epicgames.dev	4
+top IPs:
+87.106.90.13	9
+104.18.125.108	8
+44.219.100.11	4
+192.81.241.101	2
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-rockstar-gta-after-reload-domains.txt
+  ips: output\apptrace-rockstar-gta-after-reload-ips.txt
+  ports: output\apptrace-rockstar-gta-after-reload-ports.txt
+  syn-sent: output\apptrace-rockstar-gta-after-reload-syn-sent.txt
+  established: output\apptrace-rockstar-gta-after-reload-established.txt
+  endpoints csv: output\apptrace-rockstar-gta-after-reload-endpoints.csv
+  endpoints json: output\apptrace-rockstar-gta-after-reload-endpoints.json
+  summary: output\apptrace-rockstar-gta-after-reload-summary.txt

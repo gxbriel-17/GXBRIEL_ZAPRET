@@ -1,0 +1,61 @@
+﻿{
+    "ipset_russia_updated":  false,
+    "ipset_discord_updated":  false,
+    "ipset_discord_source":  "bundled",
+    "list_community_updated":  false,
+    "rebuild":  {
+                    "SelectedLists":  [
+                                          "list-discord.txt",
+                                          "list-youtube.txt",
+                                          "list-google.txt",
+                                          "list-cloudflare.txt",
+                                          "list-lol.txt",
+                                          "list-user.txt"
+                                      ],
+                    "SelectedListCount":  6,
+                    "UltimateEntries":  286,
+                    "UltimatePath":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\lists\\list-ultimate.txt"
+                },
+    "manifest":  {
+                     "selected_txt":  {
+                                          "path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\lists\\selected.txt",
+                                          "exists":  true,
+                                          "bytes":  103,
+                                          "last_write":  "2026-07-17T11:59:00"
+                                      },
+                     "list_ultimate":  {
+                                           "path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\lists\\list-ultimate.txt",
+                                           "exists":  true,
+                                           "bytes":  6742,
+                                           "last_write":  "2026-09-10T20:31:32"
+                                       },
+                     "list_community":  {
+                                            "path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\lists\\list-community.txt",
+                                            "exists":  false,
+                                            "bytes":  0,
+                                            "last_write":  null
+                                        },
+                     "ipset_russia":  {
+                                          "path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\lists\\ipset-russia.txt",
+                                          "exists":  false,
+                                          "bytes":  0,
+                                          "last_write":  null
+                                      },
+                     "ipset_discord":  {
+                                           "path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\lists\\ipset-discord.txt",
+                                           "exists":  true,
+                                           "bytes":  12008,
+                                           "last_write":  "2026-09-10T20:09:25"
+                                       },
+                     "selected_lists":  [
+                                            "list-discord.txt",
+                                            "list-youtube.txt",
+                                            "list-google.txt",
+                                            "list-cloudflare.txt",
+                                            "list-lol.txt",
+                                            "list-user.txt"
+                                        ],
+                     "selected_list_count":  6,
+                     "list_ultimate_entries":  286
+                 }
+}

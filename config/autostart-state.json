@@ -1,0 +1,13 @@
+{
+    "autostart_profile_path":  "g:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\general (ALT).bat",
+    "status":  "ON",
+    "autostart_method":  "task",
+    "entry_name":  "GXBRIEL_ZAPRET_Autostart",
+    "entry_command":  "\"{0}\\profiles\\bin\\winws.exe\" @\"g:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\config\\managed-winws-options.txt\"",
+    "previous_profile":  "UltimateFix v9.2",
+    "options_file":  "g:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\config\\managed-winws-options.txt",
+    "installed_at":  "2026-09-14T16:52:22",
+    "replaced_previous":  true,
+    "autostart_enabled":  true,
+    "autostart_profile":  "general (ALT)"
+}

@@ -1,0 +1,8 @@
+﻿dns.gravityless.space
+e9560.d.akamaiedge.net
+gamedownloads.rockstargames.com
+gamedownloads-rockstargames.edgekey.net
+msedge.b.tlu.dl.delivery.mp.microsoft.com
+patches.rockstargames.com
+patches-rockstargames-com.edgekey.net
+rgl-prod.ros.rockstargames.com

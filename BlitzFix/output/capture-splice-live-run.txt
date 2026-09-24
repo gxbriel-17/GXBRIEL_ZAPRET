@@ -1,0 +1,30 @@
+GXBRIEL SPLICE ENDPOINT CAPTURE
+Duration: 90 seconds
+Play several loops and one-shots in Splice while capture is running.
+
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+PowerShell source: enabled
+tcpvcon source: found
+TCPView import: not found
+OutputDir: G:\!VS_MY_PROJECT\!ZAPRET_GXBRIEL\GXBRIEL_ZAPRET\BlitzFix\output
+InputPath: G:\!VS_MY_PROJECT\!ZAPRET_GXBRIEL\GXBRIEL_ZAPRET\BlitzFix\input\tcpview-splice-raw.txt
+External list sync: disabled
+Tracing Splice for 90s...
+NEW IP: 85.215.212.37
+NEW PORT: 443
+NEW IP: 35.157.63.229
+[t+004s/90s] processes=7 endpoints=19 newIPs=2 newDomains=0 newPorts=1 tcpvcon=skipped
+[t+009s/90s] processes=7 endpoints=19 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+[t+016s/90s] processes=7 endpoints=19 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+[t+025s/90s] processes=7 endpoints=19 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+[t+036s/90s] processes=7 endpoints=19 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+[t+049s/90s] processes=7 endpoints=19 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+[t+063s/90s] processes=7 endpoints=19 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+[t+081s/90s] processes=7 endpoints=20 newIPs=0 newDomains=0 newPorts=0 tcpvcon=skipped
+
+Done.
+Endpoints CSV: output\apptrace-splice-endpoints.csv
+Summary: output\apptrace-splice-summary.txt
+
+No new Splice exclusions were required.
+Trace saved to: G:\!VS_MY_PROJECT\!ZAPRET_GXBRIEL\GXBRIEL_ZAPRET\BlitzFix\output\apptrace-splice-domains.txt

@@ -1,0 +1,15 @@
+﻿cdn.discordapp.com
+clientconfig.rpg.riotgames.com
+discord.com
+discord.gg
+discord.media
+discordapp.com
+entitlements.auth.riotgames.com
+euc1-red.pp.sgp.pvp.net
+euw-red.lol.sgp.pvp.net
+gateway.discord.gg
+images-ext-1.discordapp.net
+media.discordapp.net
+riot-client.dyn.riotcdn.net
+sieve.services.riotcdn.net
+www.discord.com

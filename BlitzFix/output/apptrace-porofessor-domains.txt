@@ -1,0 +1,6 @@
+﻿dradis-prod.rdatasrv.net
+ekg.riotgames.com
+euw-red.lol.sgp.pvp.net
+euw-red.lol.sgp.pvp.net.cdn.cloudflare.net
+player-preferences-usw2.pp.sgp.pvp.net
+player-preferences-usw2.pp.sgp.pvp.net.cdn.cloudflare.net

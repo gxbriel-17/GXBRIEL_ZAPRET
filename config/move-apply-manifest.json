@@ -1,0 +1,168 @@
+﻿{
+    "contract":  "GXBRIEL.MoveApplyManifest.v1",
+    "applied_at":  "2026-09-10T20:57:00",
+    "source_plan":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\config\\move-plan.json",
+    "entries":  [
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\general (ALT).bat",
+                        "action":  "move",
+                        "applied":  true,
+                        "reason":  "ok"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT11).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\general (ALT11).bat",
+                        "action":  "move",
+                        "applied":  true,
+                        "reason":  "ok"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\reference general (ALT11).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\reference general (ALT11).bat",
+                        "action":  "move",
+                        "applied":  true,
+                        "reason":  "ok"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT9).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\general (ALT9).bat",
+                        "action":  "move",
+                        "applied":  true,
+                        "reason":  "ok"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general v9.2 (ALT).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\general v9.2 (ALT).bat",
+                        "action":  "move",
+                        "applied":  true,
+                        "reason":  "ok"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\UltimateFix v9.2.bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\work\\UltimateFix v9.2.bat",
+                        "action":  "move",
+                        "applied":  true,
+                        "reason":  "ok"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\broad syndata (ALT5).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\broad syndata (ALT5).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT5).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT5).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT10).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT10).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT12).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT12).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT13).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT13).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT14).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT14).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT2).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT2).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT3).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT3).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT4).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT4).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT6).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT6).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT7).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT7).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT8).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (ALT8).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (FAKE TLS AUTO ALT3).bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\general (FAKE TLS AUTO ALT3).bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\preset_russia.bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\preset_russia.bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\YoutubeFix v9.3.bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\YoutubeFix v9.3.bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\youtube-optimized.bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\youtube-optimized.bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    },
+                    {
+                        "source_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\youtube-quic-killer.bat",
+                        "destination_path":  "G:\\!VS_MY_PROJECT\\!ZAPRET_GXBRIEL\\GXBRIEL_ZAPRET\\profiles\\broken\\youtube-quic-killer.bat",
+                        "action":  "keep",
+                        "applied":  false,
+                        "reason":  "not-a-move"
+                    }
+                ]
+}

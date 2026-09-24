@@ -1,0 +1,31 @@
+﻿total normalized endpoints: 153
+total raw live_trace records: 153
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 14
+established count: 7
+syn-sent count: 0
+unique IP count: 2
+unique domain count: 0
+unique port count: 1
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 7
+top ports:
+443	16
+top domains:
+top IPs:
+35.157.63.229	8
+85.215.212.37	8
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-splice-domains.txt
+  ips: output\apptrace-splice-ips.txt
+  ports: output\apptrace-splice-ports.txt
+  syn-sent: output\apptrace-splice-syn-sent.txt
+  established: output\apptrace-splice-established.txt
+  endpoints csv: output\apptrace-splice-endpoints.csv
+  endpoints json: output\apptrace-splice-endpoints.json
+  summary: output\apptrace-splice-summary.txt

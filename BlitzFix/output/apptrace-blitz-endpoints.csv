@@ -1,0 +1,4 @@
+﻿"sources","processName","pid","protocol","state","localAddress","localPort","remoteAddress","remotePort","remoteKind","domainCandidates","confidence","firstSeen","lastSeen","observationCount","sentPackets","recvPackets","sentBytes","recvBytes"
+"live_trace","Blitz","20668","TCP","Bound","0.0.0.0","25755","0.0.0.0","0","ip","","none","2026-09-23T01:47:32.2407114+03:00","2026-09-23T01:47:38.6012256+03:00","6",,,,
+"live_trace","Blitz","20668","TCP","Established","127.0.0.1","23434","127.0.0.1","20185","ip","","none","2026-09-23T01:47:32.2407114+03:00","2026-09-23T01:47:38.6012256+03:00","4",,,,
+"live_trace","Blitz","20668","UDP","Bound","0.0.0.0","62424","",,"unknown","","none","2026-09-23T01:47:32.2407114+03:00","2026-09-23T01:47:32.2407114+03:00","2",,,,

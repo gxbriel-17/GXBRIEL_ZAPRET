@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "name": "Antifilter community domains",
+      "enabled": false,
+      "url": "https://antifilter.download/list/domains.lst",
+      "target": "list-community.txt",
+      "kind": "domain",
+      "minEntries": 1000
+    },
+    {
+      "name": "Antifilter public IP set",
+      "enabled": false,
+      "url": "https://antifilter.download/list/ipsum.lst",
+      "target": "ipset-russia.txt",
+      "kind": "ip",
+      "minEntries": 1000
+    }
+  ]
+}

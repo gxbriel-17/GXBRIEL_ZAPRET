@@ -1,0 +1,15 @@
+﻿chatgpt.com
+dns.gravityless.space
+e9560.d.akamaiedge.net
+edgedl.me.gvt1.com
+encrypted-tbn0.gstatic.com
+gamedownloads.rockstargames.com
+gamedownloads-rockstargames.edgekey.net
+lh3.google.com
+lh3.googleusercontent.com
+msedge.b.tlu.dl.delivery.mp.microsoft.com
+ogads-pa.clients6.google.com
+rgl-prod.ros.rockstargames.com
+t1.gstatic.com
+www.google.com
+www.gstatic.com

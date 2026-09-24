@@ -1,0 +1,12 @@
+account-public-service-prod03.ol.epicgames.com
+cdn.porofessor.gg
+datarouter.cfef.live.use1a.on.epicgames.com
+datarouter.ol.epicgames.com
+datarouter-weighted.ol.epicgames.com
+e9560.d.akamaiedge.net
+peaklogin3.azurewebsites.net
+porofessor.gg
+waws-prod-par-049.sip.azurewebsites.windows.net
+waws-prod-par-049-a905.francecentral.cloudapp.azure.com
+weighted-account-service-prod.ol.epicgames.com
+weighted-account-service-prod-public.faef.live.use1a.on.epicgames.com

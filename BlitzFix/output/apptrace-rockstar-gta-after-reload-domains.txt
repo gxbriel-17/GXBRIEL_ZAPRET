@@ -1,0 +1,8 @@
+﻿connect.epicgames.dev
+daily-cloudcode-pa.googleapis.com
+dns.gravityless.space
+edgedl.me.gvt1.com
+lh3.googleusercontent.com
+msedge.b.tlu.dl.delivery.mp.microsoft.com
+weighted-epic-connect-manager-prod.epicgames.dev
+www.googleapis.com

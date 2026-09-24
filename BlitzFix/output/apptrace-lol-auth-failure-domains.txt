@@ -1,0 +1,3 @@
+﻿clientconfig.rpg.riotgames.com
+euw-red.lol.sgp.pvp.net
+sieve.services.riotcdn.net

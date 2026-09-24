@@ -1,0 +1,44 @@
+﻿total normalized endpoints: 170
+total raw live_trace records: 170
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 41
+established count: 31
+syn-sent count: 0
+unique IP count: 8
+unique domain count: 6
+unique port count: 2
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 16
+top ports:
+443	26
+5223	2
+top domains:
+euw-red.lol.sgp.pvp.net	10
+euw-red.lol.sgp.pvp.net.cdn.cloudflare.net	10
+player-preferences-usw2.pp.sgp.pvp.net	10
+player-preferences-usw2.pp.sgp.pvp.net.cdn.cloudflare.net	10
+dradis-prod.rdatasrv.net	2
+ekg.riotgames.com	2
+top IPs:
+172.64.146.73	6
+104.18.36.199	4
+104.18.40.25	4
+104.18.41.183	4
+172.64.153.253	4
+172.65.252.238	2
+184.34.212.255	2
+2.19.126.147	2
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-porofessor-domains.txt
+  ips: output\apptrace-porofessor-ips.txt
+  ports: output\apptrace-porofessor-ports.txt
+  syn-sent: output\apptrace-porofessor-syn-sent.txt
+  established: output\apptrace-porofessor-established.txt
+  endpoints csv: output\apptrace-porofessor-endpoints.csv
+  endpoints json: output\apptrace-porofessor-endpoints.json
+  summary: output\apptrace-porofessor-summary.txt

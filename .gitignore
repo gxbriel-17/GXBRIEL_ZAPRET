@@ -1,0 +1,32 @@
+# .NET build output
+/app/GXBRIEL.Zapret.UI/bin/
+/app/GXBRIEL.Zapret.UI/obj/
+/app/GXBRIEL.Zapret.UI.Tests/bin/
+/app/GXBRIEL.Zapret.UI.Tests/obj/
+ui/**/bin/
+ui/**/obj/
+
+# Local runtime state and generated diagnostics
+/logs/
+/temp/
+/cache/
+/bin/
+/diagnostics/*.zip
+/diagnostics/*.7z
+*.log
+*.tmp
+uirun*.log
+
+# GUI/backend state files generated on this machine
+/config/gui-status.json
+/config/runtime-status.json
+/config/last-health.json
+/config/discord-probe.json
+/config/discord-voice-state.json
+/config/quick-seed-results.json
+
+# IDE/user files
+.vs/
+.idea/
+*.user
+*.suo

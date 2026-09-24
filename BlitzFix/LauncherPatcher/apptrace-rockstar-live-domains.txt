@@ -1,0 +1,6 @@
+﻿account-public-service-prod03.ol.epicgames.com
+datarouter.cfef.live.use1a.on.epicgames.com
+datarouter.ol.epicgames.com
+datarouter-weighted.ol.epicgames.com
+weighted-account-service-prod.ol.epicgames.com
+weighted-account-service-prod-public.faef.live.use1a.on.epicgames.com

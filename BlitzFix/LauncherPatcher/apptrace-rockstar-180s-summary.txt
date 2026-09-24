@@ -1,0 +1,35 @@
+﻿total normalized endpoints: 158
+total raw live_trace records: 158
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 10
+established count: 6
+syn-sent count: 0
+unique IP count: 5
+unique domain count: 0
+unique port count: 1
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 7
+top ports:
+443	37
+top domains:
+top IPs:
+104.18.124.108	20
+44.211.101.99	12
+100.60.5.209	3
+3.234.39.12	1
+54.204.28.110	1
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+External list sync skipped; directory not found: Rockstar Games Launcher
+output file paths:
+  domains: LauncherPatcher\apptrace-rockstar-180s-domains.txt
+  ips: LauncherPatcher\apptrace-rockstar-180s-ips.txt
+  ports: LauncherPatcher\apptrace-rockstar-180s-ports.txt
+  syn-sent: LauncherPatcher\apptrace-rockstar-180s-syn-sent.txt
+  established: LauncherPatcher\apptrace-rockstar-180s-established.txt
+  endpoints csv: LauncherPatcher\apptrace-rockstar-180s-endpoints.csv
+  endpoints json: LauncherPatcher\apptrace-rockstar-180s-endpoints.json
+  summary: LauncherPatcher\apptrace-rockstar-180s-summary.txt

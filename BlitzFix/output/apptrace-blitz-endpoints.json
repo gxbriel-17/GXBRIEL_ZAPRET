@@ -1,0 +1,77 @@
+﻿[
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "Blitz",
+        "pid":  20668,
+        "protocol":  "TCP",
+        "state":  "Bound",
+        "localAddress":  "0.0.0.0",
+        "localPort":  25755,
+        "remoteAddress":  "0.0.0.0",
+        "remotePort":  0,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-09-23T01:47:32.2407114+03:00",
+        "lastSeen":  "2026-09-23T01:47:38.6012256+03:00",
+        "observationCount":  6,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "Blitz",
+        "pid":  20668,
+        "protocol":  "TCP",
+        "state":  "Established",
+        "localAddress":  "127.0.0.1",
+        "localPort":  23434,
+        "remoteAddress":  "127.0.0.1",
+        "remotePort":  20185,
+        "remoteKind":  "ip",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-09-23T01:47:32.2407114+03:00",
+        "lastSeen":  "2026-09-23T01:47:38.6012256+03:00",
+        "observationCount":  4,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    },
+    {
+        "sources":  [
+                        "live_trace"
+                    ],
+        "processName":  "Blitz",
+        "pid":  20668,
+        "protocol":  "UDP",
+        "state":  "Bound",
+        "localAddress":  "0.0.0.0",
+        "localPort":  62424,
+        "remoteAddress":  "",
+        "remotePort":  null,
+        "remoteKind":  "unknown",
+        "domainCandidates":  [
+
+                             ],
+        "confidence":  "none",
+        "firstSeen":  "2026-09-23T01:47:32.2407114+03:00",
+        "lastSeen":  "2026-09-23T01:47:32.2407114+03:00",
+        "observationCount":  2,
+        "sentPackets":  null,
+        "recvPackets":  null,
+        "sentBytes":  null,
+        "recvBytes":  null
+    }
+]

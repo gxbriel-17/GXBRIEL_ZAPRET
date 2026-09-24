@@ -1,0 +1,40 @@
+﻿total normalized endpoints: 61
+total raw live_trace records: 61
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 9
+established count: 5
+syn-sent count: 0
+unique IP count: 4
+unique domain count: 6
+unique port count: 1
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 6
+top ports:
+443	13
+top domains:
+datarouter.cfef.live.use1a.on.epicgames.com	2
+datarouter.ol.epicgames.com	2
+datarouter-weighted.ol.epicgames.com	2
+account-public-service-prod03.ol.epicgames.com	1
+weighted-account-service-prod.ol.epicgames.com	1
+weighted-account-service-prod-public.faef.live.use1a.on.epicgames.com	1
+top IPs:
+104.18.124.108	5
+44.211.101.99	5
+54.225.217.234	2
+54.211.132.71	1
+top Syn Sent endpoints:
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+External list sync skipped; directory not found: Rockstar Games Launcher
+output file paths:
+  domains: LauncherPatcher\apptrace-rockstar-live-domains.txt
+  ips: LauncherPatcher\apptrace-rockstar-live-ips.txt
+  ports: LauncherPatcher\apptrace-rockstar-live-ports.txt
+  syn-sent: LauncherPatcher\apptrace-rockstar-live-syn-sent.txt
+  established: LauncherPatcher\apptrace-rockstar-live-established.txt
+  endpoints csv: LauncherPatcher\apptrace-rockstar-live-endpoints.csv
+  endpoints json: LauncherPatcher\apptrace-rockstar-live-endpoints.json
+  summary: LauncherPatcher\apptrace-rockstar-live-summary.txt

@@ -1,0 +1,49 @@
+﻿total normalized endpoints: 74
+total raw live_trace records: 74
+total raw tcpview_console records: 0
+total raw tcpview_import records: 0
+deduplicated endpoint count: 17
+established count: 6
+syn-sent count: 2
+unique IP count: 6
+unique domain count: 15
+unique port count: 3
+external appended IP count: 0
+external appended domain count: 0
+observed process count: 24
+top ports:
+443	22
+80	4
+5228	2
+top domains:
+chatgpt.com	8
+dns.gravityless.space	8
+edgedl.me.gvt1.com	8
+encrypted-tbn0.gstatic.com	8
+lh3.google.com	8
+lh3.googleusercontent.com	8
+msedge.b.tlu.dl.delivery.mp.microsoft.com	8
+ogads-pa.clients6.google.com	8
+t1.gstatic.com	8
+www.google.com	8
+top IPs:
+87.106.90.13	8
+104.255.105.53	5
+104.18.125.108	4
+192.81.241.101	4
+3.218.130.182	4
+104.102.37.27	3
+top Syn Sent endpoints:
+SocialClubHelper	TCP	87.106.90.13:80	4
+SocialClubHelper	TCP	87.106.90.13:5228	2
+warnings:
+Warning: tcpvcon EULA check timed out after 3 seconds. Continuing PowerShell-only.
+output file paths:
+  domains: output\apptrace-rockstar-gta-live-domains.txt
+  ips: output\apptrace-rockstar-gta-live-ips.txt
+  ports: output\apptrace-rockstar-gta-live-ports.txt
+  syn-sent: output\apptrace-rockstar-gta-live-syn-sent.txt
+  established: output\apptrace-rockstar-gta-live-established.txt
+  endpoints csv: output\apptrace-rockstar-gta-live-endpoints.csv
+  endpoints json: output\apptrace-rockstar-gta-live-endpoints.json
+  summary: output\apptrace-rockstar-gta-live-summary.txt
