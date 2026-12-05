@@ -2,6 +2,9 @@
 from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 root = Path(__file__).resolve().parent.parent
 destination = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/"artifacts/github-public"
 if destination == root or root.is_relative_to(destination): raise SystemExit("Недопустимый каталог публичной копии")
@@ -31,14 +34,18 @@ for path in ui.rglob("*"):
     copy(path)
 for path in (root/"third_party").rglob("*"):
     if path.is_file():copy(path)
-# Embed only the committed baseline lists; personal custom lists always start empty.
-lists=destination/"profiles/lists";lists.mkdir(parents=True,exist_ok=True)
-paths=subprocess.check_output(["git","ls-tree","-r","--name-only","HEAD","profiles/lists"],cwd=root,text=True).splitlines()
-for relative in paths:
-    if not relative.endswith('.txt') or relative.count('/')!=2:continue
-    data=subprocess.check_output(["git","show","HEAD:"+relative],cwd=root)
-    (destination/relative).write_bytes(data)
-for name in ['list-user.txt','list-exclude-user.txt']:(lists/name).write_text('# Пользовательский список. По умолчанию пуст.\n',encoding='utf8')
+# Embed baseline lists (excluding personal overrides & backup snapshots); user custom lists start empty.
+lists = destination / "profiles/lists"
+lists.mkdir(parents=True, exist_ok=True)
+skip_personal = {"list-user.txt", "list-exclude-user.txt", "ipset-exclude-user.txt", "list-general-user.txt", "list-lol-user.txt"}
+for path in (root / "profiles/lists").iterdir():
+    if not path.is_file() or path.suffix.lower() != ".txt":
+        continue
+    if path.name in skip_personal or ".bak-" in path.name:
+        continue
+    (lists / path.name).write_bytes(path.read_bytes())
+for name in ["list-user.txt", "list-exclude-user.txt"]:
+    (lists / name).write_text("# Пользовательский список. По умолчанию пуст.\n", encoding="utf8")
 (destination/'.gitignore').write_text('**/bin/\n**/obj/\nartifacts/\n.vs/\n.vscode/\n.serena/\n*.user\n*.log\n*.tmp\n*.previous-*\n*-private.pem\n.env*\n',encoding='utf8')
 inventory=[]
 for path in destination.rglob('*'):
