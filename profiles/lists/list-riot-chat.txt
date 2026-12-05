@@ -1,0 +1,15 @@
+euw1.chat.si.riotgames.com
+ru1.chat.si.riotgames.com
+eun1.chat.si.riotgames.com
+tr1.chat.si.riotgames.com
+na2.chat.si.riotgames.com
+br1.chat.si.riotgames.com
+kr1.chat.si.riotgames.com
+jp1.chat.si.riotgames.com
+oc1.chat.si.riotgames.com
+la1.chat.si.riotgames.com
+la2.chat.si.riotgames.com
+chat.si.riotgames.com
+eu.edge.rms.si.riotgames.com
+us.edge.rms.si.riotgames.com
+ap.edge.rms.si.riotgames.com

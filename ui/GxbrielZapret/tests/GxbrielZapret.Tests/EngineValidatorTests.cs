@@ -279,7 +279,8 @@ public class EngineValidatorTests
         Assert.Equal(GxbrielZapret.Services.Engine.EngineState.Stopped, engine.State);
     }
 
-    [Fact]
+    [LiveNetworkFact]
+    [Trait("Category", "LiveNetwork")]
     public async Task EngineService_Start_StaysAlive_WithoutWindowsSandboxError()
     {
         AppPaths.EnsureCreated();

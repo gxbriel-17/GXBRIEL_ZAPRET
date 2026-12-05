@@ -51,3 +51,8 @@ voice.discord.com
 watchanimeattheoffice.com
 www.discord.app
 www.discord.com
+api.telegram.org
+telegram.org
+t.me
+telesco.pe
+tdesktop.com

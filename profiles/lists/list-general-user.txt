@@ -1,2 +1,1 @@
-# Never leave this file empty
-domain.example.abc
+# Пользовательский список. По умолчанию пуст.

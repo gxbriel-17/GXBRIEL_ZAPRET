@@ -7,7 +7,6 @@ gvt1.com
 l.google.com
 m.youtube.com
 nhacmp3youtube.com
-play.google.com
 wide-youtube.l.google.com
 www.youtube.com
 youtu.be
@@ -69,4 +68,14 @@ yt3.googleusercontent.com
 gvt2.com
 gvt3.com
 ytimg.l.google.com
-google.ru
+manifest.googlevideo.com
+redirector.googlevideo.com
+music.youtube.com
+tv.youtube.com
+studio.youtube.com
+accounts.youtube.com
+s.ytimg.com
+i9.ytimg.com
+suggestqueries.google.com
+clients1.google.com
+signaler-pa.googleapis.com

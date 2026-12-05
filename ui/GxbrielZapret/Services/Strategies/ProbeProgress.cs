@@ -19,7 +19,15 @@ internal sealed class ProbeProgress : IDisposable
     }
     internal void Stage(string stage, int budget = 0)
     {
-        lock (_gate) { _stage = stage; _detail = ""; _budget = budget; _clock.Restart(); Publish(); }
+        lock (_gate)
+        {
+            _stage = stage;
+            _detail = "";
+            _budget = budget;
+            _clock.Restart();
+            if (!_disposed) _timer.Change(1000, 1000);
+            Publish();
+        }
     }
     internal void Update(string detail)
     {

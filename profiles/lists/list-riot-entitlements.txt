@@ -1,0 +1,11 @@
+entitlements.auth.riotgames.com
+entitlements.auth.riotgames.com.cdn.cloudflare.net
+auth.riotgames.com
+authenticate.riotgames.com
+riot-geo.pas.si.riotgames.com
+clientconfig.rpg.riotgames.com
+permissions.sgp.pvp.net
+player-preferences-usw2.pp.sgp.pvp.net
+eu.edge.rms.si.riotgames.com
+us.edge.rms.si.riotgames.com
+euw1.chat.si.riotgames.com
