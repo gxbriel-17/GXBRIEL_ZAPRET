@@ -51,10 +51,14 @@ public sealed class ServiceHealthMonitor : IDisposable
     public static readonly string[] DiscordWatch = { "discord.com", "gateway.discord.gg" };
     public static readonly string[] YouTubeWatch = { "www.youtube.com", "redirector.googlevideo.com" };
 
-    private const int WatchdogIntervalSec = 300;
+    private const int WatchdogIntervalSec = 60;
+    private const int FastConfirmIntervalSec = 15;
     private const int RetryDelaySec = 5;
     private const int MaxConsecutiveFailures = 2;
     private const int CooldownSec = 120;
+
+    internal static int GetNextWatchdogDelaySeconds(int consecutiveFailures) =>
+        consecutiveFailures > 0 ? FastConfirmIntervalSec : WatchdogIntervalSec;
 
     public ServiceHealthState DiscordState { get; private set; } = ServiceHealthState.NotChecked;
     public ServiceHealthState YouTubeState { get; private set; } = ServiceHealthState.NotChecked;
@@ -269,55 +273,10 @@ public sealed class ServiceHealthMonitor : IDisposable
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(WatchdogIntervalSec), ct).ConfigureAwait(false);
+                int delaySeconds = GetNextWatchdogDelaySeconds(_consecutiveFailures);
+                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct).ConfigureAwait(false);
 
-                // Run lightweight health probe
-                var snapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
-
-                if (!snapshot.IsConclusiveFor(scope))
-                {
-                    _consecutiveFailures = 0;
-                    continue;
-                }
-
-                if (snapshot.IsHealthyFor(scope))
-                {
-                    _consecutiveFailures = 0;
-                }
-                else
-                {
-                    _consecutiveFailures++;
-
-                    // Short retry
-                    await Task.Delay(TimeSpan.FromSeconds(RetryDelaySec), ct).ConfigureAwait(false);
-                    var retrySnapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
-
-                    if (!retrySnapshot.IsConclusiveFor(scope))
-                    {
-                        _consecutiveFailures = 0;
-                        continue;
-                    }
-
-                    if (!retrySnapshot.IsHealthyFor(scope))
-                    {
-                        if (_consecutiveFailures >= MaxConsecutiveFailures)
-                        {
-                            if ((DateTime.UtcNow - _lastDegradedSignal).TotalSeconds >= CooldownSec)
-                            {
-                                _lastDegradedSignal = DateTime.UtcNow;
-                                try
-                                {
-                                    HealthDegraded?.Invoke();
-                                }
-                                catch { }
-                            }
-                        }
-                    }
-                    else
-                    {
-                        _consecutiveFailures = 0;
-                    }
-                }
+                await RunWatchdogCycleAsync(scope, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -327,6 +286,45 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 Trace.WriteLine($"[ServiceHealthMonitor] Watchdog loop error: {ex.Message}");
             }
+        }
+    }
+
+    internal async Task RunWatchdogCycleAsync(AutoScope scope, CancellationToken ct, TimeSpan? retryDelay = null)
+    {
+        var snapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
+        if (!snapshot.IsConclusiveFor(scope))
+        {
+            _consecutiveFailures = 0;
+            return;
+        }
+
+        if (snapshot.IsHealthyFor(scope))
+        {
+            _consecutiveFailures = 0;
+            return;
+        }
+
+        await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(RetryDelaySec), ct).ConfigureAwait(false);
+        var retrySnapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
+        if (!retrySnapshot.IsConclusiveFor(scope))
+        {
+            _consecutiveFailures = 0;
+            return;
+        }
+
+        if (retrySnapshot.IsHealthyFor(scope))
+        {
+            _consecutiveFailures = 0;
+            return;
+        }
+
+        _consecutiveFailures++;
+        if (_consecutiveFailures >= MaxConsecutiveFailures &&
+            (DateTime.UtcNow - _lastDegradedSignal).TotalSeconds >= CooldownSec)
+        {
+            _lastDegradedSignal = DateTime.UtcNow;
+            try { HealthDegraded?.Invoke(); }
+            catch { }
         }
     }
 

@@ -1,6 +1,8 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Net.NetworkInformation;
 using System.Windows;
+using Microsoft.Win32;
 using System.Windows.Data;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
@@ -91,6 +93,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         _healthMonitor.HealthChanged += snap => OnUi(() => OnHealthSnapshotReceived(snap));
         _healthMonitor.HealthDegraded += () => OnUi(OnWatchdogDegradedTriggered);
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         StartCommand = new RelayCommand(async _ => await StartAsync(), _ => CanStart);
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
@@ -505,6 +509,7 @@ public sealed partial class MainViewModel : ObservableObject
         var persistedPreset = Presets.FirstOrDefault(p => p.Name == (Settings.SelectedPresetName ?? Settings.ActivePresetName));
         SelectedPreset = persistedPreset
                          ?? recalledPreset
+                         ?? RecommendedPreset
                          ?? Presets.FirstOrDefault();
         if (persistedPreset is null && recalledPreset is not null)
             SimpleStatus = Loc.T("Стратегия для этой сети: «{0}»", Loc.T(recalledPreset.Name));
@@ -566,6 +571,11 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
         State = _engine.State;
+        if (State == EngineState.Running)
+        {
+            UpdateMonitor();
+            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+        }
 
         RefreshAutostartStatus();
         RefreshTelegramProxyStatus();

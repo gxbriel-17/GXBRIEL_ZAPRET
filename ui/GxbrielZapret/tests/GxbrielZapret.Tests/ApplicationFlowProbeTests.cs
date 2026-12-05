@@ -285,4 +285,40 @@ public sealed class ApplicationFlowProbeTests
         Assert.DoesNotContain("range=0-100", updated.Query);
         Assert.Equal(1, updated.Query.Split("range=", StringSplitOptions.None).Length - 1);
     }
+
+    [Fact]
+    public async Task DirectPageUrl403FallsBackThroughPlayerContextsToAndroid()
+    {
+        int players = 0, downloads = 0;
+        using var client = Client(request =>
+        {
+            if (request.RequestUri!.Host == "rr-direct.googlevideo.com" || request.RequestUri.Host == "rr-vr.googlevideo.com")
+            {
+                downloads++;
+                return new(HttpStatusCode.Forbidden);
+            }
+            if (request.RequestUri.Host == "rr-android.googlevideo.com")
+            {
+                downloads++;
+                return Video();
+            }
+            if (request.Method == HttpMethod.Post)
+            {
+                players++;
+                string host = players == 1 ? "rr-vr.googlevideo.com" : "rr-android.googlevideo.com";
+                return new(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"streamingData\":{\"formats\":[" + Format($"https://{host}/videoplayback?id=test") + "]}}")
+                };
+            }
+            string direct = "{\"streamingData\":{\"formats\":[" + Format("https://rr-direct.googlevideo.com/videoplayback?id=direct") + "]}}";
+            return new(HttpStatusCode.OK) { Content = new StringContent($"\"VISITOR_DATA\":\"anonymous\";ytInitialPlayerResponse = {direct};") };
+        });
+
+        var result = await ApplicationFlowProbe.ProbeYouTubeVideoAsync(client, new YouTubeMediaSession(), CancellationToken.None);
+        Assert.True(result.Passed);
+        Assert.Equal(ApplicationFlowProbe.VideoSampleBytes, result.Bytes);
+        Assert.Equal(2, players);
+        Assert.Equal(3, downloads);
+    }
 }

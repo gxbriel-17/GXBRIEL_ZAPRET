@@ -81,14 +81,22 @@ public static class ApplicationFlowProbe
             if (result.Passed is null)
             {
                 // A 403/404 from one player client does not mean the network blocks GGC;
-                // try the alternate player context once before reporting inconclusive.
+                // try remaining player contexts before reporting inconclusive.
                 session.Reject(stream);
-                var (alt, altUa) = await session.ResolveWithAgentAsync(client, page, deadline.Token, startContextIndex: usedPlayer ? 1 : 0).ConfigureAwait(false);
-                if (alt is not null)
+                int firstContext = usedPlayer ? 1 : 0;
+                for (int contextIndex = firstContext; contextIndex < 2; contextIndex++)
                 {
+                    var (alt, altUa) = await session.ResolveWithAgentAsync(client, page, deadline.Token, startContextIndex: contextIndex).ConfigureAwait(false);
+                    if (alt is null) break;
                     var retry = await ReadVideoSampleAsync(client, alt, deadline.Token, onProgress, altUa).ConfigureAwait(false);
-                    if (retry.Passed == true) session.Remember(alt, altUa);
-                    return retry;
+                    if (retry.Passed == true)
+                    {
+                        session.Remember(alt, altUa);
+                        return retry;
+                    }
+                    result = retry;
+                    if (retry.Passed == false) break;
+                    session.Reject(alt);
                 }
             }
             return result;

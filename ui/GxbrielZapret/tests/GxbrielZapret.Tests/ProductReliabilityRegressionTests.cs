@@ -1,6 +1,7 @@
 using GxbrielZapret.Models;
 using GxbrielZapret.Mvvm;
 using GxbrielZapret.Services.Network;
+using GxbrielZapret.ViewModels;
 using Xunit;
 
 namespace GxbrielZapret.Tests;
@@ -148,5 +149,136 @@ public sealed class ProductReliabilityRegressionTests
         Assert.True(monitor.IsWatchdogRunning);
         monitor.StopWatchdog();
         Assert.False(monitor.IsWatchdogRunning);
+    }
+
+    [Fact]
+    public async Task WatchdogOnlySignalsAfterTwoConfirmedFailedCycles()
+    {
+        using var monitor = new ServiceHealthMonitor(
+            _ => Task.FromResult((false, "blocked")),
+            _ => Task.FromResult((false, "blocked")));
+        int degraded = 0;
+        monitor.HealthDegraded += () => degraded++;
+
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        Assert.Equal(0, degraded);
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        Assert.Equal(1, degraded);
+    }
+
+    [Fact]
+    public async Task WatchdogRecoveryResetsFailureCountAndInconclusiveDoesNotRotate()
+    {
+        int outcome = 0;
+        Task<(bool, string)> Probe(CancellationToken _) => outcome switch
+        {
+            0 => Task.FromResult((false, "blocked")),
+            1 => Task.FromResult((true, "recovered")),
+            _ => Task.FromException<(bool, string)>(new InvalidOperationException("probe inconclusive"))
+        };
+        using var monitor = new ServiceHealthMonitor(Probe, Probe);
+        int degraded = 0;
+        monitor.HealthDegraded += () => degraded++;
+
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        outcome = 1;
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        outcome = 2;
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        Assert.Equal(0, degraded);
+
+        outcome = 0;
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        Assert.Equal(1, degraded);
+    }
+
+    [Fact]
+    public async Task WatchdogIgnoresFailuresOutsideSelectedScope()
+    {
+        using var monitor = new ServiceHealthMonitor(
+            _ => Task.FromResult((false, "Discord blocked")),
+            _ => Task.FromResult((true, "YouTube working")));
+        int degraded = 0;
+        monitor.HealthDegraded += () => degraded++;
+
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        await monitor.RunWatchdogCycleAsync(AutoScope.YouTube, CancellationToken.None, TimeSpan.Zero);
+        Assert.Equal(0, degraded);
+    }
+
+    [Fact]
+    public void WatchdogRotationSkipsCurrentAndRecentlyFailedStrategies()
+    {
+        var targets = AutoScope.YouTube.GoalHosts();
+        Preset Work(string id, string fingerprint) => new()
+        {
+            ReferenceId = id,
+            Fingerprint = fingerprint,
+            Status = "WORK",
+            ProbeResults = targets.ToDictionary(target => target, _ => true, StringComparer.OrdinalIgnoreCase)
+        };
+
+        var first = Work("GX-B01", "first");
+        var second = Work("GX-C16", "second");
+        var third = Work("GX-C15", "third");
+        var candidates = new[] { third, second, first };
+        var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        Assert.Same(first, MainViewModel.SelectWatchdogFallback(candidates, targets, "current", failed));
+        failed.Add(first.Fingerprint);
+        var next = MainViewModel.SelectWatchdogFallback(candidates, targets, "current", failed);
+        Assert.NotNull(next);
+        Assert.NotSame(first, next);
+        failed.Add(next.Fingerprint);
+        var last = MainViewModel.SelectWatchdogFallback(candidates, targets, "current", failed);
+        Assert.NotNull(last);
+        Assert.NotSame(first, last);
+        Assert.NotSame(next, last);
+        failed.Add(last.Fingerprint);
+        Assert.Null(MainViewModel.SelectWatchdogFallback(candidates, targets, "current", failed));
+    }
+
+    [Fact]
+    public void WatchdogAcceleratesConfirmationDelayAfterFirstFailure()
+    {
+        Assert.Equal(60, ServiceHealthMonitor.GetNextWatchdogDelaySeconds(0));
+        Assert.Equal(15, ServiceHealthMonitor.GetNextWatchdogDelaySeconds(1));
+        Assert.Equal(15, ServiceHealthMonitor.GetNextWatchdogDelaySeconds(2));
+    }
+
+    [Fact]
+    public void WatchdogRotationPrefersFastestWorkStrategyForSelectedScope()
+    {
+        var targets = AutoScope.Both.GoalHosts();
+        Preset WorkWithSpeed(string id, string fp, double? mbps, long latency) => new()
+        {
+            ReferenceId = id,
+            Fingerprint = fp,
+            Status = "WORK",
+            VerifiedVideoMbps = mbps,
+            LatencyMs = latency,
+            ProbeResults = targets.ToDictionary(target => target, _ => true, StringComparer.OrdinalIgnoreCase)
+        };
+
+        var slower = WorkWithSpeed("GX-B01", "fp-slow", 8.5, 420);
+        var faster = WorkWithSpeed("GX-C16", "fp-fast", 72.4, 210);
+        var medium = WorkWithSpeed("GX-C15", "fp-med", 35.0, 180);
+        var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        Assert.Same(faster, MainViewModel.SelectWatchdogFallback(
+            new[] { slower, medium, faster }, targets, "current", failed, AutoScope.Both));
+    }
+
+    [Fact]
+    public void ShouldTriggerAutoRescan_RespectsOnlineStateAutoHealAndCooldown()
+    {
+        var now = DateTime.UtcNow;
+        var cooldown = TimeSpan.FromMinutes(15);
+
+        Assert.True(MainViewModel.ShouldTriggerAutoRescan(true, true, now, now - TimeSpan.FromMinutes(20), cooldown));
+        Assert.False(MainViewModel.ShouldTriggerAutoRescan(false, true, now, now - TimeSpan.FromMinutes(20), cooldown));
+        Assert.False(MainViewModel.ShouldTriggerAutoRescan(true, false, now, now - TimeSpan.FromMinutes(20), cooldown));
+        Assert.False(MainViewModel.ShouldTriggerAutoRescan(true, true, now, now - TimeSpan.FromMinutes(5), cooldown));
     }
 }

@@ -1,7 +1,10 @@
+using System.Net.NetworkInformation;
 using System.Windows;
+using Microsoft.Win32;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
+using GxbrielZapret.Services.Network;
 
 namespace GxbrielZapret.ViewModels;
 
@@ -9,9 +12,87 @@ public sealed partial class MainViewModel
 {
     private Preset? _crashedPreset;
     private string? _crashedHostlist;
+    private CancellationTokenSource? _networkRecoveryCts;
+    private readonly object _networkRecoveryLock = new();
     public bool HasUnsavedSettings => _settingsSvc.LastSaveError is not null;
     public string? SettingsSaveError => _settingsSvc.LastSaveError;
     public bool IsRecoveringEngine => _unexpectedRecovery.IsRecovering;
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (_isShuttingDown) return;
+        ScheduleEnvironmentRecovery(resumedFromSleep: false);
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (_isShuttingDown || e.Mode != PowerModes.Resume) return;
+        ScheduleEnvironmentRecovery(resumedFromSleep: true);
+    }
+
+    private void ScheduleEnvironmentRecovery(bool resumedFromSleep)
+    {
+        CancellationToken token;
+        lock (_networkRecoveryLock)
+        {
+            if (_isShuttingDown) return;
+            _networkRecoveryCts?.Cancel();
+            _networkRecoveryCts?.Dispose();
+            _networkRecoveryCts = new CancellationTokenSource();
+            token = _networkRecoveryCts.Token;
+        }
+        _ = RunDebouncedEnvironmentRecoveryAsync(resumedFromSleep, token);
+    }
+
+    private async Task RunDebouncedEnvironmentRecoveryAsync(bool resumedFromSleep, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(resumedFromSleep ? 4000 : 3500, ct).ConfigureAwait(false);
+            if (_isShuttingDown || IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning)
+                return;
+
+            string? newFp = await Task.Run(NetworkFingerprint.Current, ct).ConfigureAwait(false);
+            OnUi(() => _ = HandleEnvironmentTransitionOnUiAsync(newFp, resumedFromSleep));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task HandleEnvironmentTransitionOnUiAsync(string? newFp, bool resumedFromSleep)
+    {
+        if (_isShuttingDown || IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning)
+            return;
+
+        bool networkChanged = !string.IsNullOrWhiteSpace(newFp) &&
+            !string.Equals(newFp, _presets.CurrentNetworkFingerprint, StringComparison.OrdinalIgnoreCase);
+
+        if (networkChanged)
+        {
+            _watchdogFailedStrategies.Clear();
+            ReloadPresets(newFp);
+            AppendLog(Loc.T("[Сеть] Обнаружена смена подключения. Оценки стратегий обновлены для текущей сети."));
+        }
+
+        if (resumedFromSleep && Settings.DesiredBypassEnabled && Settings.AutoHeal && !IsRunning && CanStart)
+        {
+            AppendLog(Loc.T("[Сеть] Windows вышел из сна — восстанавливаю обход…"));
+            await StartAsync();
+            return;
+        }
+
+        if (IsRunning && (networkChanged || resumedFromSleep))
+        {
+            _healthMonitor.Reset();
+            if (Settings.AutoHeal)
+                _healthMonitor.StartWatchdog(SelectedAutoScope);
+            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+        }
+    }
 
     private void OnUnexpectedRecoveryStateChanged()
     {
@@ -60,6 +141,7 @@ public sealed partial class MainViewModel
             State = _engine.State;
             if (!_engine.IsRunning) return false;
             RunningPreset = preset;
+            UpdateMonitor();
             _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
             Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Движок восстановлен после сбоя."));
             return true;

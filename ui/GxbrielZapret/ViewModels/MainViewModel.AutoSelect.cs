@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
@@ -19,6 +20,10 @@ namespace GxbrielZapret.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
+    private readonly Dictionary<string, DateTime> _watchdogFailedStrategies = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan WatchdogStrategyCooldown = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan WatchdogAutoRescanCooldown = TimeSpan.FromMinutes(15);
+    private DateTime _lastWatchdogAutoScanUtc = DateTime.MinValue;
     private bool _isBlockcheckSession;
     public bool IsBlockcheckSession
     {
@@ -821,15 +826,20 @@ public sealed partial class MainViewModel
         if (!Settings.AutoHeal || !IsRunning || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning) return;
 
         var currentFp = (RunningPreset ?? _engine.ActivePreset)?.Fingerprint;
-        var refOrder = ReferenceStrategyCatalog.All
-            .Select((r, idx) => (r.Id, Index: idx))
-            .ToDictionary(x => x.Id, x => x.Index, StringComparer.OrdinalIgnoreCase);
+        string networkKey = (NetworkFingerprint.Current() ?? "default") + "|" + SelectedAutoScope;
+        if (!string.IsNullOrWhiteSpace(currentFp))
+            _watchdogFailedStrategies[networkKey + "|" + currentFp] = DateTime.UtcNow;
 
-        var nextWork = _presets.ReferencePresets
-            .Where(p => p.IsWorkFor(ActiveProbeTargets) && (string.IsNullOrEmpty(currentFp) ||
-                                     !string.Equals(p.Fingerprint, currentFp, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(p => p.ReferenceId != null && refOrder.TryGetValue(p.ReferenceId, out int idx) ? idx : 999)
-            .FirstOrDefault();
+        foreach (var expired in _watchdogFailedStrategies
+                     .Where(x => DateTime.UtcNow - x.Value >= WatchdogStrategyCooldown)
+                     .Select(x => x.Key).ToList())
+            _watchdogFailedStrategies.Remove(expired);
+
+        var failedFingerprints = _watchdogFailedStrategies.Keys
+            .Where(k => k.StartsWith(networkKey + "|", StringComparison.OrdinalIgnoreCase))
+            .Select(k => k[(networkKey.Length + 1)..])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nextWork = SelectWatchdogFallback(_presets.ReferencePresets, ActiveProbeTargets, currentFp, failedFingerprints, SelectedAutoScope);
 
         if (nextWork is not null)
         {
@@ -837,12 +847,27 @@ public sealed partial class MainViewModel
             AppendLog(Loc.T("[Watchdog] Переключение на рабочий пресет без изменения WORK-пула: «{0}»…", nextWork.Name));
             if (CanApplyStrategy && Settings.AutoHeal) await ApplyStrategyAsync();
         }
+        else if (ShouldTriggerAutoRescan(Settings.AutoHeal, NetworkInterface.GetIsNetworkAvailable(), DateTime.UtcNow, _lastWatchdogAutoScanUtc, WatchdogAutoRescanCooldown))
+        {
+            _lastWatchdogAutoScanUtc = DateTime.UtcNow;
+            AppendLog(Loc.T("[Watchdog] Других WORK-стратегий не осталось. Запускаю автоматический быстрый подбор рабочей стратегии для текущей сети…"));
+            Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Связь на текущих стратегиях просела — запускаю автоматический подбор новой…"));
+            await RunFullScanAsync(stopOnFirstPerfect: true);
+        }
         else
         {
-            AppendLog(Loc.T("[Watchdog] Рабочие стратегии не найдены. Выполните полный скан; текущий пул не изменялся."));
-            SetAutoStatus(Loc.T("Рабочие стратегии не найдены. Выполните полный скан."));
+            AppendLog(Loc.T("[Watchdog] Других непроверенных WORK-стратегий нет. Ротация приостановлена для исключения цикла; проваленные варианты можно проверить снова после 10 минут. Проверенный WORK-пул не изменён."));
+            SetAutoStatus(Loc.T("Все альтернативы временно проверены. Если связь не восстановилась, запустите быстрый подбор вручную."));
         }
     }
+
+    internal static bool ShouldTriggerAutoRescan(
+        bool autoHeal,
+        bool networkOnline,
+        DateTime nowUtc,
+        DateTime lastAutoScanUtc,
+        TimeSpan cooldown) =>
+        autoHeal && networkOnline && (nowUtc - lastAutoScanUtc) >= cooldown;
 
     internal static List<Preset> BuildFastPickOrder(IReadOnlyList<Preset> candidates, IReadOnlyList<string> targets)
     {
@@ -869,5 +894,26 @@ public sealed partial class MainViewModel
             .ThenBy(x => x.index)
             .Select(x => x.preset)
             .ToList();
+    }
+
+    internal static Preset? SelectWatchdogFallback(
+        IEnumerable<Preset> candidates,
+        IReadOnlyList<string> targets,
+        string? currentFingerprint,
+        ISet<string> recentlyFailedFingerprints,
+        AutoScope scope = AutoScope.Both)
+    {
+        var refOrder = ReferenceStrategyCatalog.All
+            .Select((r, idx) => (r.Id, Index: idx))
+            .ToDictionary(x => x.Id, x => x.Index, StringComparer.OrdinalIgnoreCase);
+
+        return candidates
+            .Where(p => p.IsWorkFor(targets) &&
+                        !string.Equals(p.Fingerprint, currentFingerprint, StringComparison.OrdinalIgnoreCase) &&
+                        !recentlyFailedFingerprints.Contains(p.Fingerprint))
+            .OrderByDescending(p => scope != AutoScope.Discord ? p.VerifiedVideoMbps ?? -1 : 0)
+            .ThenBy(p => p.LatencyMs > 0 ? p.LatencyMs : long.MaxValue)
+            .ThenBy(p => p.ReferenceId != null && refOrder.TryGetValue(p.ReferenceId, out int idx) ? idx : 999)
+            .FirstOrDefault();
     }
 }

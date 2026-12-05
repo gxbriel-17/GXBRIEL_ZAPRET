@@ -688,7 +688,13 @@ public sealed partial class MainViewModel
                 }
                 catch (Exception ex) { AppendLog(Loc.T("Не удалось восстановить стратегию: {0}", ex.Message)); }
             }
-            if (IsRunning) UpdateMonitor();
+            if (IsRunning)
+            {
+                UpdateMonitor();
+                if (Settings.AutoHeal)
+                    _healthMonitor.StartWatchdog(SelectedAutoScope);
+                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+            }
         }
     }
 }

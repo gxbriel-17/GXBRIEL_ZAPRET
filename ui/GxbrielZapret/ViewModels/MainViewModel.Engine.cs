@@ -525,6 +525,8 @@ public sealed partial class MainViewModel
             if (_engine.State == EngineState.Running)
             {
                 UpdateMonitor();
+                if (Settings.AutoHeal)
+                    _healthMonitor.StartWatchdog(SelectedAutoScope);
                 _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
             }
             else

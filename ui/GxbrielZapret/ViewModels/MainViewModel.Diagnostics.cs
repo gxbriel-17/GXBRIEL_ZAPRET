@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
@@ -1082,6 +1083,14 @@ public sealed partial class MainViewModel
     public void Shutdown()
     {
         _isShuttingDown = true;
+        try { NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged; } catch { }
+        try { Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
+        lock (_networkRecoveryLock)
+        {
+            try { _networkRecoveryCts?.Cancel(); } catch { }
+            try { _networkRecoveryCts?.Dispose(); } catch { }
+            _networkRecoveryCts = null;
+        }
         _unexpectedRecovery.Dispose();
         try { _blockcheck2.Dispose(); } catch { }
         try { _diagCts?.Cancel(); } catch { }
