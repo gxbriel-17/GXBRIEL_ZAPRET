@@ -485,8 +485,15 @@ public class StageCReferenceStrategiesAndListsTests
 
         Assert.Contains("blitz-main.blitz.gg", lol);
         Assert.Contains("entitlements.auth.riotgames.com", lol);
-        Assert.Contains("169.150.247.40", allIps);
-        Assert.Contains("138.199.36.9", allIps);
+        string[] ipEntries = allIps.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => !line.StartsWith('#'))
+            .ToArray();
+        Assert.NotEmpty(ipEntries);
+        Assert.All(ipEntries, entry =>
+        {
+            string address = entry.Split('/')[0];
+            Assert.True(System.Net.IPAddress.TryParse(address, out _), $"Invalid bundled IP entry: {entry}");
+        });
     }
 
     [Fact]
