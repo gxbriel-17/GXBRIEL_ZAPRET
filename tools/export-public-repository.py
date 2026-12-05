@@ -35,44 +35,15 @@ for path in (root/"third_party").rglob("*"):
 # Embed only explicit baseline lists. Personal/untracked lists must never leak into an export.
 lists = destination / "profiles/lists"
 lists.mkdir(parents=True, exist_ok=True)
-baseline_lists = [
-    "ipset-all.txt",
-    "ipset-cloudflare.txt",
-    "ipset-discord.txt",
-    "ipset-exclude.txt",
-    "ipset-lol-base.txt",
-    "ipset-lol-discovered.txt",
-    "ipset-lol.txt",
-    "list-blitz.txt",
-    "list-cloudflare.txt",
-    "list-discord.txt",
-    "list-exclude.txt",
-    "list-fortnite.txt",
-    "list-general.txt",
-    "list-google.txt",
-    "list-lol-base.txt",
-    "list-lol-discovered.txt",
-    "list-lol.txt",
-    "list-riot-chat.txt",
-    "list-riot-entitlements.txt",
-    "list-ultimate.txt",
-    "list-youtube.txt",
-    "lol-domain-suffixes.txt",
-    "rules.txt",
-    "selected.txt",
-]
-for name in baseline_lists:
-    src = root / "profiles/lists" / name
-    if src.is_file():
-        (lists / name).write_bytes(src.read_bytes())
-for name in [
-    "list-user.txt",
-    "list-exclude-user.txt",
-    "ipset-exclude-user.txt",
-    "list-general-user.txt",
-    "list-lol-user.txt",
-    "ipset-lol-user.txt",
-]:
+paths = subprocess.check_output(
+    ["git", "ls-tree", "-r", "--name-only", "HEAD", "profiles/lists"], cwd=root, text=True
+).splitlines()
+for relative in paths:
+    if not relative.endswith(".txt") or relative.count("/") != 2:
+        continue
+    data = subprocess.check_output(["git", "show", "HEAD:" + relative], cwd=root)
+    (destination / relative).write_bytes(data)
+for name in ["list-user.txt", "list-exclude-user.txt", "ipset-exclude-user.txt", "list-general-user.txt", "list-lol-user.txt", "ipset-lol-user.txt"]:
     (lists / name).write_text("# Пользовательский список. По умолчанию пуст.\n", encoding="utf8")
 (destination/'.gitignore').write_text('**/bin/\n**/obj/\nartifacts/\n.vs/\n.vscode/\n.serena/\n*.user\n*.log\n*.tmp\n*.previous-*\n*-private.pem\n.env*\n',encoding='utf8')
 inventory=[]
