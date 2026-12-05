@@ -27,6 +27,7 @@ jobs:
           if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/README.md)) { throw 'В экспорте отсутствует README приложения.' }
           if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/blitzfix-tools.zip)) { throw 'В экспорте отсутствует payload BlitzFix.' }
           if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/blockcheck2-runtime.zip)) { throw 'В экспорте отсутствует payload blockcheck2.' }
+          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/zapret2-runtime.zip)) { throw 'В экспорте отсутствует embedded runtime zapret2.' }
       - name: Проверить автономный набор тестов
         shell: pwsh
         run: >-
