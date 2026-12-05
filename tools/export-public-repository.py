@@ -34,17 +34,18 @@ for path in ui.rglob("*"):
     copy(path)
 for path in (root/"third_party").rglob("*"):
     if path.is_file():copy(path)
-# Embed baseline lists (excluding personal overrides & backup snapshots); user custom lists start empty.
+# Embed only tracked baseline lists. Personal/untracked lists must never leak into an export.
 lists = destination / "profiles/lists"
 lists.mkdir(parents=True, exist_ok=True)
-skip_personal = {"list-user.txt", "list-exclude-user.txt", "ipset-exclude-user.txt", "list-general-user.txt", "list-lol-user.txt"}
-for path in (root / "profiles/lists").iterdir():
-    if not path.is_file() or path.suffix.lower() != ".txt":
+paths = subprocess.check_output(
+    ["git", "ls-tree", "-r", "--name-only", "HEAD", "profiles/lists"], cwd=root, text=True
+).splitlines()
+for relative in paths:
+    if not relative.endswith(".txt") or relative.count("/") != 2:
         continue
-    if path.name in skip_personal or ".bak-" in path.name:
-        continue
-    (lists / path.name).write_bytes(path.read_bytes())
-for name in ["list-user.txt", "list-exclude-user.txt"]:
+    data = subprocess.check_output(["git", "show", "HEAD:" + relative], cwd=root)
+    (destination / relative).write_bytes(data)
+for name in ["list-user.txt", "list-exclude-user.txt", "ipset-exclude-user.txt", "list-general-user.txt", "list-lol-user.txt"]:
     (lists / name).write_text("# Пользовательский список. По умолчанию пуст.\n", encoding="utf8")
 (destination/'.gitignore').write_text('**/bin/\n**/obj/\nartifacts/\n.vs/\n.vscode/\n.serena/\n*.user\n*.log\n*.tmp\n*.previous-*\n*-private.pem\n.env*\n',encoding='utf8')
 inventory=[]
