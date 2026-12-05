@@ -47,7 +47,7 @@ public sealed class FixedStrategyPoolAcceptanceTests : IDisposable
         var allRef = ReferenceStrategyCatalog.All;
         Assert.Equal(39, allRef.Count);
         Assert.Equal(39, ReferenceStrategyCatalog.Baseline.Count);
-        Assert.Equal(0, ReferenceStrategyCatalog.Extensions.Count);
+        Assert.Empty(ReferenceStrategyCatalog.Extensions);
 
         var bList = allRef.Where(r => r.Id.StartsWith("GX-B")).ToList();
         var cList = allRef.Where(r => r.Id.StartsWith("GX-C")).ToList();
