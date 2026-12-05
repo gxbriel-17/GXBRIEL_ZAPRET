@@ -51,5 +51,7 @@ for path in destination.rglob('*'):
         if username and re.search(r'C:[\\/]+Users[\\/]+' + re.escape(username) + r'\b',text,re.I):raise RuntimeError('Обнаружены личные данные: '+relative)
     if len(data)>90*1024*1024:raise RuntimeError('Слишком большой файл исходного репозитория: '+relative)
     inventory.append({'path':relative,'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)})
-(root/'artifacts/public-release/publication-manifest.json').write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding='utf8')
+manifest_path = root/'artifacts/public-release/publication-manifest.json'
+manifest_path.parent.mkdir(parents=True, exist_ok=True)
+manifest_path.write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding='utf8')
 print('Публичная копия подготовлена:',len(inventory),'файлов;',sum(x['bytes'] for x in inventory),'байт')
