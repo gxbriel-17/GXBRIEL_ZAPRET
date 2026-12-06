@@ -434,16 +434,22 @@ public sealed class FullScanServiceVerificationTests : IDisposable
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
     public async Task BaselineOff_TransientTargetFailuresAreInconclusiveAndDoNotRequestScan(string detail, ProbeTargetOutcome expected)
     {
+        int flowProbeCalls = 0;
         using var service = new Canonical5ProbeService(
             new FakeRunner(),
             (_, _) => Task.FromResult(new FlowEvidence(false, detail)),
-            (_, _) => Task.FromResult(Flows(video: false, gateway: false)),
+            (_, _) =>
+            {
+                flowProbeCalls++;
+                return Task.FromResult(Flows(video: false, gateway: false));
+            },
             evidenceProbe: true);
 
         var result = await service.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
 
         Assert.Equal(expected, Canonical5ProbeService.ClassifyFailureOutcome(detail, isNetworkOnline: true));
         Assert.Equal(BaselineCheckStatus.Inconclusive, result.Status);
+        Assert.Equal(0, flowProbeCalls);
     }
 
     [Fact]
