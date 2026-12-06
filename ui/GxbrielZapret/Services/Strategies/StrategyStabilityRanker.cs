@@ -13,8 +13,10 @@ public sealed record StrategyStabilitySample(
     double MedianMbps,
     long MedianLatencyMs)
 {
+    public const int RequiredReliableRepeats = 3;
     public double PassRate => RepeatCount > 0 ? (double)SuccessfulRepeats / RepeatCount : 0.0;
-    public bool IsFullyReliableWork => RepeatCount > 0 && SuccessfulRepeats == RepeatCount && ServiceCoverage >= TotalServices;
+    public bool IsFullyReliableWork => RepeatCount >= RequiredReliableRepeats &&
+        SuccessfulRepeats == RepeatCount && ServiceCoverage >= TotalServices && TotalServices > 0;
 }
 
 /// <summary>
@@ -49,6 +51,9 @@ public static class StrategyStabilityRanker
 
     public static StrategyStabilitySample? SelectWinner(IEnumerable<StrategyStabilitySample> finalists)
     {
-        return finalists.OrderBy(f => f, Comparer<StrategyStabilitySample>.Create(Compare)).FirstOrDefault();
+        return finalists
+            .Where(f => f.IsFullyReliableWork)
+            .OrderBy(f => f, Comparer<StrategyStabilitySample>.Create(Compare))
+            .FirstOrDefault();
     }
 }

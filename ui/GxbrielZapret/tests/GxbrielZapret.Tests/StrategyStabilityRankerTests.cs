@@ -29,4 +29,15 @@ public sealed class StrategyStabilityRankerTests
         Assert.NotNull(winner);
         Assert.Equal("fast", winner.Fingerprint);
     }
+
+    [Fact]
+    public void SelectWinner_DoesNotReturnFlakyOrSingleRunWork()
+    {
+        var singleRun = new StrategyStabilitySample("single", 1, 1, 5, 5, 100, 10);
+        var flaky = new StrategyStabilitySample("flaky", 2, 3, 5, 5, 100, 10);
+
+        Assert.False(singleRun.IsFullyReliableWork);
+        Assert.False(flaky.IsFullyReliableWork);
+        Assert.Null(StrategyStabilityRanker.SelectWinner(new[] { singleRun, flaky }));
+    }
 }

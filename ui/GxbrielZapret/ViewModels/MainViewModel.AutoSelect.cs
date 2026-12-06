@@ -345,7 +345,7 @@ public sealed partial class MainViewModel
 
         ReloadPresets(NetworkFingerprint.Current() ?? "default");
         var best = GetBestWorkPreset();
-        if (best is not null)
+        if (best is not null && best.Reason.StartsWith("stable_3_of_3_", StringComparison.OrdinalIgnoreCase))
         {
             SelectedPreset = Presets.FirstOrDefault(p => p.Fingerprint == best.Fingerprint) ?? best;
             SetAutoStatus(Loc.T("Выбрана рабочая стратегия «{0}» ({1}).", best.Name, best.ProbeScore));
@@ -374,6 +374,12 @@ public sealed partial class MainViewModel
         if (!_updater.IsEngineInstalled)
         {
             SetAutoStatus(Loc.T("Движок ещё не установлен — дождитесь загрузки."));
+            return;
+        }
+        if (RiotDiagnosticsService.IsActiveGameMatchRunning())
+        {
+            SetAutoStatus(Loc.T("Подбор отложен до завершения матча: проверка переключает сетевой движок."));
+            Notify?.Invoke("GXBRIEL_ZAPRET", AutoStatusText);
             return;
         }
 
@@ -418,6 +424,7 @@ public sealed partial class MainViewModel
         bool wasRunning = IsRunning;
         bool wasAttachedExternal = _engine.IsAttachedToExternalProcess;
         bool startWinner = false;
+        Preset? fastPickWinner = null;
         try
         {
             Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Проверка стратегий запущена. Окно можно свернуть."));
@@ -464,6 +471,9 @@ public sealed partial class MainViewModel
                 }
             }
             var scanWatch = System.Diagnostics.Stopwatch.StartNew();
+            var firstWorkAt = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var finalistRuns = new Dictionary<string, List<Canonical5ProbeResult>>(StringComparer.OrdinalIgnoreCase);
+            var finalistsPreviouslyStable = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
             int? firstWorkIndex = null;
             for (int i = 0; i < candidates.Count; i++)
@@ -502,6 +512,8 @@ public sealed partial class MainViewModel
 
                 bool isTargetWork = res.IsWork && res.Flows?.Passes(scope) == true && res.PassCount == res.TotalCount
                     && ActiveProbeTargets.All(t => res.Probes.TryGetValue(t, out bool ok) && ok);
+                if (!finalistsPreviouslyStable.ContainsKey(preset.Fingerprint))
+                    finalistsPreviouslyStable[preset.Fingerprint] = preset.Reason.StartsWith("stable_3_of_3_", StringComparison.OrdinalIgnoreCase);
 
                 string newStatus = res.Status;
                 string reason = isTargetWork
@@ -531,6 +543,8 @@ public sealed partial class MainViewModel
                 {
                     AutoPassedCount++;
                     PassedStrategies.Add(score);
+                    finalistRuns[preset.Fingerprint] = new List<Canonical5ProbeResult> { res };
+                    firstWorkAt[preset.Fingerprint] = scanWatch.ElapsedMilliseconds;
                     firstWorkIndex ??= i;
                     if (stopOnFirstPerfect && AutoPassedCount >= 2)
                     {
@@ -566,12 +580,121 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(AutoStatsSummary));
             }
 
+            if (stopOnFirstPerfect && PassedStrategies.Count > 0)
+            {
+                var finalists = candidates
+                    .Where(p => finalistRuns.ContainsKey(p.Fingerprint))
+                    .Take(2)
+                    .ToList();
+                foreach (var finalist in finalists)
+                {
+                    var runs = finalistRuns[finalist.Fingerprint];
+                    for (int repeat = 1; repeat < StrategyStabilitySample.RequiredReliableRepeats; repeat++)
+                    {
+                        _autoCts.Token.ThrowIfCancellationRequested();
+                        if (RiotDiagnosticsService.IsActiveGameMatchRunning())
+                        {
+                            var initialEvidence = runs[0];
+                            _presets.UpdateStrategyProbeState(
+                                finalist, "INCONCLUSIVE", $"stability_deferred_active_game_{scope.Title()}",
+                                initialEvidence.Probes, initialEvidence.PassCount, initialEvidence.TotalCount,
+                                initialEvidence.LatencyMs, networkFp, initialEvidence.Flows, optionsKey);
+                            AppendLog($"[WORK recheck] {finalist.ReferenceId}: отложено, обнаружен активный игровой матч.");
+                            break;
+                        }
+                        EnsureProbeContext(networkFp, scope, optionsKey);
+                        SetAutoStatus(Loc.T("Проверяю стабильность WORK ({0}/{1}): {2}…",
+                            repeat + 1, StrategyStabilitySample.RequiredReliableRepeats, finalist.Name));
+                        var repeated = await probeSvc.EvaluateCandidateAsync(
+                            finalist,
+                            (host, ok) => OnUi(() => OnHostProbed(host, ok)),
+                            _autoCts.Token,
+                            bypassAll, targets, disableQuic, scope, launchOptions, CreateProbeProgress());
+                        EnsureProbeContext(networkFp, scope, optionsKey);
+                        if (repeated.CheckUnavailable) throw new InvalidOperationException(repeated.Summary);
+                        runs.Add(repeated);
+                        AppendLog($"[WORK recheck] {finalist.ReferenceId}: {runs.Count}/{StrategyStabilitySample.RequiredReliableRepeats}, " +
+                            $"{(repeated.IsWork && repeated.Flows?.Passes(scope) == true ? "PASS" : repeated.IsInconclusive ? "INCONCLUSIVE" : "FAIL")}, " +
+                            $"candidate_duration={repeated.PhaseTimings?.TotalMs ?? 0}ms");
+                    }
+
+                    int successful = runs.Count(r => r.IsWork && r.Flows?.Passes(scope) == true &&
+                        r.PassCount == r.TotalCount && ActiveProbeTargets.All(t => r.Probes.TryGetValue(t, out bool ok) && ok));
+                    if (runs.Count < StrategyStabilitySample.RequiredReliableRepeats)
+                        continue;
+                    var validSpeeds = runs.Select(r => r.Flows?.YouTubeVideo.MegabitsPerSecond)
+                        .Where(v => v is > 0).Select(v => v!.Value).OrderBy(v => v).ToArray();
+                    var validLatencies = runs.Select(r => r.LatencyMs).Where(v => v > 0).OrderBy(v => v).ToArray();
+                    var sample = new StrategyStabilitySample(
+                        finalist.Fingerprint,
+                        successful,
+                        runs.Count,
+                        runs.Where(r => r.IsWork).SelectMany(r => r.Probes).Where(p => p.Value)
+                            .Select(p => p.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                        runs.Max(r => r.TotalCount),
+                        validSpeeds.Length == 0 ? 0 : validSpeeds[validSpeeds.Length / 2],
+                        validLatencies.Length == 0 ? 0 : validLatencies[validLatencies.Length / 2]);
+
+                    var evidence = runs.LastOrDefault(r => r.IsWork && r.Flows?.Passes(scope) == true) ?? runs[0];
+                    int inconclusiveRuns = runs.Count(r => r.IsInconclusive);
+                    bool preservePriorStable = finalistsPreviouslyStable.GetValueOrDefault(finalist.Fingerprint) &&
+                        successful >= 2 && inconclusiveRuns > 0 && runs.Count(r => !r.IsWork && !r.IsInconclusive) == 0;
+                    bool stable = sample.IsFullyReliableWork || preservePriorStable;
+                    long medianLatency = sample.MedianLatencyMs;
+                    var persistedFlows = evidence.Flows;
+                    if (persistedFlows is not null && sample.MedianMbps > 0)
+                        persistedFlows = persistedFlows with
+                        {
+                            YouTubeVideo = persistedFlows.YouTubeVideo with { MegabitsPerSecond = sample.MedianMbps }
+                        };
+                    _presets.UpdateStrategyProbeState(
+                        finalist,
+                        stable ? "WORK" : "INCONCLUSIVE",
+                        sample.IsFullyReliableWork
+                            ? $"stable_{successful}_of_{runs.Count}_{scope.Title()}"
+                            : preservePriorStable
+                                ? $"stable_3_of_3_preserved_after_inconclusive_{inconclusiveRuns}_{scope.Title()}"
+                                : $"unstable_{successful}_of_{runs.Count}_{scope.Title()}",
+                        evidence.Probes,
+                        evidence.PassCount,
+                        evidence.TotalCount,
+                        medianLatency,
+                        networkFp,
+                        persistedFlows,
+                        optionsKey);
+                    AppendLog($"[WORK stability] {finalist.ReferenceId}: recheck_pass_rate={sample.PassRate:P0}, " +
+                        $"candidate_duration={string.Join(",", runs.Select(r => r.PhaseTimings?.TotalMs ?? 0))}ms, " +
+                        $"time_to_first_WORK={firstWorkAt[finalist.Fingerprint]}ms, " +
+                        $"time_to_STABLE_WORK={(stable ? scanWatch.ElapsedMilliseconds : 0)}ms");
+                }
+
+                var stableSample = StrategyStabilityRanker.SelectWinner(finalists
+                    .Where(p => finalistRuns.ContainsKey(p.Fingerprint))
+                    .Select(p =>
+                    {
+                        var runs = finalistRuns[p.Fingerprint];
+                        int successful = runs.Count(r => r.IsWork && r.Flows?.Passes(scope) == true &&
+                            r.PassCount == r.TotalCount && ActiveProbeTargets.All(t => r.Probes.TryGetValue(t, out bool ok) && ok));
+                        var speeds = runs.Select(r => r.Flows?.YouTubeVideo.MegabitsPerSecond).Where(v => v is > 0).Select(v => v!.Value).OrderBy(v => v).ToArray();
+                        var latencies = runs.Select(r => r.LatencyMs).Where(v => v > 0).OrderBy(v => v).ToArray();
+                        int coverage = runs.Where(r => r.IsWork).SelectMany(r => r.Probes).Where(probe => probe.Value)
+                            .Select(probe => probe.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                        return new StrategyStabilitySample(p.Fingerprint, successful, runs.Count, coverage, runs.Max(r => r.TotalCount),
+                            speeds.Length == 0 ? 0 : speeds[speeds.Length / 2], latencies.Length == 0 ? 0 : latencies[latencies.Length / 2]);
+                    }));
+                fastPickWinner = stableSample is null
+                    ? null
+                    : _presets.ReferencePresets.FirstOrDefault(p => p.Fingerprint == stableSample.Fingerprint);
+                if (fastPickWinner is null)
+                    AppendLog("[Быстрый подбор] Ни один финалист не подтвердил стабильный WORK в 3/3 независимых проверках.");
+            }
+
             ReloadPresets(networkFp);
 
             int workCount = WorkPresetCount;
-            if (workCount > 0)
+            if (stopOnFirstPerfect ? fastPickWinner is not null : workCount > 0)
             {
-                var winner = GetBestWorkPreset();
+                var winner = stopOnFirstPerfect ? fastPickWinner : GetBestWorkPreset();
                 if (winner is not null)
                 {
                     SelectedPreset = Presets.FirstOrDefault(p => p.Fingerprint == winner.Fingerprint) ?? winner;
@@ -602,7 +725,9 @@ public sealed partial class MainViewModel
                 FilterMode = PresetFilterMode.All;
                 SelectedPreset = Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets))
                                   ?? Presets.FirstOrDefault();
-                SetAutoStatus(Loc.T("Скан: {0} BROKEN / {1} не подтверждено. WORK не найден; подробные причины — в журнале.", AutoFailedCount, AutoInconclusiveCount));
+                SetAutoStatus(stopOnFirstPerfect && PassedStrategies.Count > 0
+                    ? Loc.T("Стабильный WORK не подтверждён (нужно 3/3); результаты и причины — в журнале.")
+                    : Loc.T("Скан: {0} BROKEN / {1} не подтверждено. WORK не найден; подробные причины — в журнале.", AutoFailedCount, AutoInconclusiveCount));
                 Notify?.Invoke("GXBRIEL_ZAPRET", AutoStatusText);
             }
         }
