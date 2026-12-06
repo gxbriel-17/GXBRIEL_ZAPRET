@@ -27,6 +27,21 @@ public sealed partial class MainViewModel
         set { Settings.NotificationsEnabled = value; _settingsSvc.Save(); OnPropertyChanged(); }
     }
 
+    /// <summary>Check for new app releases hourly and notify when an update is available.</summary>
+    public bool AppUpdateNotificationsEnabled
+    {
+        get => Settings.AppUpdateNotificationsEnabled;
+        set
+        {
+            if (Settings.AppUpdateNotificationsEnabled == value) return;
+            Settings.AppUpdateNotificationsEnabled = value;
+            _settingsSvc.Save();
+            OnPropertyChanged();
+            if (value) StartHourlyAppUpdateLoop();
+            else StopHourlyAppUpdateLoop();
+        }
+    }
+
     /// <summary>Play a soft sound with each toast notification.</summary>
     public bool NotificationSound
     {

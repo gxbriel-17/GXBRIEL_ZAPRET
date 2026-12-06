@@ -1118,6 +1118,7 @@ public sealed partial class MainViewModel
             _networkRecoveryCts = null;
         }
         _unexpectedRecovery.Dispose();
+        StopHourlyAppUpdateLoop();
         try { _blockcheck2.Dispose(); } catch { }
         try { _diagCts?.Cancel(); } catch { }
         try { _riotDiagCts?.Cancel(); } catch { }

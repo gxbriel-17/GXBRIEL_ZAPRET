@@ -65,6 +65,8 @@ public sealed partial class MainViewModel
 
     private AppRelease? _appRelease;
     private bool _isAppUpdating;
+    private CancellationTokenSource? _appUpdateLoopCts;
+    private readonly object _appUpdateLoopLock = new();
     public bool IsAppUpdating { get => _isAppUpdating; private set { if (SetField(ref _isAppUpdating, value)) { CheckAppUpdatesCommand?.RaiseCanExecuteChanged(); OpenAppReleaseCommand?.RaiseCanExecuteChanged(); } } }
     private string _appUpdateStatus = "";
     public string AppUpdateStatus { get => _appUpdateStatus; private set => SetField(ref _appUpdateStatus, value); }
@@ -77,7 +79,48 @@ public sealed partial class MainViewModel
         System.Diagnostics.Process.Start(info)?.Dispose();
     });
 
-    private async Task CheckAppUpdateAsync()
+    internal static bool ShouldNotifyAppUpdate(bool notifyIfAvailable, bool appUpdateNotificationsEnabled, AppRelease? release)
+        => notifyIfAvailable && appUpdateNotificationsEnabled && release is not null;
+
+    private void StartHourlyAppUpdateLoop()
+    {
+        if (_isShuttingDown || !Settings.AppUpdateNotificationsEnabled) return;
+        CancellationToken token;
+        lock (_appUpdateLoopLock)
+        {
+            if (_appUpdateLoopCts is not null) return;
+            _appUpdateLoopCts = new CancellationTokenSource();
+            token = _appUpdateLoopCts.Token;
+        }
+        _ = RunHourlyAppUpdateLoopAsync(token);
+    }
+
+    private void StopHourlyAppUpdateLoop()
+    {
+        lock (_appUpdateLoopLock)
+        {
+            try { _appUpdateLoopCts?.Cancel(); } catch { }
+            try { _appUpdateLoopCts?.Dispose(); } catch { }
+            _appUpdateLoopCts = null;
+        }
+    }
+
+    private async Task RunHourlyAppUpdateLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                if (_isShuttingDown || !Settings.AppUpdateNotificationsEnabled) break;
+                await CheckAppUpdateAsync(notifyIfAvailable: true).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch { /* periodic check must never crash the app */ }
+    }
+
+    private async Task CheckAppUpdateAsync(bool notifyIfAvailable = false)
     {
         if (IsAppUpdating) return;
         IsAppUpdating = true;
@@ -89,6 +132,10 @@ public sealed partial class MainViewModel
             AppUpdateAvailable = _appRelease is not null;
             AppUpdateText = _appRelease is null ? "" : $"Обновить до {_appRelease.Manifest.Version}";
             AppUpdateStatus = _appRelease is null ? $"Установлена актуальная версия {UpdaterService.AppVersion}." : "Новая версия доступна. Подпись выпуска проверена.";
+            if (ShouldNotifyAppUpdate(notifyIfAvailable, Settings.AppUpdateNotificationsEnabled, _appRelease))
+            {
+                Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Доступна новая версия {0}. Откройте «Настройки» для обновления.", _appRelease!.Manifest.Version));
+            }
         }
         catch (Exception ex) { AppUpdateStatus = "Не удалось проверить обновления: " + ex.Message; }
         finally { IsAppUpdating = false; }

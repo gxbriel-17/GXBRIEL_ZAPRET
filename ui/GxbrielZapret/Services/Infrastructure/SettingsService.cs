@@ -172,6 +172,7 @@ public sealed class AppSettings
 
     /// <summary>Show the app's own corner toast notifications (start/stop, auto-heal). Off = no popups.</summary>
     public bool NotificationsEnabled { get; set; } = true;
+    public bool AppUpdateNotificationsEnabled { get; set; } = true;
 
     /// <summary>Play a soft sound with each toast notification. Off = silent toasts.</summary>
     public bool NotificationSound { get; set; } = true;

@@ -108,6 +108,29 @@ public sealed class AppUpdateTests
     }
     [Fact]
     public void HealthMarkerCannotWriteToUserSuppliedPath() => Assert.Throws<IOException>(() => AppUpdateInstaller.SignalHealthy(Path.Combine(Path.GetTempPath(), "request.json")));
+
+    [Fact]
+    public void ShouldNotifyAppUpdate_RespectsSettingAndReleasePresence()
+    {
+        var release = new AppRelease("v4.0.2", Manifest(), Array.Empty<byte>(), Array.Empty<byte>());
+        Assert.True(GxbrielZapret.ViewModels.MainViewModel.ShouldNotifyAppUpdate(true, true, release));
+        Assert.False(GxbrielZapret.ViewModels.MainViewModel.ShouldNotifyAppUpdate(false, true, release));
+        Assert.False(GxbrielZapret.ViewModels.MainViewModel.ShouldNotifyAppUpdate(true, false, release));
+        Assert.False(GxbrielZapret.ViewModels.MainViewModel.ShouldNotifyAppUpdate(true, true, null));
+    }
+
+    [Fact]
+    public void AppUpdateNotificationsEnabled_DefaultsToTrueAndPersists()
+    {
+        var settings = new AppSettings();
+        Assert.True(settings.AppUpdateNotificationsEnabled);
+
+        string json = JsonSerializer.Serialize(new AppSettings { AppUpdateNotificationsEnabled = false });
+        var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+        Assert.NotNull(loaded);
+        Assert.False(loaded!.AppUpdateNotificationsEnabled);
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(response(request));
