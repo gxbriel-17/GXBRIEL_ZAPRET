@@ -104,6 +104,7 @@ public sealed class RouteManager
     private readonly List<string> _baseDomains;
     private readonly ConcurrentDictionary<string, RouteItem> _routes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _stickyRoute = new(StringComparer.OrdinalIgnoreCase); // "dc|lane" -> routeKey
+    private readonly ConcurrentDictionary<string, (int Successes, int Failures, long CooldownUntilTick)> _laneHealth = new(StringComparer.OrdinalIgnoreCase);
     private int _mediaRoundRobin;
     private int _routeSwitchCount;
 
@@ -156,6 +157,7 @@ public sealed class RouteManager
 
         foreach (var f in fronts) f.RefreshState();
         bool IsFrontCooling(RouteItem f) => f.State is RouteState.Cooldown or RouteState.Dead ||
+            IsLaneCooling(f.Key, dc, isMedia) ||
             (isRouteCooling?.Invoke(dc, f.BaseDomain, isMedia) == true);
 
         static int TierRank(RouteItem r) => r.State switch
@@ -170,7 +172,7 @@ public sealed class RouteManager
         if (!isMedia)
         {
             // If direct is not cooling/dead, try it first for CHAT
-            if (directActive)
+            if (directActive && !IsLaneCooling(DirectKey, dc, isMedia))
             {
                 yield return direct;
             }
@@ -383,6 +385,34 @@ public sealed class RouteManager
             return addrs.Length > 0 ? addrs[0].ToString() : null;
         }
         catch { return null; }
+    }
+
+    private static string LaneKey(string key, int dc, bool isMedia) => $"{dc}|{(isMedia ? 'm' : 'c')}|{key}";
+
+    public void RecordLaneSuccess(string key, int dc, bool isMedia)
+    {
+        string lk = LaneKey(key, dc, isMedia);
+        _laneHealth.AddOrUpdate(lk, _ => (1, 0, 0), (_, cur) => (cur.Successes + 1, 0, 0));
+    }
+
+    public void RecordLaneFailure(string key, int dc, bool isMedia, bool isHttp429 = false)
+    {
+        string lk = LaneKey(key, dc, isMedia);
+        _laneHealth.AddOrUpdate(
+            lk,
+            _ => (0, 1, Environment.TickCount64 + (isHttp429 ? 45_000L : 20_000L)),
+            (_, cur) =>
+            {
+                int fails = cur.Failures + 1;
+                long cooldownMs = isHttp429 ? Math.Min(300_000L, 45_000L * fails) : Math.Min(180_000L, 15_000L * fails);
+                return (cur.Successes, fails, Environment.TickCount64 + cooldownMs);
+            });
+    }
+
+    public bool IsLaneCooling(string key, int dc, bool isMedia)
+    {
+        return _laneHealth.TryGetValue(LaneKey(key, dc, isMedia), out var entry) &&
+               Environment.TickCount64 < entry.CooldownUntilTick;
     }
 
     private static string Decode(string s)

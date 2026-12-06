@@ -467,6 +467,7 @@ public sealed class TelegramProxyService : IDisposable
                     {
                         _balancer.MarkBad(dc, CfProxyBalancer.DirectKey, 300_000); // 5 min cooldown for blocked direct IP
                         _routeManager.RecordFailure(route.Key, "DirectFail");
+                        _routeManager.RecordLaneFailure(route.Key, dc, isMedia);
                     }
                     _balancer.EndDirect(dc, ticket, ok: false);
                 }
@@ -506,6 +507,7 @@ public sealed class TelegramProxyService : IDisposable
 
                 _balancer.MarkBad(dc, route.BaseDomain, r.Status == 429 ? 45_000 : FrontFailCooldownMs, isMedia);
                 _routeManager.RecordFailure(route.Key, r.Status == 429 ? "Http429" : "FrontFail", r.Status);
+                _routeManager.RecordLaneFailure(route.Key, dc, isMedia, r.Status == 429);
                 fails.Add($"{domain} ({via}): {StageText(r)}");
             }
         }
@@ -958,11 +960,12 @@ public sealed class TelegramProxyService : IDisposable
                 {
                     byte[]? data = await ws.RecvAsync(ct);
                     if (data is null) { EndedBy(Loc.T("Telegram закрыл канал")); break; }
-                    if (data.Length > 0 && Interlocked.Exchange(ref tgResponded, 1) == 0)
+                    if (data.Length > 0 && ws.BytesOut > 0 && Interlocked.Exchange(ref tgResponded, 1) == 0)
                     {
                         long spoke = Volatile.Read(ref clientSpokeAt);
                         long ttfb = spoke > 0 ? Environment.TickCount64 - spoke : 0;
                         _routeManager.RecordSuccess(routeKey, connectLatencyMs, ttfb, data.Length, 0);
+                        _routeManager.RecordLaneSuccess(routeKey, dc, isMedia);
                         if (HealthState != TelegramProxyHealthState.BridgeVerified)
                         {
                             HealthState = TelegramProxyHealthState.BridgeVerified;
