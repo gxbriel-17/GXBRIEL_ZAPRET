@@ -35,6 +35,7 @@ public enum ProbeTargetOutcome
     Pass,
     ConfirmedFail,
     TransientTimeout,
+    DnsError,
     TransportError,
     NetworkOffline,
     NotTested
@@ -53,6 +54,7 @@ public enum BaselineCheckStatus
     BypassNeeded,
     NotNeeded,
     NetworkOffline,
+    Inconclusive,
     Unavailable
 }
 
@@ -78,7 +80,7 @@ public sealed record Canonical5ProbeResult(
 )
 {
     public bool IsInconclusive => !IsWork && (CheckUnavailable ||
-        TargetOutcomes?.Values.Any(outcome => outcome is ProbeTargetOutcome.TransientTimeout or ProbeTargetOutcome.TransportError or ProbeTargetOutcome.NetworkOffline or ProbeTargetOutcome.NotTested) == true ||
+        TargetOutcomes?.Values.Any(outcome => outcome is ProbeTargetOutcome.TransientTimeout or ProbeTargetOutcome.DnsError or ProbeTargetOutcome.TransportError or ProbeTargetOutcome.NetworkOffline or ProbeTargetOutcome.NotTested) == true ||
         TotalCount > 0 && PassCount == TotalCount &&
         Canonical5ProbeService.ScopeForTargets(Probes.Keys) is { } scope && Flows?.IsConclusive(scope) != true);
     public string Status => IsWork ? "WORK" : IsInconclusive ? "INCONCLUSIVE" : "BROKEN";
@@ -614,6 +616,11 @@ public sealed class Canonical5ProbeService : IDisposable
     {
         if (!(isNetworkOnline ?? NetworkInterface.GetIsNetworkAvailable()))
             return ProbeTargetOutcome.NetworkOffline;
+        if (detail.Contains("DNS", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("name resolution", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("(5)", StringComparison.Ordinal) ||
+            detail.Contains("(6)", StringComparison.Ordinal))
+            return ProbeTargetOutcome.DnsError;
         if (detail.Contains("тайм-аут", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("(28)", StringComparison.Ordinal))
@@ -621,7 +628,13 @@ public sealed class Canonical5ProbeService : IDisposable
         if (detail.Contains("TLS", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("connection", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("соединен", StringComparison.OrdinalIgnoreCase) ||
-            detail.Contains("(35)", StringComparison.Ordinal))
+            detail.Contains("(7)", StringComparison.Ordinal) ||
+            detail.Contains("(35)", StringComparison.Ordinal) ||
+            detail.Contains("(52)", StringComparison.Ordinal) ||
+            detail.Contains("(55)", StringComparison.Ordinal) ||
+            detail.Contains("(56)", StringComparison.Ordinal) ||
+            detail.Contains("(60)", StringComparison.Ordinal) ||
+            detail.Contains("(92)", StringComparison.Ordinal))
             return ProbeTargetOutcome.TransportError;
         return ProbeTargetOutcome.ConfirmedFail;
     }
@@ -640,8 +653,18 @@ public sealed class Canonical5ProbeService : IDisposable
             onProgress?.Invoke(Loc.T("Базовая проверка без обхода (OFF)…"));
             var hostTasks = targets.Select(t => _probeTarget(t, ct)).ToArray();
             var hostResults = await Task.WhenAll(hostTasks).ConfigureAwait(false);
-            if (!hostResults.All(r => r.Passed == true))
+            var failedTargets = hostResults.Where(r => r.Passed != true).ToArray();
+            if (failedTargets.Length > 0)
+            {
+                var failureOutcomes = failedTargets.Select(r => r.Passed is null
+                    ? ProbeTargetOutcome.NotTested
+                    : ClassifyFailureOutcome(r.Detail, isNetworkOnline: true)).ToArray();
+                if (failureOutcomes.Any(outcome => outcome == ProbeTargetOutcome.NetworkOffline))
+                    return new BaselineCheckResult(BaselineCheckStatus.NetworkOffline, Loc.T("Сеть отключилась во время базовой проверки."));
+                if (failureOutcomes.Any(outcome => outcome is ProbeTargetOutcome.TransientTimeout or ProbeTargetOutcome.DnsError or ProbeTargetOutcome.TransportError or ProbeTargetOutcome.NotTested))
+                    return new BaselineCheckResult(BaselineCheckStatus.Inconclusive, Loc.T("Базовая проверка не дала надёжного сетевого ответа. Проверьте соединение и повторите; скан стратегий не запускался."));
                 return new BaselineCheckResult(BaselineCheckStatus.BypassNeeded, Loc.T("Без обхода часть целей недоступна — нужен подбор стратегии."));
+            }
 
             var flows = await _probeFlows(scope, ct).ConfigureAwait(false);
             if (flows.Passes(scope))
@@ -649,6 +672,13 @@ public sealed class Canonical5ProbeService : IDisposable
                     BaselineCheckStatus.NotNeeded,
                     Loc.T("Выбранные сервисы (включая видео/Gateway) уже работают напрямую без обхода (NOT_NEEDED)."),
                     flows);
+
+            var selectedFlows = new List<FlowEvidence>();
+            if (scope != AutoScope.Discord) selectedFlows.Add(flows.YouTubeVideo);
+            if (scope != AutoScope.YouTube) selectedFlows.Add(flows.DiscordGateway);
+            if (selectedFlows.Any(flow => flow.Passed is null ||
+                    flow.Passed == false && ClassifyFailureOutcome(flow.Detail, isNetworkOnline: true) is ProbeTargetOutcome.TransientTimeout or ProbeTargetOutcome.DnsError or ProbeTargetOutcome.TransportError or ProbeTargetOutcome.NetworkOffline))
+                return new BaselineCheckResult(BaselineCheckStatus.Inconclusive, Loc.T("Прикладной поток не удалось проверить из-за временной сетевой ошибки. Повторите проверку; скан стратегий не запускался."), flows);
 
             return new BaselineCheckResult(BaselineCheckStatus.BypassNeeded, Loc.T("Без обхода поток не проходит — запускаю подбор стратегии."), flows);
         }

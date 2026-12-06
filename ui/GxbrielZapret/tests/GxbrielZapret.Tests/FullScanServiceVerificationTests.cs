@@ -428,7 +428,45 @@ public sealed class FullScanServiceVerificationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("HTTP 000; ошибка DNS прокси (5)", ProbeTargetOutcome.DnsError)]
+    [InlineData("HTTP 000; ошибка DNS (6)", ProbeTargetOutcome.DnsError)]
+    [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
+    public async Task BaselineOff_TransientTargetFailuresAreInconclusiveAndDoNotRequestScan(string detail, ProbeTargetOutcome expected)
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(new FlowEvidence(false, detail)),
+            (_, _) => Task.FromResult(Flows(video: false, gateway: false)),
+            evidenceProbe: true);
+
+        var result = await service.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+
+        Assert.Equal(expected, Canonical5ProbeService.ClassifyFailureOutcome(detail, isNetworkOnline: true));
+        Assert.Equal(BaselineCheckStatus.Inconclusive, result.Status);
+    }
+
+    [Fact]
+    public async Task BaselineOff_TransientApplicationFlowFailureIsInconclusive()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(new FlowEvidence(true, "HTTP 200; ответ получен")),
+            (_, _) => Task.FromResult(new ApplicationFlowResult(
+                new FlowEvidence(false, "передача видео: тайм-аут"),
+                new FlowEvidence(true, "Gateway Hello", 1))),
+            evidenceProbe: true);
+
+        var result = await service.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+
+        Assert.Equal(BaselineCheckStatus.Inconclusive, result.Status);
+    }
+
+    [Theory]
+    [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (7)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка TLS сертификата (60)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка DNS (6)", ProbeTargetOutcome.DnsError)]
     [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
     [InlineData("HTTP 503; ответ получен", ProbeTargetOutcome.ConfirmedFail)]
     public void FailureClassificationSeparatesTransportErrorsFromServiceRejections(string detail, ProbeTargetOutcome expected)
