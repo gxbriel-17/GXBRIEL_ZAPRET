@@ -393,6 +393,18 @@ public sealed class PresetService
                  Canonical5ProbeService.ScopeForTargets(probes.Keys) is not { } scope || flows?.Passes(scope) != true))
                 throw new InvalidOperationException("WORK требует подтверждённых видеоданных YouTube и/или Gateway Discord для выбранных целей.");
             string id = p.ReferenceId ?? p.Fingerprint;
+            int nextRepeatCount = p.RepeatCount;
+            int nextSuccessfulRepeats = p.SuccessfulRepeats;
+            if (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase))
+            {
+                nextRepeatCount++;
+                nextSuccessfulRepeats++;
+            }
+            else if (string.Equals(status, "BROKEN", StringComparison.OrdinalIgnoreCase))
+            {
+                nextRepeatCount++;
+            }
+
             var state = new StrategyProbeState
             {
                 Id = id,
@@ -404,6 +416,8 @@ public sealed class PresetService
                 PassCount = passCount,
                 TotalCount = totalCount,
                 LatencyMs = latencyMs,
+                SuccessfulRepeats = nextSuccessfulRepeats,
+                RepeatCount = nextRepeatCount,
                 NetworkFingerprint = networkFingerprint,
                 Flows = flows,
                 OptionsKey = optionsKey
@@ -418,6 +432,8 @@ public sealed class PresetService
             p.PassCount = passCount;
             p.TotalCount = totalCount;
             p.LatencyMs = latencyMs;
+            p.SuccessfulRepeats = nextSuccessfulRepeats;
+            p.RepeatCount = nextRepeatCount;
             p.VerifiedFlowSummary = flows?.Summary ?? "";
             p.VerifiedVideoMbps = flows?.YouTubeVideo.MegabitsPerSecond;
             p.NotifyProbeResultsChanged();
@@ -448,6 +464,8 @@ public sealed class PresetService
                     p.PassCount = s.PassCount;
                     p.TotalCount = s.TotalCount <= 0 ? 5 : s.TotalCount;
                     p.LatencyMs = s.LatencyMs;
+                    p.SuccessfulRepeats = s.SuccessfulRepeats;
+                    p.RepeatCount = s.RepeatCount;
                     p.VerifiedFlowSummary = s.Flows?.Summary ?? "";
                     p.VerifiedVideoMbps = s.Flows?.YouTubeVideo.MegabitsPerSecond;
                     if (p.Status == "BROKEN" && s.PassCount == s.TotalCount && s.TotalCount > 0 && s.Flows is not null &&
@@ -467,6 +485,8 @@ public sealed class PresetService
                         p.ProbeResults = new(StringComparer.OrdinalIgnoreCase);
                         p.VerifiedFlowSummary = "";
                         p.VerifiedVideoMbps = null;
+                        p.SuccessfulRepeats = 0;
+                        p.RepeatCount = 0;
                     }
                 }
                 else

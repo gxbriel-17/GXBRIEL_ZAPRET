@@ -148,6 +148,8 @@ public sealed class Preset : System.ComponentModel.INotifyPropertyChanged
     public int TotalCount { get; set; } = 5;
     public long LatencyMs { get; set; }
     public double? VerifiedVideoMbps { get; internal set; }
+    public int SuccessfulRepeats { get; internal set; }
+    public int RepeatCount { get; internal set; }
 
     public string ProbeScore => TotalCount > 0 ? $"{PassCount}/{TotalCount}" : "—";
     public string LastTestedDisplay => LastTestedAt.HasValue ? LastTestedAt.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") : "—";

@@ -350,6 +350,8 @@ public sealed class UiCrashRegressionTests
                     Render(rootElement, size);
                     var heroBtn = window.HeroCtaButton;
                     Assert.NotNull(heroBtn);
+                    Assert.False(window.HomeScrollViewer.IsAncestorOf(heroBtn),
+                        "HeroCtaButton must stay sticky outside HomeScrollViewer");
                     Assert.True(heroBtn.ActualHeight >= 36, $"Hero CTA collapsed at {size}");
                     var bottomLeft = heroBtn.TransformToAncestor(rootElement).Transform(new Point(0, heroBtn.ActualHeight));
                     Assert.True(bottomLeft.Y <= size.Height,

@@ -19,6 +19,8 @@ public sealed class StrategyProbeState
     public int PassCount { get; set; }
     public int TotalCount { get; set; } = 5;
     public long LatencyMs { get; set; }
+    public int SuccessfulRepeats { get; set; }
+    public int RepeatCount { get; set; }
     public string NetworkFingerprint { get; set; } = "";
     public ApplicationFlowResult? Flows { get; set; }
     public string? OptionsKey { get; set; }

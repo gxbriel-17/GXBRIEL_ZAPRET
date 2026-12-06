@@ -316,21 +316,36 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Deterministic ordering of WORK strategies:
-    /// Repeated service checks must pass; prefer lower worst-request latency, then catalog order.
+    /// Deterministic ordering of WORK strategies using <see cref="StrategyStabilityRanker"/>:
+    /// reproducible repeats > service coverage > verified video throughput > valid RTT > catalog order.
     /// </summary>
     public Preset? GetBestWorkPreset()
+        => SelectBestWorkPreset(_presets.ReferencePresets, ActiveProbeTargets, SelectedAutoScope);
+
+    internal static Preset? SelectBestWorkPreset(
+        IEnumerable<Preset> presets,
+        IReadOnlyList<string> activeTargets,
+        AutoScope scope)
     {
-        var workPresets = _presets.ReferencePresets.Where(p => p.IsWorkFor(ActiveProbeTargets)).ToList();
+        var workPresets = presets.Where(p => p.IsWorkFor(activeTargets)).ToList();
         if (workPresets.Count == 0) return null;
 
         var refOrder = ReferenceStrategyCatalog.All
             .Select((r, idx) => (r.Id, Index: idx))
             .ToDictionary(x => x.Id, x => x.Index, StringComparer.OrdinalIgnoreCase);
 
+        int totalServices = activeTargets.Count > 0 ? activeTargets.Count : 5;
+        StrategyStabilitySample ToSample(Preset p) => new(
+            Fingerprint: p.Fingerprint,
+            SuccessfulRepeats: p.SuccessfulRepeats > 0 ? p.SuccessfulRepeats : 1,
+            RepeatCount: p.RepeatCount > 0 ? p.RepeatCount : 1,
+            ServiceCoverage: p.PassCount > 0 ? p.PassCount : totalServices,
+            TotalServices: totalServices,
+            MedianMbps: scope != AutoScope.Discord ? p.VerifiedVideoMbps ?? 0.0 : 0.0,
+            MedianLatencyMs: p.LatencyMs);
+
         return workPresets
-            .OrderByDescending(p => SelectedAutoScope != AutoScope.Discord ? p.VerifiedVideoMbps ?? -1 : 0)
-            .ThenBy(p => p.LatencyMs > 0 ? p.LatencyMs : long.MaxValue)
+            .OrderBy(ToSample, Comparer<StrategyStabilitySample>.Create(StrategyStabilityRanker.Compare))
             .ThenBy(p => p.ReferenceId != null && refOrder.TryGetValue(p.ReferenceId, out int idx) ? idx : 999)
             .FirstOrDefault();
     }
