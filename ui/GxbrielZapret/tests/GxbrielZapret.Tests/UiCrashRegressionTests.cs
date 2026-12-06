@@ -151,6 +151,17 @@ public sealed class UiCrashRegressionTests
                 vm.PassedStrategies.Add(new AutoScore("Проверенная стратегия", 9, 0, 9, VerificationSummary: scanSummary));
                 var check = new CheckWindow { DataContext = vm };
                 Render((FrameworkElement)check.Content);
+                vm.SetAutoScanSkippedHarnessState();
+                Assert.True(vm.IsAutoScanSkipped);
+                Assert.False(vm.IsAutoRunning);
+                Assert.Equal(GxbrielZapret.Localization.Loc.T("Скан не запускался"), vm.AutoPopupTitle);
+                Assert.Equal(GxbrielZapret.Localization.Loc.T("Скан не запускался"), vm.AutoProgressText);
+                Assert.Empty(vm.CheckTargets);
+                Assert.Empty(vm.PassedStrategies);
+                Render((FrameworkElement)check.Content, new Size(880, 580));
+                vm.SetAutoSelectPopupHarnessState();
+                Assert.False(vm.IsAutoScanSkipped);
+                Render((FrameworkElement)check.Content);
                 vm.StopAutoSelectCommand.Execute(null);
 
                 vm.UiScale = 1;
