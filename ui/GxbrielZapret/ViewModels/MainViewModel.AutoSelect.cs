@@ -148,6 +148,7 @@ public sealed partial class MainViewModel
 
     internal void SetAutoSelectPopupHarnessState()
     {
+        _lastSkippedBaselineStatus = null;
         IsAutoScanSkipped = false;
         AutoCandidates.Clear();
         for (int i = 1; i <= ReferenceStrategyCatalog.All.Count; i++)
@@ -188,6 +189,7 @@ public sealed partial class MainViewModel
     internal void SetAutoScanSkippedHarnessState()
     {
         IsAutoSelecting = false;
+        _lastSkippedBaselineStatus = BaselineCheckStatus.Inconclusive;
         IsAutoScanSkipped = true;
         AutoCandidates.Clear();
         CheckTargets.Clear();
