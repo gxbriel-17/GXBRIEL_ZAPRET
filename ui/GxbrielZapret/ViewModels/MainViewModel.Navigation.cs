@@ -84,9 +84,10 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>The web-service scope used by Simple mode; Advanced keeps its explicit scope.</summary>
+    /// <summary>The scope currently applied to scans and the running watchdog. New Simple selections
+    /// are applied to it only while idle, so changing visibility cannot retarget a live engine.</summary>
     public AutoScope ActiveAutoScope =>
-        IsSimpleMode ? Settings.SelectedServices.ToAutoScope() ?? SelectedAutoScope : SelectedAutoScope;
+        SelectedAutoScope;
 
     public bool ServiceYouTubeSelected
     {
@@ -126,8 +127,9 @@ public sealed partial class MainViewModel
         if (next == Settings.SelectedServices) return;
 
         // A scope change invalidates every in-flight candidate's evidence. Cancel only the scan;
-        // never stop/restart the running engine or Telegram proxy as a visibility side effect.
-        if (IsAutoSelecting || IsTestingSelectedPreset)
+        // never retarget the running watchdog or restart the engine as a visibility side effect.
+        bool operationActive = IsAutoSelecting || IsTestingSelectedPreset || IsBlockcheckRunning || IsTransitioning;
+        if (operationActive)
             _autoCts?.Cancel();
 
         Settings.SelectedServices = next;
@@ -147,6 +149,10 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ServiceTelegramSelected));
         OnPropertyChanged(nameof(ServiceLeagueSelected));
         OnPropertyChanged(nameof(ServiceFortniteSelected));
+        AutoScope? requestedScope = next.ToAutoScope();
+        bool mayApplyScope = SelectedServicesExt.ShouldApplyScope(IsRunning, IsRecoveringEngine, operationActive);
+        if (mayApplyScope && requestedScope is { } scope && SelectedAutoScope != scope)
+            SelectedAutoScope = scope;
         OnPropertyChanged(nameof(ActiveAutoScope));
         OnPropertyChanged(nameof(ActiveProbeTargets));
         OnPropertyChanged(nameof(ScopeTitle));
@@ -158,7 +164,16 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(RecommendedPreset));
         OnPropertyChanged(nameof(HeroButtonText));
         OnPropertyChanged(nameof(HeroSubtitleText));
-        if (IsRunning) UpdateMonitor();
+        if (IsRunning || IsRecoveringEngine)
+        {
+            if (IsRunning) UpdateMonitor();
+            if (requestedScope is { } pendingScope && pendingScope != ActiveAutoScope)
+                SimpleStatus = Loc.T("Выбор сервисов сохранён. Новая область будет применена при следующем запуске; текущий обход не менялся.");
+        }
+        else if (operationActive && requestedScope is { } queuedScope && queuedScope != ActiveAutoScope)
+        {
+            SimpleStatus = Loc.T("Выбор сервисов сохранён. Текущая проверка отменяется; новый подбор запустится только по нажатию.");
+        }
         ApplyPresetsFilter();
         RaiseCommandStates();
     }
@@ -182,6 +197,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(ServiceTelegramSelected));
             OnPropertyChanged(nameof(ServiceLeagueSelected));
             OnPropertyChanged(nameof(ServiceFortniteSelected));
+            ApplySelectedServicesScopeWhenIdle();
         }
         if (IsSimpleMode && IsRunning) UpdateMonitor();
         OnPropertyChanged(nameof(ActiveAutoScope));
@@ -207,6 +223,15 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowNoSelectedServices));
         OnPropertyChanged(nameof(HeroButtonText));
         RaiseCommandStates();
+    }
+
+    private void ApplySelectedServicesScopeWhenIdle()
+    {
+        if (!SelectedServicesExt.ShouldApplyScope(IsRunning, IsRecoveringEngine,
+                IsAutoSelecting || IsTestingSelectedPreset || IsBlockcheckRunning || IsTransitioning))
+            return;
+        if (Settings.SelectedServices.ToAutoScope() is { } scope && SelectedAutoScope != scope)
+            SelectedAutoScope = scope;
     }
 
     // ---- top-tab navigation (redesign) ------------------------------------
@@ -345,6 +370,8 @@ public sealed partial class MainViewModel
             return;
         }
         if (IsInitializing || IsTestingSelectedPreset || IsTransitioning) return;
+
+        ApplySelectedServicesScopeWhenIdle();
 
         bool wantsWeb = selected.ToAutoScope() is not null;
         bool wantsTelegram = selected.Includes(SelectedServices.Telegram);

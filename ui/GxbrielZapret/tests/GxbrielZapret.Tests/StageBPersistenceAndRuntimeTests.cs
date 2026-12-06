@@ -169,7 +169,7 @@ public class StageBPersistenceAndRuntimeTests
             svc.Settings.ActivePresetName = initialPreset;
             svc.Save();
 
-            Assert.Equal(6, svc.Settings.SchemaVersion);
+            Assert.Equal(7, svc.Settings.SchemaVersion);
             Assert.True(File.Exists(AppPaths.SettingsFile));
 
             // Save multiple times to test rolling backups.
