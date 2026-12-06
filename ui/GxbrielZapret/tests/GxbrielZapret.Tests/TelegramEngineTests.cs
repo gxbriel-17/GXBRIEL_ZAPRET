@@ -706,6 +706,31 @@ public class TelegramEngineTests
         Assert.Equal(verified, mgr.GetCandidates(2, isMedia: true).First().Key);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RouteManager_ProbeAfterFailureDoesNotReverifyHistoricalTraffic(bool isMedia)
+    {
+        var mgr = new RouteManager();
+        string key = mgr.AllBaseDomains[0];
+        mgr.RecordSuccess(2, isMedia, key, 40, 80, 128, 64);
+        var route = mgr.GetOrCreateRoute(key);
+        mgr.RecordFailure(2, isMedia, key, "DeadFront");
+        long cooldown = route.CooldownUntilTick;
+        int sessions = route.RelayedSessions;
+        mgr.RecordSuccess(2, isMedia, key, 20, 0, 0, 0);
+        Assert.False(route.IsVerified);
+        Assert.Equal(RouteState.Cooldown, route.State);
+        Assert.Equal(cooldown, route.CooldownUntilTick);
+        Assert.Equal(sessions, route.RelayedSessions);
+        Assert.Equal(1, route.ConsecutiveFailures);
+        Assert.Equal(128L, route.TotalBytesIn);
+        Assert.Equal(80L, route.TimeToFirstDataMs);
+        mgr.RecordSuccess(2, isMedia, key, 40, 80, 128, 64);
+        Assert.True(route.IsVerified);
+        Assert.Equal(RouteState.Healthy, route.State);
+    }
+
     [Fact]
     public void RouteManager_RespectsExternalCoolingPredicateAndPrefersVerifiedRoutes()
     {
