@@ -39,7 +39,8 @@ jobs:
           foreach ($selfTest in @(
               @{ Argument = '--self-test-key'; Message = 'Проверка открытого ключа Lite Setup завершилась ошибкой.' },
               @{ Argument = '--self-test-install'; Message = 'Проверка успешной установки и отката Lite Setup завершилась ошибкой.' },
-              @{ Argument = '--self-test-runtime'; Message = 'Проверка обнаружения .NET Desktop Runtime Lite Setup завершилась ошибкой.' }
+              @{ Argument = '--self-test-runtime'; Message = 'Проверка обнаружения .NET Desktop Runtime Lite Setup завершилась ошибкой.' },
+              @{ Argument = '--self-test-faults'; Message = 'Проверка отказа UAC и повреждённого архива Lite Setup завершилась ошибкой.' }
           )) {
             $testProcess = Start-Process -FilePath $setup -ArgumentList $selfTest.Argument -Wait -PassThru -WindowStyle Hidden
             if ($testProcess.ExitCode -ne 0) { throw $selfTest.Message }

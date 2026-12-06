@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -43,18 +44,12 @@ namespace GxbrielZapret.LiteSetup
             }
             if (args.Contains("--self-test-install", StringComparer.Ordinal)) return LiteSetupSelfTests.InstallRollback();
             if (args.Contains("--self-test-runtime", StringComparer.Ordinal)) return LiteSetupSelfTests.RuntimePreflight();
+            if (args.Contains("--self-test-faults", StringComparer.Ordinal)) return LiteSetupSelfTests.FaultInjection();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                if (!IsAdministrator())
-                {
-                    var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas" };
-                    using (Process.Start(start)) { }
-                    return 0;
-                }
-                Install();
-                return 0;
+                return RunElevationFlow(IsAdministrator(), RelaunchElevated, Install) ? 0 : 1;
             }
             catch (Exception ex)
             {
@@ -67,6 +62,32 @@ namespace GxbrielZapret.LiteSetup
         {
             using (var identity = WindowsIdentity.GetCurrent())
                 return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+
+        internal static bool RunElevationFlow(bool isAdministrator, Func<bool> relaunchElevated, Action install)
+        {
+            if (!isAdministrator) return relaunchElevated();
+            install();
+            return true;
+        }
+
+        private static bool RelaunchElevated()
+        {
+            var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas" };
+            return TryRelaunchElevated(() => Process.Start(start));
+        }
+
+        internal static bool TryRelaunchElevated(Func<Process> startElevated)
+        {
+            try
+            {
+                using (startElevated()) { }
+                return true;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                return false;
+            }
         }
 
         private static void Install()
@@ -281,7 +302,7 @@ namespace GxbrielZapret.LiteSetup
             }
         }
 
-        private static void ExtractSafe(string archive, string destination)
+        internal static void ExtractSafe(string archive, string destination)
         {
             string root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
             using (var zip = ZipFile.OpenRead(archive))
@@ -379,6 +400,42 @@ namespace GxbrielZapret.LiteSetup
                 if (!File.Exists(Path.Combine(install, "version.txt")) ||
                     File.ReadAllText(Path.Combine(install, "version.txt")) != "new" || Directory.Exists(backup))
                     return 3;
+
+                string failedUpgrade = Path.Combine(root, ".stage-failed-upgrade");
+                Directory.CreateDirectory(failedUpgrade);
+                File.WriteAllText(Path.Combine(failedUpgrade, "GXBRIEL_ZAPRET.exe"), "broken exe");
+                File.WriteAllText(Path.Combine(failedUpgrade, "version.txt"), "broken");
+                bool upgradeRolledBack = false;
+                try { LiteInstallTransaction.Commit(failedUpgrade, install, backup, _ => false, _ => { }); }
+                catch (InvalidOperationException) { upgradeRolledBack = true; }
+                if (!upgradeRolledBack || File.ReadAllText(Path.Combine(install, "version.txt")) != "new" || Directory.Exists(backup))
+                    return 4;
+                return 0;
+            }
+            catch { return 5; }
+            finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+        }
+
+        internal static int FaultInjection()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GXBRIEL_ZAPRET-LiteSetup-fault-test-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                int installCalls = 0;
+                bool elevated = Program.RunElevationFlow(false,
+                    () => Program.TryRelaunchElevated(() => throw new Win32Exception(1223)),
+                    () => installCalls++);
+                if (elevated || installCalls != 0) return 2;
+
+                string corruptArchive = Path.Combine(root, "corrupt.zip");
+                string destination = Path.Combine(root, "extract");
+                Directory.CreateDirectory(root);
+                File.WriteAllBytes(corruptArchive, new byte[] { 0x50, 0x4b, 0x03, 0x04, 0x00, 0x00 });
+                bool rejected = false;
+                try { Program.ExtractSafe(corruptArchive, destination); }
+                catch (InvalidDataException) { rejected = true; }
+                catch (IOException) { rejected = true; }
+                if (!rejected || Directory.Exists(destination) && Directory.GetFileSystemEntries(destination).Length != 0) return 3;
                 return 0;
             }
             catch { return 4; }
