@@ -51,7 +51,17 @@ public sealed class TelegramProxyService : IDisposable
 
     public static bool IsTelegramDesktopRunning()
     {
-        try { return System.Diagnostics.Process.GetProcessesByName("Telegram").Length > 0; }
+        try
+        {
+            // GetProcessesByName materializes disposable Process handles. The
+            // status UI may call this repeatedly; release every handle immediately.
+            var matches = System.Diagnostics.Process.GetProcessesByName("Telegram");
+            try { return matches.Length > 0; }
+            finally
+            {
+                foreach (var process in matches) process.Dispose();
+            }
+        }
         catch { return false; }
     }
 
