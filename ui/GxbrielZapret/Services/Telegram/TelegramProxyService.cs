@@ -499,68 +499,70 @@ public sealed class TelegramProxyService : IDisposable
         var timeout = TimeSpan.FromSeconds(8);
         int attempts = 0;
         var fails = new List<string>();
-
         var candidates = _routeManager.GetCandidates(dc, isMedia, _balancer.IsCooling).ToList();
-        var frontQueue = new List<RouteItem>();
 
-        // 1. Try direct route first (fast 1500 ms timeout) if selected by RouteManager
-        foreach (var route in candidates)
+        // Preserve RouteManager ordering: CHAT starts with direct, while MEDIA prefers CF fronts.
+        // Only adjacent CF candidates are probed in parallel so a direct fallback is never pulled ahead.
+        const int ParallelFrontBatch = 2;
+        int idx = 0;
+        while (idx < candidates.Count && attempts < MaxUpstreamAttempts)
         {
-            if (attempts >= MaxUpstreamAttempts) break;
+            ct.ThrowIfCancellationRequested();
+            var route = candidates[idx];
 
-            if (!route.IsDirect)
+            if (route.IsDirect)
             {
-                frontQueue.Add(route);
+                idx++;
+                if (!TgProxyProto.DcRedirects.TryGetValue(dc, out string? ip)) continue;
+                var ticket = _balancer.TryBeginDirect(dc);
+                if (ticket == DirectTicket.Skip) continue;
+
+                try
+                {
+                    int failsBefore = fails.Count;
+                    foreach (string domain in TgProxyProto.WsDomains(dc, isMedia))
+                    {
+                        if (attempts >= MaxUpstreamAttempts) break;
+                        attempts++;
+                        long start = Environment.TickCount64;
+                        var directTimeout = TimeSpan.FromMilliseconds(1500);
+                        var r = await TgWebSocket.ConnectAsync(ip, domain, directTimeout, sni: domain, ct: ct);
+                        long lat = Environment.TickCount64 - start;
+                        if (r.Ok)
+                        {
+                            _balancer.EndDirect(dc, ticket, ok: true);
+                            return LogSuccess(dc, $"{ip} ({domain})", r.Ws!, null, lat);
+                        }
+                        fails.Add($"{domain}: {StageText(r)}");
+                        if (r.Stage == WsStage.Tcp) break; // Direct IP is blocked on TCP — skip remaining domain attempts on this IP
+                    }
+                    if (fails.Count > failsBefore)
+                    {
+                        _balancer.MarkBad(dc, CfProxyBalancer.DirectKey, 300_000); // 5 min cooldown for blocked direct IP
+                        _routeManager.RecordFailure(dc, isMedia, route.Key, "DirectFail");
+                    }
+                    _balancer.EndDirect(dc, ticket, ok: false);
+                }
+                catch
+                {
+                    _balancer.EndDirect(dc, ticket, ok: false);
+                    throw;
+                }
                 continue;
             }
 
-            if (!TgProxyProto.DcRedirects.TryGetValue(dc, out string? ip)) continue;
-            var ticket = _balancer.TryBeginDirect(dc);
-            if (ticket == DirectTicket.Skip) continue;
-
-            try
+            var batch = new List<RouteItem>(ParallelFrontBatch);
+            while (idx < candidates.Count &&
+                   batch.Count < ParallelFrontBatch &&
+                   attempts + batch.Count < MaxUpstreamAttempts &&
+                   !candidates[idx].IsDirect)
             {
-                int failsBefore = fails.Count;
-                foreach (string domain in TgProxyProto.WsDomains(dc, isMedia))
-                {
-                    if (attempts >= MaxUpstreamAttempts) break;
-                    attempts++;
-                    long start = Environment.TickCount64;
-                    var directTimeout = TimeSpan.FromMilliseconds(1500);
-                    var r = await TgWebSocket.ConnectAsync(ip, domain, directTimeout, sni: domain, ct: ct);
-                    long lat = Environment.TickCount64 - start;
-                    if (r.Ok)
-                    {
-                        _balancer.EndDirect(dc, ticket, ok: true);
-                        return LogSuccess(dc, $"{ip} ({domain})", r.Ws!, null, lat);
-                    }
-                    fails.Add($"{domain}: {StageText(r)}");
-                    if (r.Stage == WsStage.Tcp) break; // Direct IP is blocked on TCP — skip remaining domain attempts on this IP
-                }
-                if (fails.Count > failsBefore)
-                {
-                    _balancer.MarkBad(dc, CfProxyBalancer.DirectKey, 300_000); // 5 min cooldown for blocked direct IP
-                    _routeManager.RecordFailure(dc, isMedia, route.Key, "DirectFail");
-                }
-                _balancer.EndDirect(dc, ticket, ok: false);
+                batch.Add(candidates[idx]);
+                idx++;
             }
-            catch
-            {
-                _balancer.EndDirect(dc, ticket, ok: false);
-                throw;
-            }
-        }
 
-        // 2. Probe CF fronts in bounded parallel batches of 2 (winner-takes-all, cancel losers)
-        const int ParallelFrontBatch = 2;
-        int idx = 0;
-        while (idx < frontQueue.Count && attempts < MaxUpstreamAttempts)
-        {
-            ct.ThrowIfCancellationRequested();
-            int batchSize = Math.Min(ParallelFrontBatch, Math.Min(frontQueue.Count - idx, MaxUpstreamAttempts - attempts));
-            var batch = frontQueue.GetRange(idx, batchSize);
-            idx += batchSize;
-            attempts += batchSize;
+            if (batch.Count == 0) continue;
+            attempts += batch.Count;
 
             using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var pending = batch
