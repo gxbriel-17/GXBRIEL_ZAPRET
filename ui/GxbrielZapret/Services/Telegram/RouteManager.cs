@@ -72,8 +72,10 @@ public sealed class RouteItem
         {
             State = RouteState.Degraded;
         }
-        else if (ConsecutiveSuccesses > 0)
+        else if (IsVerified)
         {
+            // HTTP/WS reachability alone (0 relayed bytes) does not prove that
+            // Telegram answered. Never expose a zero-byte probe as HEALTHY.
             State = RouteState.Healthy;
         }
         else
@@ -511,7 +513,9 @@ public sealed class RouteManager
                 ? RouteState.Dead
                 : ConsecutiveFailures > 0 || (ConsecutiveSuccesses > 0 && HealthScore < 50.0)
                     ? RouteState.Degraded
-                    : ConsecutiveSuccesses > 0 ? RouteState.Healthy : RouteState.Unknown;
+                    : ConsecutiveSuccesses > 0 && TotalBytesIn > 0
+                        ? RouteState.Healthy
+                        : RouteState.Unknown;
     }
 
     private static async Task<string?> TryOsResolveAsync(string host, CancellationToken ct)
