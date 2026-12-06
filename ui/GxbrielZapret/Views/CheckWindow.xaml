@@ -142,7 +142,8 @@
             </StackPanel>
 
             <!-- Main split: targets (left) | passed strategies (right) -->
-            <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid Grid.Row="2" Margin="0,14,0,0"
+                  Visibility="{Binding HasAutoScanResults, Converter={StaticResource BoolToVis}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.08*"/>
                     <ColumnDefinition Width="16"/>
@@ -378,6 +379,19 @@
                 </Border>
             </Grid>
 
+            <Border Grid.Row="2" Margin="0,14,0,0" Padding="28"
+                    Background="{StaticResource SurfaceAltBrush}" CornerRadius="12"
+                    BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                    Visibility="{Binding HasAutoScanResults, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560">
+                    <TextBlock Text="{loc:Loc 'Стратегии не проверялись'}" FontSize="18" FontWeight="SemiBold"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="{loc:Loc 'Сканирование не запускалось. Пустые списки не означают, что все стратегии неисправны.'}"
+                               Style="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center"
+                               Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
             <!-- Footer -->
             <Grid Grid.Row="3" Margin="0,16,0,0">
                 <!-- running: stop -->
@@ -389,7 +403,8 @@
                         Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"
                         Visibility="{Binding IsAutoRunning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"/>
                 <TextBlock Text="{Binding AutoProgressText}" Style="{StaticResource Muted}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Visibility="{Binding HasAutoScanResults, Converter={StaticResource BoolToVis}}"/>
             </Grid>
         </Grid>
     </Border>
