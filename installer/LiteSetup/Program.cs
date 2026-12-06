@@ -93,7 +93,7 @@ namespace GxbrielZapret.LiteSetup
         private static void Install()
         {
             if (!Environment.Is64BitOperatingSystem) throw new InvalidOperationException("Lite Setup предназначен для Windows x64. Скачайте Portable-версию для другой архитектуры.");
-            if (MessageBox.Show("Установщик проверит официальный .NET Desktop Runtime 10 x64, при необходимости загрузит его у Microsoft, затем установит GXBRIEL_ZAPRET. Продолжить?",
+            if (MessageBox.Show("Установщик проверит .NET Desktop Runtime 10 x64 и при необходимости загрузит его с официального сайта Microsoft (около 57 МиБ). Затем загрузит и установит GXBRIEL_ZAPRET (около 28 МиБ). Первая загрузка — до 86 МиБ; если Runtime уже установлен — около 28 МиБ. Файлы проверяются перед установкой.\n\nПосле установки рекомендуем включить запуск самого приложения при входе в Windows, если вы пользуетесь GX постоянно. Автозапуск обхода — отдельная настройка: сначала оставьте его выключенным и включайте только по желанию. Riot Vanguard и некоторые античиты могут конфликтовать с WinDivert. Если вы вручную включите обход, приложение запомнит этот выбор и восстановит его при следующем запуске.\n\nПродолжить?",
                 "Установка GXBRIEL_ZAPRET", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;

@@ -8,6 +8,8 @@
   "Стратегии": "Strategies",
   "Хостлисты": "Host lists",
   "Диагностика": "Diagnostics",
+  "Быстрый скан до WORK": "Fast Pick",
+  "Запустить Fast Pick: базовая проверка без обхода, затем стратегии по очереди до подтверждённой WORK.": "Run Fast Pick: check the baseline with bypass off, then try strategies until WORK is confirmed.",
   "Журнал": "Journal",
   "Настройки": "Settings",
   "Простой": "Simple",
