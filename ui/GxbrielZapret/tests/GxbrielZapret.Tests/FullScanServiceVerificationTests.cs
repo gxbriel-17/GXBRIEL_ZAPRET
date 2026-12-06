@@ -464,7 +464,16 @@ public sealed class FullScanServiceVerificationTests : IDisposable
 
     [Theory]
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (5)", ProbeTargetOutcome.DnsError)]
+    [InlineData("HTTP 000; ошибка транспорта (6)", ProbeTargetOutcome.DnsError)]
     [InlineData("HTTP 000; ошибка транспорта (7)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (52)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (55)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (56)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (60)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (92)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 503; ответ получен (22)", ProbeTargetOutcome.ConfirmedFail)]
+    [InlineData("HTTP 503; ответ получен (0)", ProbeTargetOutcome.ConfirmedFail)]
     [InlineData("HTTP 000; ошибка TLS сертификата (60)", ProbeTargetOutcome.TransportError)]
     [InlineData("HTTP 000; ошибка DNS (6)", ProbeTargetOutcome.DnsError)]
     [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
@@ -481,7 +490,7 @@ public sealed class FullScanServiceVerificationTests : IDisposable
             new FakeRunner(),
             async (host, ct) =>
             {
-                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка соединения/TLS (35)");
+                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка транспорта (6)");
                 await Task.Delay(20, ct);
                 return new FlowEvidence(true, "HTTP 200; ответ получен");
             },
@@ -493,7 +502,7 @@ public sealed class FullScanServiceVerificationTests : IDisposable
 
         Assert.False(result.IsWork);
         Assert.True(result.IsInconclusive);
-        Assert.Equal(ProbeTargetOutcome.TransportError, result.TargetOutcomes!["www.youtube.com"]);
+        Assert.Equal(ProbeTargetOutcome.DnsError, result.TargetOutcomes!["www.youtube.com"]);
         Assert.Equal(ProbeTargetOutcome.Pass, result.TargetOutcomes["discord.com"]);
     }
 
