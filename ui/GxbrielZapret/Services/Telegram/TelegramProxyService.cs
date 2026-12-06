@@ -432,7 +432,10 @@ public sealed class TelegramProxyService : IDisposable
             byte[] relayInit = TgProxyProto.GenerateRelayInit(protoTag, dcIdx);
             ctx = TgProxyProto.BuildCryptoCtx(prekeyIv, _secret, relayInit);
 
-            var up = await ConnectUpstreamAsync(dcKey, isMedia, ct);
+            var up = await RunWhileClientConnectedAsync(
+                client.Client,
+                connectCt => ConnectUpstreamAsync(dcKey, isMedia, connectCt),
+                ct);
             if (up is null)
                 return; // ConnectUpstreamAsync already logged the specific cause (DNS/TCP/TLS/upgrade)
             ws = up.Value.Ws;
@@ -504,6 +507,57 @@ public sealed class TelegramProxyService : IDisposable
     /// <summary>Open the upstream over the direct DC IP or a Cloudflare-fronted domain (resolved via DoH,
     /// OS resolver second). Logs the first successful path once, and a human-readable cause on total
     /// failure so a blocked user sees whether it's DNS, IP or TLS.</summary>
+    internal static async Task<T> RunWhileClientConnectedAsync<T>(
+        Socket clientSocket,
+        Func<CancellationToken, Task<T>> connectAsync,
+        CancellationToken serviceToken)
+    {
+        using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(serviceToken);
+        using var monitorCts = CancellationTokenSource.CreateLinkedTokenSource(serviceToken);
+        var disconnectMonitor = CancelWhenClientDisconnectsAsync(clientSocket, connectCts, monitorCts.Token);
+        try
+        {
+            return await connectAsync(connectCts.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            connectCts.Cancel();
+            monitorCts.Cancel();
+            await disconnectMonitor.ConfigureAwait(false);
+        }
+    }
+
+    private static async Task CancelWhenClientDisconnectsAsync(
+        Socket clientSocket,
+        CancellationTokenSource connectCts,
+        CancellationToken serviceToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(serviceToken).ConfigureAwait(false))
+            {
+                if (!clientSocket.Poll(0, SelectMode.SelectRead) || clientSocket.Available > 0)
+                    continue;
+
+                connectCts.Cancel();
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (serviceToken.IsCancellationRequested)
+        {
+            // Service shutdown already cancels the shared connection token.
+        }
+        catch (SocketException)
+        {
+            connectCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            connectCts.Cancel();
+        }
+    }
+
     private async Task<(TgWebSocket Ws, string? FrontId, long ConnectLatencyMs)?> ConnectUpstreamAsync(int dc, bool isMedia, CancellationToken ct)
     {
         var timeout = TimeSpan.FromSeconds(8);

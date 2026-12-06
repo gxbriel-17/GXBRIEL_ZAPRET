@@ -841,6 +841,34 @@ public class TelegramEngineTests
     }
 
     [Fact]
+    public async Task TelegramProxyService_ClientDisconnectCancelsPendingUpstreamSetup()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = (System.Net.IPEndPoint)listener.LocalEndpoint;
+        using var client = new System.Net.Sockets.TcpClient();
+        await client.ConnectAsync(endpoint.Address, endpoint.Port);
+        using var accepted = await listener.AcceptTcpClientAsync();
+
+        var connectStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingConnect = TelegramProxyService.RunWhileClientConnectedAsync(
+            accepted.Client,
+            async token =>
+            {
+                connectStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return true;
+            },
+            CancellationToken.None);
+
+        await connectStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        client.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await pendingConnect.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
     public void TelegramProxyService_NetworkTransitionClearsFreshTrafficAndRouteHealth()
     {
         using var svc = new TelegramProxyService();
