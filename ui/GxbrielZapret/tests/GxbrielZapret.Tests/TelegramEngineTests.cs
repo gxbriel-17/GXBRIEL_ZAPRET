@@ -735,4 +735,51 @@ public class TelegramEngineTests
         rm.RecordLaneSuccess(domain, dc: 2, isMedia: true);
         Assert.False(rm.IsLaneCooling(domain, dc: 2, isMedia: true));
     }
+
+    [Fact]
+    public void TelegramDiagnosticsReport_ToSafeDiagnosticText_DistinguishesWs101FromResPqAndRedactsSecrets()
+    {
+        var report = new TelegramDiagnosticsReport
+        {
+            OverallOk = false,
+            Summary = "Чаты работают, медиа недоступны",
+            Steps =
+            {
+                new TelegramProbeStep
+                {
+                    TargetName = "CF Chat",
+                    Dc = 2,
+                    Lane = "chat",
+                    DnsSource = "DoH",
+                    AttemptedEndpoint = "kws2.example.com",
+                    DnsOk = true,
+                    TcpOk = true,
+                    TlsOk = true,
+                    WsStatus = 101,
+                    WsOk = true,
+                    MtProtoResPqOk = true,
+                    LatencyMs = 42
+                },
+                new TelegramProbeStep
+                {
+                    TargetName = "CF Media",
+                    Dc = 2,
+                    Lane = "media",
+                    DnsSource = "DoH",
+                    AttemptedEndpoint = "kws2-1.example.com",
+                    DnsOk = true,
+                    TcpOk = true,
+                    TlsOk = true,
+                    WsStatus = 101,
+                    WsOk = true,
+                    MtProtoResPqOk = false
+                }
+            }
+        };
+
+        string text = report.ToSafeDiagnosticText();
+        Assert.Contains("OK (WS 101 + resPQ confirmed, 42 ms)", text);
+        Assert.Contains("MTProto FAIL (WS 101 OK, but no valid resPQ response in 5s)", text);
+        Assert.DoesNotContain("dd", text);
+    }
 }
