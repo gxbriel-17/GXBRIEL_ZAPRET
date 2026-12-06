@@ -83,6 +83,8 @@ public sealed class UiCrashRegressionTests
                 foreach (var definition in ReferenceStrategyCatalog.All)
                     vm.Presets.Add(definition.ToPreset());
                 vm.ApplyPresetsFilter();
+                // The following scope and preset assertions exercise the Advanced-mode selector.
+                vm.IsSimpleMode = false;
 
                 vm.Settings.ActivePresetName = "actually-running-profile";
                 vm.SelectedPreset = vm.Presets[1];
@@ -170,15 +172,17 @@ public sealed class UiCrashRegressionTests
                 Assert.Contains("128 КБ", vm.LastApplicationFlowSummary);
                 vm.SelectedTabIndex = 0;
                 Render((FrameworkElement)window.Content, new Size(1280, 720), output is null ? null : Path.Combine(output, "network-profile-home-1280x720.png"));
-                vm.OpenServiceSelection(onboarding: true);
-                Assert.True(vm.SelectYouTube);
-                Assert.True(vm.SelectDiscord);
-                Assert.False(vm.SelectTelegram);
-                Assert.False(vm.SelectLeagueOfLegends);
-                Assert.False(vm.SelectFortnite);
+                vm.IsSimpleMode = true;
+                vm.IsServiceChooserOpen = true;
+                Assert.True(vm.ServiceYouTubeSelected);
+                Assert.True(vm.ServiceDiscordSelected);
+                Assert.False(vm.ServiceTelegramSelected);
+                Assert.False(vm.ServiceLeagueSelected);
+                Assert.False(vm.ServiceFortniteSelected);
                 foreach (var size in new[] { new Size(880, 580), new Size(1280, 720), new Size(1920, 1080) })
                     Render((FrameworkElement)window.Content, size, output is null ? null : Path.Combine(output, $"service-selection-{size.Width}x{size.Height}.png"));
-                vm.CloseServiceSelection();
+                vm.IsServiceChooserOpen = false;
+                vm.IsSimpleMode = false;
                 vm.Presets.Remove(boundProfile);
                 vm.SelectedPreset = vm.Presets[0];
                 var patcher = new AntigravityStatusResult { Summary = "Файлы проверены. Ответ модели не проверен." };
