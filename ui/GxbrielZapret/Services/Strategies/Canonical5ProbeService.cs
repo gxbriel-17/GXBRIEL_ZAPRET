@@ -614,14 +614,23 @@ public sealed class Canonical5ProbeService : IDisposable
     {
         if (!(isNetworkOnline ?? NetworkInterface.GetIsNetworkAvailable()))
             return ProbeTargetOutcome.NetworkOffline;
+        // ProbeTargetWithDetailAsync always appends the curl process exit code in
+        // parentheses. Non-zero curl failures mean that transport could not be
+        // verified; they are NOT proof of a server-side rejection (BROKEN).
+        // In particular, DNS (6), connect (7), empty reply (52), recv (56)
+        // and certificate errors (60) previously fell through to ConfirmedFail.
+        int lastParen = detail.LastIndexOf('(');
+        if (lastParen >= 0 && detail.EndsWith(')') &&
+            int.TryParse(detail.AsSpan(lastParen + 1, detail.Length - lastParen - 2), out int curlExitCode) &&
+            curlExitCode != 0)
+            return curlExitCode == 28 ? ProbeTargetOutcome.TransientTimeout : ProbeTargetOutcome.TransportError;
         if (detail.Contains("тайм-аут", StringComparison.OrdinalIgnoreCase) ||
-            detail.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
-            detail.Contains("(28)", StringComparison.Ordinal))
+            detail.Contains("timeout", StringComparison.OrdinalIgnoreCase))
             return ProbeTargetOutcome.TransientTimeout;
         if (detail.Contains("TLS", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("connection", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("соединен", StringComparison.OrdinalIgnoreCase) ||
-            detail.Contains("(35)", StringComparison.Ordinal))
+            detail.Contains("ошибка транспорта", StringComparison.OrdinalIgnoreCase))
             return ProbeTargetOutcome.TransportError;
         return ProbeTargetOutcome.ConfirmedFail;
     }
