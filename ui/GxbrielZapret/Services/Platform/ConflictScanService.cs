@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
+using Microsoft.Win32;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Services.Infrastructure;
 
@@ -188,6 +189,11 @@ public static class ConflictScanService
                 if (runningDpi.Contains(proc))
                     findings.Add(new EnvFinding(EnvSeverity.Conflict, label, DpiToolDetail, DpiToolAction, "dpi"));
 
+            foreach (var (svcName, svcLabel) in GetRunningConflictingDpiServices())
+                findings.Add(new EnvFinding(EnvSeverity.Conflict,
+                    Loc.T("Служба Windows: {0} ({1})", svcLabel, svcName),
+                    DpiToolDetail, DpiToolAction, "dpi"));
+
             var seenVpn = new HashSet<string>();
             foreach (var (proc, label) in VpnApps)
                 if (runningVpn.Contains(proc) && seenVpn.Add(label))
@@ -279,7 +285,96 @@ public static class ConflictScanService
     /// Explicit user-directed action to terminate every detected DPI-bypass conflict while leaving
     /// GXBRIEL_ZAPRET's own installed winws/winws2 alone.
     /// </summary>
-    public static int StopConflictingDpiTools() => StopProcesses(DpiTools, skipOwnEngine: true);
+    private static readonly (string svc, string label)[] DpiServices =
+    {
+        ("GoodbyeDPI", "GoodbyeDPI"),
+        ("zapret",     "zapret"),
+        ("winws",      "zapret (winws)"),
+        ("winws2",     "zapret2 (winws2)"),
+    };
+
+    public static int StopConflictingDpiTools() =>
+        StopConflictingDpiServices() + StopProcesses(DpiTools, skipOwnEngine: true);
+
+    internal static bool IsOwnEnginePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            string cleaned = path.Trim().Trim('"');
+            int exeIdx = cleaned.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exeIdx > 0) cleaned = cleaned[..(exeIdx + 4)];
+            string full = Path.GetFullPath(cleaned);
+            string installedWinws = Path.GetFullPath(AppPaths.WinwsExe);
+            string systemRuntimeDir = Path.GetFullPath(AppPaths.SystemRuntimeDir);
+            string appDataRoot = Path.GetFullPath(AppPaths.Root);
+            return string.Equals(full, installedWinws, StringComparison.OrdinalIgnoreCase) ||
+                   full.StartsWith(systemRuntimeDir, StringComparison.OrdinalIgnoreCase) ||
+                   full.StartsWith(appDataRoot, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static IEnumerable<(string svc, string label)> GetRunningConflictingDpiServices()
+    {
+        foreach (var (svc, label) in DpiServices)
+        {
+            if (IsServiceOwnEngine(svc)) continue;
+            if (IsServiceRunning(svc)) yield return (svc, label);
+        }
+    }
+
+    private static int StopConflictingDpiServices()
+    {
+        int stopped = 0;
+        foreach (var (svc, _) in DpiServices)
+        {
+            if (IsServiceOwnEngine(svc) || !IsServiceRunning(svc)) continue;
+            if (RunSc($"stop \"{svc}\"", 4000)) stopped++;
+        }
+        return stopped;
+    }
+
+    private static bool IsServiceOwnEngine(string serviceName)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{serviceName}");
+            return IsOwnEnginePath(key?.GetValue("ImagePath") as string);
+        }
+        catch { return false; }
+    }
+
+    private static bool IsServiceRunning(string serviceName)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("sc.exe", $"query \"{serviceName}\"")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+            });
+            if (p is null) return false;
+            string output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(2000);
+            return p.ExitCode == 0 && output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static bool RunSc(string args, int timeoutMs)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("sc.exe", args)
+            {
+                UseShellExecute = false, CreateNoWindow = true
+            });
+            if (p is null) return false;
+            p.WaitForExit(timeoutMs);
+            return p.ExitCode == 0;
+        }
+        catch { return false; }
+    }
 
     /// <summary>
     /// Explicit user-directed action to close conflicting user-mode VPN client processes.
@@ -344,17 +439,7 @@ public static class ConflictScanService
 
         try
         {
-            string installedWinws = Path.GetFullPath(AppPaths.WinwsExe);
-            string systemRuntimeDir = Path.GetFullPath(AppPaths.SystemRuntimeDir);
-            string appDataRoot = Path.GetFullPath(AppPaths.Root);
-            string? path = p.MainModule?.FileName;
-            if (string.IsNullOrWhiteSpace(path))
-                return false;
-
-            string full = Path.GetFullPath(path);
-            return string.Equals(full, installedWinws, StringComparison.OrdinalIgnoreCase) ||
-                   full.StartsWith(systemRuntimeDir, StringComparison.OrdinalIgnoreCase) ||
-                   full.StartsWith(appDataRoot, StringComparison.OrdinalIgnoreCase);
+            return IsOwnEnginePath(p.MainModule?.FileName);
         }
         catch { return false; }
     }
