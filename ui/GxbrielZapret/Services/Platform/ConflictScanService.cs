@@ -191,7 +191,7 @@ public static class ConflictScanService
             var seenVpn = new HashSet<string>();
             foreach (var (proc, label) in VpnApps)
                 if (runningVpn.Contains(proc) && seenVpn.Add(label))
-                    findings.Add(new EnvFinding(EnvSeverity.Warning, "VPN: " + label, VpnDetail, VpnAction));
+                    findings.Add(new EnvFinding(EnvSeverity.Warning, "VPN: " + label, VpnDetail, VpnAction, "vpn"));
 
             var seenAntiCheat = new HashSet<string>();
             foreach (var (proc, label) in AntiCheatApps)
@@ -279,16 +279,23 @@ public static class ConflictScanService
     /// Explicit user-directed action to terminate every detected DPI-bypass conflict while leaving
     /// GXBRIEL_ZAPRET's own installed winws/winws2 alone.
     /// </summary>
-    public static int StopConflictingDpiTools()
+    public static int StopConflictingDpiTools() => StopProcesses(DpiTools, skipOwnEngine: true);
+
+    /// <summary>
+    /// Explicit user-directed action to close conflicting user-mode VPN client processes.
+    /// </summary>
+    public static int StopConflictingVpnApps() => StopProcesses(VpnApps, skipOwnEngine: false);
+
+    private static int StopProcesses(IEnumerable<(string proc, string label)> targets, bool skipOwnEngine)
     {
         int stopped = 0;
-        foreach (var (procName, _) in DpiTools)
+        foreach (var (procName, _) in targets)
         {
             foreach (var p in Process.GetProcessesByName(procName))
             {
                 try
                 {
-                    if (IsOwnEngineProcess(p))
+                    if (skipOwnEngine && IsOwnEngineProcess(p))
                         continue;
 
                     p.Kill(entireProcessTree: true);

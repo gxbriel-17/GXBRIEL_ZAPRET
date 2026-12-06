@@ -41,9 +41,25 @@ public partial class ConflictDialog : Window
         }
 
         List.ItemsSource = items;
-        FixButton.Visibility = items.Any(i => string.Equals(i.FixKey, "dpi", StringComparison.OrdinalIgnoreCase))
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        UpdateFixButton(items);
+    }
+
+    private void UpdateFixButton(IReadOnlyList<EnvFinding> items)
+    {
+        bool hasDpi = items.Any(i => string.Equals(i.FixKey, "dpi", StringComparison.OrdinalIgnoreCase));
+        bool hasVpn = items.Any(i => string.Equals(i.FixKey, "vpn", StringComparison.OrdinalIgnoreCase));
+        if (!hasDpi && !hasVpn)
+        {
+            FixButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        FixButton.Visibility = Visibility.Visible;
+        FixButton.Content = (hasDpi, hasVpn) switch
+        {
+            (true, true) => Loc.T("Закрыть обходы и VPN"),
+            (false, true) => Loc.T("Закрыть найденный VPN"),
+            _ => Loc.T("Закрыть найденные обходы")
+        };
     }
 
     /// <summary>
@@ -70,16 +86,20 @@ public partial class ConflictDialog : Window
     {
         FixButton.IsEnabled = false;
         FixButton.Content = Loc.T("Закрываем…");
-        int stopped = await Task.Run(ConflictScanService.StopConflictingDpiTools);
+        bool hasDpi = _items.Any(i => string.Equals(i.FixKey, "dpi", StringComparison.OrdinalIgnoreCase));
+        bool hasVpn = _items.Any(i => string.Equals(i.FixKey, "vpn", StringComparison.OrdinalIgnoreCase));
+        int stopped = await Task.Run(() =>
+            (hasDpi ? ConflictScanService.StopConflictingDpiTools() : 0) +
+            (hasVpn ? ConflictScanService.StopConflictingVpnApps() : 0));
         var remaining = await Task.Run(ConflictScanService.ScanConflicts);
 
-        if (remaining.Any(i => string.Equals(i.FixKey, "dpi", StringComparison.OrdinalIgnoreCase)))
+        if (remaining.Any(i => i.FixKey is "dpi" or "vpn"))
         {
             _items = remaining;
             HeadText.Text = Loc.T("Остались конфликты");
             SubText.Text = stopped > 0
-                ? Loc.T("Часть процессов закрыта, но некоторые обходы ещё активны. Возможно, их автозапуск сразу вернул процесс.")
-                : Loc.T("Не удалось закрыть найденные обходы. Запустите приложение от имени администратора или закройте их через трей.");
+                ? Loc.T("Часть процессов закрыта, но некоторые конфликты ещё активны. Возможно, их автозапуск сразу вернул процесс.")
+                : Loc.T("Не удалось закрыть найденные конфликты. Запустите приложение от имени администратора или закройте их через трей.");
             List.ItemsSource = _items;
             FixButton.Content = Loc.T("Повторить закрытие");
             FixButton.IsEnabled = true;
@@ -89,12 +109,12 @@ public partial class ConflictDialog : Window
         _items = Array.Empty<EnvFinding>();
         HeadText.Text = Loc.T("Конфликты закрыты");
         SubText.Text = stopped > 0
-            ? Loc.T("Сторонние DPI-обходы остановлены. Теперь можно включать GXBRIEL_ZAPRET.")
-            : Loc.T("Активных сторонних DPI-обходов больше не видно.");
+            ? Loc.T("Конфликтующие обходы и VPN остановлены. Теперь можно включать GXBRIEL_ZAPRET.")
+            : Loc.T("Активных конфликтующих процессов больше не видно.");
         List.ItemsSource = new[]
         {
             new EnvFinding(EnvSeverity.Ok, Loc.T("Помех не найдено"),
-                Loc.T("Конфликтующие DPI-обходы не обнаружены. Если VPN включён отдельно, отключите его вручную."), "")
+                Loc.T("Конфликтующие DPI-обходы и VPN не обнаружены."), "")
         };
         FixButton.Visibility = Visibility.Collapsed;
     }
