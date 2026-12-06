@@ -623,7 +623,13 @@ public sealed class Canonical5ProbeService : IDisposable
         if (lastParen >= 0 && detail.EndsWith(')') &&
             int.TryParse(detail.AsSpan(lastParen + 1, detail.Length - lastParen - 2), out int curlExitCode) &&
             curlExitCode != 0)
-            return curlExitCode == 28 ? ProbeTargetOutcome.TransientTimeout : ProbeTargetOutcome.TransportError;
+            return curlExitCode switch
+            {
+                28 => ProbeTargetOutcome.TransientTimeout,
+                // curl --fail can report a real HTTP >= 400 response as exit 22.
+                22 => ProbeTargetOutcome.ConfirmedFail,
+                _ => ProbeTargetOutcome.TransportError
+            };
         if (detail.Contains("тайм-аут", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("timeout", StringComparison.OrdinalIgnoreCase))
             return ProbeTargetOutcome.TransientTimeout;
