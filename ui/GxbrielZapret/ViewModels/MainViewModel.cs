@@ -181,6 +181,11 @@ public sealed partial class MainViewModel : ObservableObject
             _ => !IsInitializing && !IsTestingSelectedPreset && !IsTransitioning && !IsAutoSelecting && !IsDiagnosing && !IsDownloadingEngine && !IsProfileVerifying);
         QuickScanCommand = new RelayCommand(async _ => await RunFullScanAsync(stopOnFirstPerfect: true),
             _ => !IsInitializing && !IsTestingSelectedPreset && !IsTransitioning && !IsAutoSelecting && !IsDiagnosing && !IsDownloadingEngine && _updater.IsEngineInstalled);
+        QuickScanWithoutReliableBaselineCommand = new RelayCommand(
+            async _ => await RunFullScanAsync(stopOnFirstPerfect: true, allowInconclusiveBaseline: true),
+            _ => CanForceScanAfterInconclusiveBaseline && !IsInitializing && !IsTestingSelectedPreset &&
+                !IsTransitioning && !IsAutoSelecting && !IsDiagnosing && !IsDownloadingEngine &&
+                _updater.IsEngineInstalled);
         Blockcheck2Command = new RelayCommand(async _ => await RunBlockcheck2Async(),
             _ => !IsInitializing && !IsTestingSelectedPreset && !IsTransitioning && !IsAutoSelecting && !IsDiagnosing && !IsDownloadingEngine && !IsProfileVerifying);
         StopAutoSelectCommand = new RelayCommand(_ => { _autoCts?.Cancel(); },
@@ -366,6 +371,7 @@ public sealed partial class MainViewModel : ObservableObject
     public RelayCommand RecheckWorkPoolCommand { get; }
     public RelayCommand FullVerifyProfilesCommand { get; }
     public RelayCommand QuickScanCommand { get; }
+    public RelayCommand QuickScanWithoutReliableBaselineCommand { get; }
     public RelayCommand Blockcheck2Command { get; }
     public RelayCommand StopAutoSelectCommand { get; }
     public RelayCommand GenerateStrategyCommand { get; }
@@ -726,6 +732,7 @@ public sealed partial class MainViewModel : ObservableObject
         RecheckWorkPoolCommand.RaiseCanExecuteChanged();
         FullVerifyProfilesCommand.RaiseCanExecuteChanged();
         QuickScanCommand.RaiseCanExecuteChanged();
+        QuickScanWithoutReliableBaselineCommand?.RaiseCanExecuteChanged();
         Blockcheck2Command.RaiseCanExecuteChanged();
         StopAutoSelectCommand.RaiseCanExecuteChanged();
         GenerateStrategyCommand.RaiseCanExecuteChanged();
