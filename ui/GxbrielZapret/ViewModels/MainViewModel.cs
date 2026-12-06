@@ -100,7 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
         StopCommand = new RelayCommand(async _ => await StopEngineSmoothAsync(), _ => CanStop);
         ToggleCommand = new RelayCommand(async _ => await PrimaryHeroToggleAsync(),
-                                         _ => IsAutoSelecting || ((!IsSimpleMode || (!ShowServiceChooser && HasSelectedServices)) && !IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || IsTelegramProxyRunning || CanStart)));
+                                         _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || IsTelegramProxyRunning || (CanStart && (!IsSimpleMode || (!ShowServiceChooser && HasSelectedServices))))));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
         ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
@@ -734,7 +734,7 @@ public sealed partial class MainViewModel : ObservableObject
         StopListUpdateCommand.RaiseCanExecuteChanged();
         LiveTraceCommand.RaiseCanExecuteChanged();
         ApplyExclusionsCommand.RaiseCanExecuteChanged();
-        HomeToggleCommand.RaiseCanExecuteChanged();
+        HomeToggleCommand?.RaiseCanExecuteChanged();
         ApplyScoreAndStartCommand.RaiseCanExecuteChanged();
         RefreshPatcherCommandStates();
     }
