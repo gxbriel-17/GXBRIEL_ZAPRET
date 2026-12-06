@@ -12,13 +12,24 @@
     <Border Margin="10" Background="{StaticResource CardBrush}" CornerRadius="20"
             BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}" MaxWidth="540"
             RenderOptions.ClearTypeHint="Enabled">
-        <StackPanel Margin="24" MouseLeftButtonDown="OnDrag">
-            <TextBlock x:Name="HeadText" Style="{StaticResource H2}"/>
-            <TextBlock x:Name="SubText" Style="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+        <StackPanel Margin="24">
+            <StackPanel MouseLeftButtonDown="OnDrag">
+                <TextBlock x:Name="HeadText" Style="{StaticResource H2}"/>
+                <TextBlock x:Name="SubText" Style="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
 
             <ScrollViewer MaxHeight="430" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
-                <ItemsControl x:Name="List">
-                    <ItemsControl.ItemTemplate>
+                <ListBox x:Name="List" SelectionChanged="OnSelectionChanged" Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Focusable" Value="True"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Border Background="{StaticResource BgBrush}" BorderThickness="1"
                                     CornerRadius="8" Padding="13,11" Margin="0,0,0,8">
@@ -34,6 +45,9 @@
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Severity}" Value="Ok">
                                                 <Setter Property="BorderBrush" Value="{StaticResource SuccessBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -62,17 +76,21 @@
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </ScrollViewer>
 
             <StackPanel HorizontalAlignment="Right" Margin="0,18,0,0">
                 <WrapPanel HorizontalAlignment="Right">
-                    <Button x:Name="FixButton" Content="{loc:Loc 'Закрыть найденные обходы'}" Style="{StaticResource DangerButton}"
+                    <Button x:Name="FixButton" Content="{loc:Loc 'Закрыть выбранную программу'}" Style="{StaticResource DangerButton}"
                             Click="OnFix" Margin="0,0,8,8"/>
                     <Button x:Name="NetworkSettingsButton" Content="{loc:Loc 'Открыть сетевые подключения'}" Style="{StaticResource GhostButton}"
                             Click="OnOpenNetworkConnections" Margin="0,0,8,8"
                             ToolTip="{loc:Loc 'Отключите VPN или туннельный адаптер вручную, затем повторите проверку'}"/>
+                    <Button x:Name="ServicesButton" Content="{loc:Loc 'Открыть службы Windows'}" Style="{StaticResource GhostButton}"
+                            Click="OnOpenServices" Margin="0,0,8,8"/>
+                    <Button x:Name="InstalledAppsButton" Content="{loc:Loc 'Открыть приложения Windows'}" Style="{StaticResource GhostButton}"
+                            Click="OnOpenInstalledApps" Margin="0,0,8,8"/>
                     <Button x:Name="RescanButton" Content="{loc:Loc 'Проверить ещё раз'}" Style="{StaticResource GhostButton}"
                             Click="OnRescan" Margin="0,0,0,8"/>
                 </WrapPanel>
