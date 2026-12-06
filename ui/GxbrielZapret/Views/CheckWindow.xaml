@@ -391,6 +391,12 @@
                             Command="{Binding QuickScanCommand}" Margin="0,24,0,0"
                             Padding="20,10" HorizontalAlignment="Center"
                             Style="{StaticResource PrimaryButton}"/>
+                    <Button Content="{loc:Loc 'Всё равно проверить стратегии'}"
+                            Command="{Binding QuickScanWithoutReliableBaselineCommand}"
+                            Visibility="{Binding CanForceScanAfterInconclusiveBaseline, Converter={StaticResource BoolToVis}}"
+                            ToolTip="{loc:Loc 'Только по вашему запросу: базовая проверка неопределённая, каждая стратегия всё равно должна подтвердить сервисы и видеоданные/Gateway.'}"
+                            Margin="0,10,0,0" Padding="16,8" HorizontalAlignment="Center"
+                            Style="{StaticResource GhostButton}"/>
                 </StackPanel>
             </Border>
 
