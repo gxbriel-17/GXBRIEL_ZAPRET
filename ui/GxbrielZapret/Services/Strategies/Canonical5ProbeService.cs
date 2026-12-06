@@ -35,6 +35,7 @@ public enum ProbeTargetOutcome
     Pass,
     ConfirmedFail,
     TransientTimeout,
+    TransportError,
     NetworkOffline,
     NotTested
 }
@@ -67,7 +68,9 @@ public sealed record Canonical5ProbeResult(
     IReadOnlyDictionary<string, ProbeTargetOutcome>? TargetOutcomes = null
 )
 {
-    public bool IsInconclusive => !IsWork && (CheckUnavailable || TotalCount > 0 && PassCount == TotalCount &&
+    public bool IsInconclusive => !IsWork && (CheckUnavailable ||
+        TargetOutcomes?.Values.Any(outcome => outcome is ProbeTargetOutcome.TransientTimeout or ProbeTargetOutcome.TransportError or ProbeTargetOutcome.NetworkOffline or ProbeTargetOutcome.NotTested) == true ||
+        TotalCount > 0 && PassCount == TotalCount &&
         Canonical5ProbeService.ScopeForTargets(Probes.Keys) is { } scope && Flows?.IsConclusive(scope) != true);
     public string Status => IsWork ? "WORK" : IsInconclusive ? "INCONCLUSIVE" : "BROKEN";
 }
@@ -119,6 +122,16 @@ public sealed class Canonical5ProbeService : IDisposable
     {
         _runner = runner;
         _probeTarget = async (host, ct) => new FlowEvidence(await probeTarget(host, ct).ConfigureAwait(false), "injected transport probe");
+        _probeFlows = probeFlows;
+    }
+
+    internal Canonical5ProbeService(IProbeEngineRunner runner,
+        Func<string, CancellationToken, Task<FlowEvidence>> probeTarget,
+        Func<AutoScope, CancellationToken, Task<ApplicationFlowResult>> probeFlows,
+        bool evidenceProbe)
+    {
+        _runner = runner;
+        _probeTarget = probeTarget;
         _probeFlows = probeFlows;
     }
 
@@ -238,7 +251,10 @@ public sealed class Canonical5ProbeService : IDisposable
                             {
                                 stage1Passed = false;
                                 firstFailHost ??= target;
-                                try { stage1Cts.Cancel(); } catch (ObjectDisposedException) { }
+                                // Только достоверный отказ целевого сервиса безопасен для fail-fast.
+                                // Ошибки транспорта требуют собрать независимые результаты целей.
+                                if (targetOutcomes[target] == ProbeTargetOutcome.ConfirmedFail)
+                                    try { stage1Cts.Cancel(); } catch (ObjectDisposedException) { }
                             }
                         }
                         onHostProbed?.Invoke(target, stepOk);
@@ -540,6 +556,11 @@ public sealed class Canonical5ProbeService : IDisposable
             detail.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("(28)", StringComparison.Ordinal))
             return ProbeTargetOutcome.TransientTimeout;
+        if (detail.Contains("TLS", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("connection", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("соединен", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("(35)", StringComparison.Ordinal))
+            return ProbeTargetOutcome.TransportError;
         return ProbeTargetOutcome.ConfirmedFail;
     }
 
