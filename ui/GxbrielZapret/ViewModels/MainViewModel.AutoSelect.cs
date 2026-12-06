@@ -55,6 +55,9 @@ public sealed partial class MainViewModel
     public bool IsAutoRunning => IsAutoSelecting;
     public bool HasAutoCheckSession => AutoCandidates.Count > 0;
     private bool _isAutoScanSkipped;
+    private BaselineCheckStatus? _lastSkippedBaselineStatus;
+    public bool CanForceScanAfterInconclusiveBaseline =>
+        IsAutoScanSkipped && _lastSkippedBaselineStatus is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable;
     // Baseline can stop the run before the first strategy: this is NOT a completed
     // scan and must never render empty result tables as "0 WORK".
     public bool IsAutoScanSkipped
@@ -65,6 +68,8 @@ public sealed partial class MainViewModel
             if (!SetField(ref _isAutoScanSkipped, value)) return;
             OnPropertyChanged(nameof(AutoPopupTitle));
             OnPropertyChanged(nameof(AutoPopupSubtitle));
+            OnPropertyChanged(nameof(CanForceScanAfterInconclusiveBaseline));
+            QuickScanWithoutReliableBaselineCommand?.RaiseCanExecuteChanged();
         }
     }
     public string AutoScanSkippedDescription =>
@@ -406,7 +411,7 @@ public sealed partial class MainViewModel
     /// (with bounded lookahead after the first WORK) instead of stalling on 40+ broken entries.
     /// stopOnFirstPerfect = false: Full Scan mode, scans the complete catalog.
     /// </summary>
-    public async Task RunFullScanAsync(bool stopOnFirstPerfect = false)
+    public async Task RunFullScanAsync(bool stopOnFirstPerfect = false, bool allowInconclusiveBaseline = false)
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
         if (IsSimpleMode && Settings.SelectedServices.ToAutoScope() is null)
@@ -455,6 +460,7 @@ public sealed partial class MainViewModel
         CurrentCandidateName = "";
         _autoCursor = -1;
         AutoProgress = 0;
+        _lastSkippedBaselineStatus = null;
         IsAutoScanSkipped = false;
         AutoProgressText = Loc.T("0/{0} стратегий", candidates.Count);
         OnPropertyChanged(nameof(AutoStatsSummary));
@@ -504,14 +510,25 @@ public sealed partial class MainViewModel
                 AppendLog($"[Baseline OFF] {baseline.Status}: {baseline.Summary}");
                 if (baseline.Status is BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable)
                 {
-                    IsAutoScanSkipped = true;
-                    AutoProgressText = Loc.T("Скан не запускался");
-                    SetAutoStatus(baseline.Summary);
-                    Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
-                    return;
+                    // A user may explicitly request an actual strategy scan when the
+                    // baseline is inconclusive (e.g. filtered packets always time out).
+                    // Never override a confirmed offline network; this does NOT
+                    // weaken per-strategy HTTPS + application-flow WORK verification.
+                    if (!(allowInconclusiveBaseline && baseline.Status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable))
+                    {
+                        _lastSkippedBaselineStatus = baseline.Status;
+                        IsAutoScanSkipped = true;
+                        AutoProgressText = Loc.T("Скан не запускался");
+                        SetAutoStatus(baseline.Summary);
+                        Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
+                        return;
+                    }
+                    AppendLog("[Baseline OFF] Пользователь вручную разрешил проверку кандидатов при неопределённом baseline. WORK подтверждается отдельно.");
+                    SetAutoStatus(Loc.T("Базовая проверка неопределённая. Проверяю стратегии по вашему запросу; WORK будет подтверждаться отдельно."));
                 }
                 if (baseline.Status == BaselineCheckStatus.NotNeeded)
                 {
+                    _lastSkippedBaselineStatus = baseline.Status;
                     IsAutoScanSkipped = true;
                     AutoProgressText = Loc.T("Скан не нужен");
                     SetAutoStatus(baseline.Summary);
