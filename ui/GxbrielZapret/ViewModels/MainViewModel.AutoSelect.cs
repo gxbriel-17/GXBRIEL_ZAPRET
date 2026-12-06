@@ -385,15 +385,15 @@ public sealed partial class MainViewModel
             await RunFullScanAsync(stopOnFirstPerfect: true);
     }
 
+    internal static bool ShouldContinueFastPickAfterBaseline(BaselineCheckStatus status) =>
+        status is not (BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.NotNeeded);
+
     /// <summary>
     /// Scans reference baseline strategies against mandatory endpoints.
     /// stopOnFirstPerfect = true: Fast Pick mode, compares up to two verified WORK candidates
     /// (with bounded lookahead after the first WORK) instead of stalling on 40+ broken entries.
     /// stopOnFirstPerfect = false: Full Scan mode, scans the complete catalog.
     /// </summary>
-    internal static bool ShouldContinueFastPickAfterBaseline(BaselineCheckStatus status) =>
-        status is not (BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.NotNeeded);
-
     public async Task RunFullScanAsync(bool stopOnFirstPerfect = false)
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
