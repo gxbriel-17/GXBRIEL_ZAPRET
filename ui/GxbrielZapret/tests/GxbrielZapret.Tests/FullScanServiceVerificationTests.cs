@@ -429,7 +429,16 @@ public sealed class FullScanServiceVerificationTests : IDisposable
 
     [Theory]
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (6)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (7)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (52)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (55)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (56)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (60)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (28)", ProbeTargetOutcome.TransientTimeout)]
     [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
+    [InlineData("HTTP 503; ответ получен (22)", ProbeTargetOutcome.ConfirmedFail)]
+    [InlineData("HTTP 503; ответ получен (0)", ProbeTargetOutcome.ConfirmedFail)]
     [InlineData("HTTP 503; ответ получен", ProbeTargetOutcome.ConfirmedFail)]
     public void FailureClassificationSeparatesTransportErrorsFromServiceRejections(string detail, ProbeTargetOutcome expected)
     {
@@ -443,7 +452,7 @@ public sealed class FullScanServiceVerificationTests : IDisposable
             new FakeRunner(),
             async (host, ct) =>
             {
-                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка соединения/TLS (35)");
+                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка транспорта (6)");
                 await Task.Delay(20, ct);
                 return new FlowEvidence(true, "HTTP 200; ответ получен");
             },
