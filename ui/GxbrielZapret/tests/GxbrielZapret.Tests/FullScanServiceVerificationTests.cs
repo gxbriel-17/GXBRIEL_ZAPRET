@@ -462,6 +462,19 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.Equal(BaselineCheckStatus.Inconclusive, result.Status);
     }
 
+    [Fact]
+    public async Task BaselineOff_ConfirmedHttpRejectionIsBypassNeeded()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(new FlowEvidence(false, "HTTP 503; ответ получен (22)")),
+            (_, _) => Task.FromResult(Flows(video: false, gateway: false)),
+            evidenceProbe: true);
+
+        var result = await service.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+
+        Assert.Equal(BaselineCheckStatus.BypassNeeded, result.Status);
+    }
     [Theory]
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
     [InlineData("HTTP 000; ошибка транспорта (5)", ProbeTargetOutcome.DnsError)]
