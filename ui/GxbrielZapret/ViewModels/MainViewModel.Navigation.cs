@@ -25,7 +25,16 @@ public sealed partial class MainViewModel
                 SelectedTabIndex = 0;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsAdvancedMode));
+            OnPropertyChanged(nameof(NeedsServiceSelection));
+            OnPropertyChanged(nameof(ShowYouTubeStatus));
+            OnPropertyChanged(nameof(ShowDiscordStatus));
+            OnPropertyChanged(nameof(ShowTelegramCard));
+            OnPropertyChanged(nameof(ShowLeagueStatus));
+            OnPropertyChanged(nameof(ShowFortniteStatus));
+            OnPropertyChanged(nameof(IsHomeServiceSelectionEmpty));
             HomeToggleCommand.RaiseCanExecuteChanged();
+            if (value && !Settings.HomeServiceSelectionConfigured)
+                OpenServiceSelection(onboarding: true);
         }
     }
 
@@ -88,6 +97,25 @@ public sealed partial class MainViewModel
 
     private async Task PrimaryHeroToggleAsync()
     {
+        var selection = Settings.SelectedHomeServices;
+        var selectedScope = HomeServiceSelectionRules.ToAutoScope(selection);
+
+        switch (HomeServiceSelectionRules.PrimaryAction(selection))
+        {
+            case HomePrimaryAction.ToggleTelegramProxy:
+                ToggleTelegramProxy();
+                return;
+            case HomePrimaryAction.SelectServices:
+                OpenServiceSelection(onboarding: false);
+                return;
+            case HomePrimaryAction.CheckSelectedServices:
+                await QuickCheckServicesAsync();
+                return;
+        }
+
+        if (!IsRunning && !IsRecoveringEngine && !IsAutoSelecting && !IsTestingSelectedPreset && !IsBlockcheckRunning)
+            ApplySelectedHomeServiceScope();
+
         if (ShouldCancelAutoSelectOnPrimaryToggle(IsAutoSelecting))
         {
             _autoCts?.Cancel();

@@ -374,6 +374,7 @@ public sealed partial class MainViewModel
         }
 
         string networkFp = NetworkFingerprint.Current() ?? "default";
+        var homeServicesAtStart = Settings.SelectedHomeServices;
         var scope = SelectedAutoScope;
         var targets = scope.GoalHosts();
         var rawCandidates = _presets.ReferencePresets.ToList();
@@ -631,6 +632,12 @@ public sealed partial class MainViewModel
             IsAutoSelecting = false;
             _autoCts?.Dispose();
             _autoCts = null;
+            if (Settings.SelectedHomeServices != homeServicesAtStart)
+            {
+                startWinner = false;
+                ApplySelectedHomeServiceScope();
+                SimpleStatus = Loc.T("Выбор сервисов изменился во время проверки. Результаты оставлены для прежней области; новый подбор запускается только по нажатию.");
+            }
             AutoCheckFinished?.Invoke();
             if (!startWinner && wasRunning && previousPreset is not null)
                 SelectedPreset = previousPreset;
@@ -767,6 +774,7 @@ public sealed partial class MainViewModel
         }
 
         string networkFp = NetworkFingerprint.Current() ?? "default";
+        var homeServicesAtStart = Settings.SelectedHomeServices;
         ReloadPresets(networkFp);
         var workCandidates = _presets.ReferencePresets.Where(p => p.IsWorkFor(ActiveProbeTargets)).ToList();
         var scope = SelectedAutoScope;
@@ -944,6 +952,12 @@ public sealed partial class MainViewModel
             IsAutoSelecting = false;
             _autoCts?.Dispose();
             _autoCts = null;
+            if (Settings.SelectedHomeServices != homeServicesAtStart)
+            {
+                startWinner = false;
+                ApplySelectedHomeServiceScope();
+                SimpleStatus = Loc.T("Выбор сервисов изменился во время проверки. Результаты оставлены для прежней области; новый подбор запускается только по нажатию.");
+            }
             AutoCheckFinished?.Invoke();
             if (!startWinner && wasRunning && previousPreset is not null)
                 SelectedPreset = previousPreset;

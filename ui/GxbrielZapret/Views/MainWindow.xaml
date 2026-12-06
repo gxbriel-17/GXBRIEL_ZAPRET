@@ -447,14 +447,14 @@
 
                                                 <!-- Service scope + real check status. Green appears only after diagnostics confirms availability. -->
                                                 <WrapPanel Margin="0,10,0,0" Orientation="Horizontal">
-                                                    <Border CornerRadius="8" Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5">
+                                                    <Border CornerRadius="8" Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5" Visibility="{Binding ShowDiscordStatus, Converter={StaticResource BoolToVis}}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.Discord}" Fill="{StaticResource Brand.Discord}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                                             <TextBlock Text="Discord" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
                                                             <TextBlock Text="{Binding DiscordReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                                                         </StackPanel>
                                                     </Border>
-                                                    <Border CornerRadius="8" Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5">
+                                                    <Border CornerRadius="8" Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5" Visibility="{Binding ShowYouTubeStatus, Converter={StaticResource BoolToVis}}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.YouTube}" Fill="{StaticResource Brand.YouTube}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                                             <TextBlock Text="YouTube" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
@@ -462,6 +462,7 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <Border CornerRadius="8" Background="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
+                                                            Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}"
                                                             ToolTip="{Binding TelegramProxyStatus}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.Telegram}" Fill="{StaticResource Brand.Telegram}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -470,6 +471,7 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <Border CornerRadius="8" Background="{Binding LeagueReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
+                                                            Visibility="{Binding ShowLeagueStatus, Converter={StaticResource BoolToVis}}"
                                                             ToolTip="{Binding RiotDiagStatusText}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.Gamepad}" Fill="{StaticResource Brand.LoL}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -478,6 +480,7 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <Border CornerRadius="8" Background="{Binding FortniteReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
+                                                            Visibility="{Binding ShowFortniteStatus, Converter={StaticResource BoolToVis}}"
                                                             ToolTip="{Binding FortniteDiagStatusText}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.Gamepad}" Fill="{StaticResource AccentBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -486,7 +489,7 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <Button Command="{Binding QuickCheckServicesCommand}" Style="{StaticResource GhostButton}" Height="25" Padding="8,2" Margin="0,0,0,5"
-                                                            ToolTip="{loc:Loc 'Быстрая проверка доступности сервисов: YouTube, Discord, League of Legends, Fortnite'}">
+                                                            ToolTip="{loc:Loc 'Быстрая проверка только выбранных сервисов'}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.Refresh}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                                             <TextBlock FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center">
@@ -502,6 +505,10 @@
                                                                 </TextBlock.Style>
                                                             </TextBlock>
                                                         </StackPanel>
+                                                    </Button>
+                                                    <Button Command="{Binding OpenServiceSelectionCommand}" Style="{StaticResource GhostButton}" Height="25" Padding="8,2" Margin="0,0,0,5"
+                                                            ToolTip="{loc:Loc 'Выбрать сервисы, которые показывать на главной'}">
+                                                        <TextBlock Text="{loc:Loc 'Настроить сервисы'}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                     </Button>
                                                 </WrapPanel>
 
@@ -565,7 +572,8 @@
                                     </Border>
 
                                     <!-- RIGHT COLUMN: TELEGRAM -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18">
+                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18"
+                                            Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
                                         <StackPanel>
                                             <!-- Top Header & State Toggle -->
                                             <DockPanel>
@@ -748,7 +756,7 @@
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
                                                 <!-- Discord Reachability -->
-                                                <Border Grid.Column="0" CornerRadius="8" Padding="8,6"
+                                                    <Border Grid.Column="0" CornerRadius="8" Padding="8,6" Visibility="{Binding ShowDiscordStatus, Converter={StaticResource BoolToVis}}"
                                                         ToolTip="{Binding DiscordProbeDetails}"
                                                         Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
                                                     <StackPanel Orientation="Horizontal">
@@ -761,7 +769,7 @@
                                                     </StackPanel>
                                                 </Border>
                                                 <!-- YouTube Reachability -->
-                                                <Border Grid.Column="2" CornerRadius="8" Padding="8,6"
+                                                    <Border Grid.Column="2" CornerRadius="8" Padding="8,6" Visibility="{Binding ShowYouTubeStatus, Converter={StaticResource BoolToVis}}"
                                                         ToolTip="{Binding YouTubeProbeDetails}"
                                                         Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
                                                     <StackPanel Orientation="Horizontal">
@@ -788,7 +796,8 @@
                                     </Border>
 
                                     <!-- CARD 3: ЦЕЛЬ И АВТОПОДБОР -->
-                                    <Border Grid.Column="4" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="4" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14"
+                                            Visibility="{Binding IsAdvancedMode, Converter={StaticResource BoolToVis}}">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="7,2" VerticalAlignment="Center">
@@ -926,19 +935,19 @@
                                                 </Grid>
 
                                                 <WrapPanel Grid.Row="1" Margin="0,8,0,0">
-                                                    <Border CornerRadius="12" Padding="9,5" Margin="0,0,8,0"
+                                                    <Border CornerRadius="12" Padding="9,5" Margin="0,0,8,0" Visibility="{Binding ShowDiscordStatus, Converter={StaticResource BoolToVis}}"
                                                             Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
                                                         <TextBlock Text="{Binding DiscordReachabilityText, StringFormat=Discord · {0}}"
                                                                    FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
                                                     </Border>
-                                                    <Border CornerRadius="12" Padding="9,5" Margin="0,0,8,0"
+                                                    <Border CornerRadius="12" Padding="9,5" Margin="0,0,8,0" Visibility="{Binding ShowYouTubeStatus, Converter={StaticResource BoolToVis}}"
                                                             Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
                                                         <TextBlock Text="{Binding YouTubeReachabilityText, StringFormat=YouTube · {0}}"
                                                                    FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
                                                     </Border>
-                                                    <Border CornerRadius="12" Padding="9,5">
+                                                    <Border CornerRadius="12" Padding="9,5" Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
                                                                 <Setter Property="Background" Value="{StaticResource NeutralSoftBrush}"/>
@@ -1032,6 +1041,15 @@
 </Border>
                             </StackPanel>
                         </ScrollViewer>
+                        <Border Grid.Row="1" Panel.ZIndex="20" Background="{StaticResource BgBrush}"
+                                Visibility="{Binding IsHomeServiceSelectionEmpty, Converter={StaticResource BoolToVis}}">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Margin="24">
+                                <TextBlock Text="{Binding ServiceSelectionEmptyText}" Style="{StaticResource H2}"
+                                           TextAlignment="Center" TextWrapping="Wrap"/>
+                                <Button Command="{Binding OpenServiceSelectionCommand}" Style="{StaticResource PrimaryButton}"
+                                        Content="{loc:Loc 'Выбрать сервисы'}" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+                            </StackPanel>
+                        </Border>
                         </Grid>
                     </TabItem>
 
@@ -3122,6 +3140,47 @@
                         <Button Content="{Binding WelcomeButtonText}" Command="{Binding CloseWelcomeCommand}"
                                 Style="{StaticResource PrimaryButton}" MinWidth="176"/>
                     </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ============ Modal: choose the services shown on Simple home ============ -->
+            <Grid Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="101" Background="#C0000000"
+                  Visibility="{Binding ShowServiceSelectionDialog, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource ModalCard}" MaxWidth="540" MaxHeight="600"
+                        VerticalAlignment="Center" HorizontalAlignment="Center"
+                        BorderBrush="{StaticResource AccentBrush}" BorderThickness="1">
+                    <Grid Margin="20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                            <TextBlock Text="{Binding ServiceSelectionTitle}" Style="{StaticResource H2}"/>
+                            <TextBlock Text="{loc:Loc 'Отметьте нужные сервисы. Это изменит только главную и область новых проверок; уже работающий обход или прокси останется включённым.'}"
+                                       Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,12"/>
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <CheckBox Content="YouTube" IsChecked="{Binding SelectYouTube, Mode=TwoWay}"
+                                          AutomationProperties.Name="YouTube" Margin="0,7" FontSize="13"/>
+                                <CheckBox Content="Discord" IsChecked="{Binding SelectDiscord, Mode=TwoWay}"
+                                          AutomationProperties.Name="Discord" Margin="0,7" FontSize="13"/>
+                                <CheckBox Content="Telegram" IsChecked="{Binding SelectTelegram, Mode=TwoWay}"
+                                          AutomationProperties.Name="Telegram" Margin="0,7" FontSize="13"/>
+                                <CheckBox Content="League of Legends" IsChecked="{Binding SelectLeagueOfLegends, Mode=TwoWay}"
+                                          AutomationProperties.Name="League of Legends" Margin="0,7" FontSize="13"/>
+                                <CheckBox Content="Fortnite" IsChecked="{Binding SelectFortnite, Mode=TwoWay}"
+                                          AutomationProperties.Name="Fortnite" Margin="0,7" FontSize="13"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                            <Button Content="{Binding ServiceSelectionDismissText}" Command="{Binding SkipServiceSelectionCommand}"
+                                    Style="{StaticResource GhostButton}" Margin="0,0,8,0"/>
+                            <Button Content="{loc:Loc 'Сохранить'}" Command="{Binding SaveServiceSelectionCommand}"
+                                    Style="{StaticResource PrimaryButton}" MinWidth="120"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>

@@ -92,6 +92,9 @@ public partial class MainWindow : Window
         // under the screenshot harness (it would cover every tab shot) and when starting into the tray.
         if (!screenshotHarness && !(startInTray && _vm.MinimizeToTray) && _vm.NeedsWelcome)
             _vm.OpenWelcome(withCountdown: true);
+
+        if (!screenshotHarness && !(startInTray && _vm.MinimizeToTray) && _vm.NeedsServiceSelection)
+            _vm.OpenServiceSelection(onboarding: true);
     }
 
     internal void InitializeForTrayStartup()

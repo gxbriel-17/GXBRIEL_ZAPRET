@@ -139,8 +139,11 @@ public sealed class ServiceHealthMonitor : IDisposable
         NotifyState();
     }
 
-    public async Task<ServiceHealthSnapshot> ProbeAllAsync(CancellationToken ct)
+    public Task<ServiceHealthSnapshot> ProbeAllAsync(CancellationToken ct) => ProbeScopeAsync(AutoScope.Both, ct);
+
+    public async Task<ServiceHealthSnapshot> ProbeScopeAsync(AutoScope scope, CancellationToken ct)
     {
+        if (!Enum.IsDefined(scope)) scope = AutoScope.Both;
         long generation;
         CancellationTokenSource linked;
         lock (_stateLock)
@@ -159,15 +162,21 @@ public sealed class ServiceHealthMonitor : IDisposable
             lock (_stateLock)
             {
                 if (_disposed || generation != _generation) return GetSnapshot();
-                DiscordState = ServiceHealthState.Checking;
-                YouTubeState = ServiceHealthState.Checking;
+                DiscordState = scope == AutoScope.YouTube ? ServiceHealthState.NotChecked : ServiceHealthState.Checking;
+                YouTubeState = scope == AutoScope.Discord ? ServiceHealthState.NotChecked : ServiceHealthState.Checking;
+                if (scope == AutoScope.YouTube) DiscordDetails = Loc.T("Не выбран");
+                if (scope == AutoScope.Discord) YouTubeDetails = Loc.T("Не выбран");
                 _revision++;
             }
             NotifyState();
 
             // Run Discord and YouTube probes
-            var dcTask = RunProbeSafelyAsync(_discordProbe, probeCts.Token);
-            var ytTask = RunProbeSafelyAsync(_youtubeProbe, probeCts.Token);
+            Task<(bool? ok, string details)> dcTask = scope == AutoScope.YouTube
+                ? Task.FromResult<(bool? ok, string details)>((null, Loc.T("Не выбран")))
+                : RunProbeSafelyAsync(_discordProbe, probeCts.Token);
+            Task<(bool? ok, string details)> ytTask = scope == AutoScope.Discord
+                ? Task.FromResult<(bool? ok, string details)>((null, Loc.T("Не выбран")))
+                : RunProbeSafelyAsync(_youtubeProbe, probeCts.Token);
 
             await Task.WhenAll(dcTask, ytTask).ConfigureAwait(false);
 
@@ -178,10 +187,14 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 if (_disposed || generation != _generation) return GetSnapshot();
                 probeCts.Token.ThrowIfCancellationRequested();
-                DiscordState = dcOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
-                DiscordDetails = dcText;
-                YouTubeState = ytOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
-                YouTubeDetails = ytText;
+                DiscordState = scope == AutoScope.YouTube
+                    ? ServiceHealthState.NotChecked
+                    : dcOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
+                DiscordDetails = scope == AutoScope.YouTube ? Loc.T("Не выбран") : dcText;
+                YouTubeState = scope == AutoScope.Discord
+                    ? ServiceHealthState.NotChecked
+                    : ytOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
+                YouTubeDetails = scope == AutoScope.Discord ? Loc.T("Не выбран") : ytText;
                 _timestamp = DateTime.UtcNow;
                 _revision++;
             }
@@ -196,9 +209,16 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 if (!_disposed && generation == _generation && acquired)
                 {
-                    DiscordState = ServiceHealthState.NotChecked;
-                    YouTubeState = ServiceHealthState.NotChecked;
-                    DiscordDetails = YouTubeDetails = Loc.T("Проверка отменена");
+                    if (scope != AutoScope.YouTube)
+                    {
+                        DiscordState = ServiceHealthState.NotChecked;
+                        DiscordDetails = Loc.T("Проверка отменена");
+                    }
+                    if (scope != AutoScope.Discord)
+                    {
+                        YouTubeState = ServiceHealthState.NotChecked;
+                        YouTubeDetails = Loc.T("Проверка отменена");
+                    }
                     _timestamp = default;
                     _revision++;
                 }
@@ -214,9 +234,10 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 if (!_disposed && generation == _generation)
                 {
-                    DiscordState = ServiceHealthState.Inconclusive;
-                    YouTubeState = ServiceHealthState.Inconclusive;
-                    DiscordDetails = YouTubeDetails = ex.Message;
+                    DiscordState = scope == AutoScope.YouTube ? ServiceHealthState.NotChecked : ServiceHealthState.Inconclusive;
+                    YouTubeState = scope == AutoScope.Discord ? ServiceHealthState.NotChecked : ServiceHealthState.Inconclusive;
+                    DiscordDetails = scope == AutoScope.YouTube ? Loc.T("Не выбран") : ex.Message;
+                    YouTubeDetails = scope == AutoScope.Discord ? Loc.T("Не выбран") : ex.Message;
                     _timestamp = DateTime.UtcNow;
                     _revision++;
                 }
@@ -291,7 +312,7 @@ public sealed class ServiceHealthMonitor : IDisposable
 
     internal async Task RunWatchdogCycleAsync(AutoScope scope, CancellationToken ct, TimeSpan? retryDelay = null)
     {
-        var snapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
+        var snapshot = await ProbeScopeAsync(scope, ct).ConfigureAwait(false);
         if (!snapshot.IsConclusiveFor(scope))
         {
             _consecutiveFailures = 0;
@@ -305,7 +326,7 @@ public sealed class ServiceHealthMonitor : IDisposable
         }
 
         await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(RetryDelaySec), ct).ConfigureAwait(false);
-        var retrySnapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
+        var retrySnapshot = await ProbeScopeAsync(scope, ct).ConfigureAwait(false);
         if (!retrySnapshot.IsConclusiveFor(scope))
         {
             _consecutiveFailures = 0;

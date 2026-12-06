@@ -100,7 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
         StopCommand = new RelayCommand(async _ => await StopEngineSmoothAsync(), _ => CanStop);
         ToggleCommand = new RelayCommand(async _ => await PrimaryHeroToggleAsync(),
-                                         _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart)));
+                                         _ => CanRunSelectedPrimaryAction);
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
         ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
@@ -138,7 +138,7 @@ public sealed partial class MainViewModel : ObservableObject
                                                     _ => CanTestSelectedPreset);
 
         SimpleToggleCommand = new RelayCommand(_ => SimpleToggle(),
-            _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || CanStart)));
+            _ => CanRunSelectedPrimaryAction);
         SetSimpleModeCommand = new RelayCommand(_ => IsSimpleMode = true);
         SetAdvancedModeCommand = new RelayCommand(_ => IsSimpleMode = false);
         SetLanguageCommand = new RelayCommand(p => SetLanguage(p as string));
@@ -217,6 +217,10 @@ public sealed partial class MainViewModel : ObservableObject
         CloseWelcomeCommand = new RelayCommand(_ => MarkWelcomeSeen(), _ => WelcomeCountdown == 0);
         // "Подробнее" in the walkthrough → hand off to the full reference modal.
         WelcomeToHowItWorksCommand = new RelayCommand(_ => { MarkWelcomeSeen(); ShowHowItWorks = true; });
+        OpenServiceSelectionCommand = new RelayCommand(_ => OpenServiceSelection(onboarding: false));
+        SaveServiceSelectionCommand = new RelayCommand(_ => SaveServiceSelection());
+        SkipServiceSelectionCommand = new RelayCommand(_ => SkipServiceSelection());
+        CloseServiceSelectionCommand = new RelayCommand(_ => CloseServiceSelection());
         // Telegram card → built-in tg-ws-proxy (needs no winws2 engine and no admin rights).
         EnableTelegramCommand = new RelayCommand(_ => ToggleTelegramProxy());
         OpenTelegramProxyLinkCommand = new RelayCommand(_ =>
@@ -385,6 +389,10 @@ public sealed partial class MainViewModel : ObservableObject
     public RelayCommand OpenWelcomeCommand { get; }
     public RelayCommand CloseWelcomeCommand { get; }
     public RelayCommand WelcomeToHowItWorksCommand { get; }
+    public RelayCommand OpenServiceSelectionCommand { get; }
+    public RelayCommand SaveServiceSelectionCommand { get; }
+    public RelayCommand SkipServiceSelectionCommand { get; }
+    public RelayCommand CloseServiceSelectionCommand { get; }
     public RelayCommand CloseErrorModalCommand { get; }
     public RelayCommand ErrorModalActionCommand { get; }
     public RelayCommand CopyErrorDetailsCommand { get; }
@@ -574,7 +582,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (State == EngineState.Running)
         {
             UpdateMonitor();
-            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+            ProbeSelectedHomeScopeInBackground();
         }
 
         RefreshAutostartStatus();

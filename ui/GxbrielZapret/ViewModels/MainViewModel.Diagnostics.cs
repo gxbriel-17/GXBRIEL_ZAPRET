@@ -138,19 +138,36 @@ public sealed partial class MainViewModel
     public bool IsQuickChecking
     {
         get => _isQuickChecking;
-        private set { if (SetField(ref _isQuickChecking, value)) RaiseCommandStates(); }
+        private set
+        {
+            if (!SetField(ref _isQuickChecking, value)) return;
+            OnPropertyChanged(nameof(HeroButtonText));
+            RaiseCommandStates();
+        }
     }
 
     public async Task QuickCheckServicesAsync()
     {
         if (IsQuickChecking || IsAnyCheckRunning || IsAutoRunning) return;
+        var selection = Settings.SelectedHomeServices;
+        if (selection == HomeServiceSelection.None)
+        {
+            OpenServiceSelection(onboarding: false);
+            return;
+        }
         IsQuickChecking = true;
         try
         {
-            var healthTask = _healthMonitor.ProbeAllAsync(CancellationToken.None);
-            var riotTask = RunRiotDiagnosticsAsync();
-            var fortniteTask = RunFortniteDiagnosticsAsync();
-            await Task.WhenAll(healthTask, riotTask, fortniteTask).ConfigureAwait(true);
+            var checks = new List<Task>();
+            if (HomeServiceSelectionRules.ToAutoScope(selection) is { } scope)
+                checks.Add(_healthMonitor.ProbeScopeAsync(scope, CancellationToken.None));
+            if (selection.HasFlag(HomeServiceSelection.Telegram))
+                checks.Add(CheckTelegramProxyAsync());
+            if (selection.HasFlag(HomeServiceSelection.LeagueOfLegends))
+                checks.Add(RunRiotDiagnosticsAsync());
+            if (selection.HasFlag(HomeServiceSelection.Fortnite))
+                checks.Add(RunFortniteDiagnosticsAsync());
+            await Task.WhenAll(checks).ConfigureAwait(true);
             RefreshHomeServiceReachability();
         }
         finally

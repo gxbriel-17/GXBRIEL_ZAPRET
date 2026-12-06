@@ -150,7 +150,13 @@ public sealed partial class MainViewModel
     public string HeroButtonText => IsAutoSelecting
         ? Loc.T("Отменить подбор")
         : IsRecoveringEngine && State == EngineState.Stopped
-        ? Loc.T("Отменить восстановление") : State switch
+        ? Loc.T("Отменить восстановление")
+        : !HasSelectedEngineServices && HasSelectedTelegram
+        ? (IsTelegramProxyRunning ? Loc.T("Остановить Telegram") : Loc.T("Включить Telegram"))
+        : !HasSelectedEngineServices && !HasSelectedTelegram && HasSelectedGameServices
+        ? (IsQuickChecking ? Loc.T("Проверка…") : Loc.T("Проверить сервисы"))
+        : !HasSelectedEngineServices && !HasSelectedTelegram
+        ? Loc.T("Выбрать сервисы") : State switch
     {
         EngineState.Starting => Loc.T("Запуск…"),
         EngineState.Running => Loc.T("Остановить обход"),
@@ -164,6 +170,12 @@ public sealed partial class MainViewModel
         {
             if (IsRecoveringEngine && State == EngineState.Stopped)
                 return Loc.T("Движок остановлен. Ожидается автоматическое восстановление.");
+            if (!HasSelectedEngineServices && HasSelectedTelegram)
+                return TelegramProxyStatus;
+            if (!HasSelectedEngineServices && !HasSelectedTelegram && HasSelectedGameServices)
+                return Loc.T("Основная кнопка проверяет выбранные игровые сервисы и не запускает подбор DPI-стратегий.");
+            if (!HasSelectedEngineServices && !HasSelectedTelegram)
+                return ServiceSelectionEmptyText;
             if (State == EngineState.Starting)
                 return Loc.T("Инициализация драйвера WinDivert и применение стратегии «{0}»…", SelectedPresetOrHint);
             if (State == EngineState.Stopping)
@@ -274,7 +286,7 @@ public sealed partial class MainViewModel
                 else
                     _healthMonitor.StopWatchdog();
 
-                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+                ProbeSelectedHomeScopeInBackground();
                 Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Обход включён: «{0}»", Loc.T(preset.Name)));
             }
             else
@@ -529,7 +541,7 @@ public sealed partial class MainViewModel
                 UpdateMonitor();
                 if (Settings.AutoHeal)
                     _healthMonitor.StartWatchdog(SelectedAutoScope);
-                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+                ProbeSelectedHomeScopeInBackground();
             }
             else
             {

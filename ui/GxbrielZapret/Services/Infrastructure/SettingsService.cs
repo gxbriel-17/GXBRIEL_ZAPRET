@@ -53,6 +53,10 @@ public sealed class AppSettings
     /// <summary>Simple (one-click) vs Advanced (full tabs) interface. Defaults to simple for user-friendly out-of-the-box experience.</summary>
     public bool SimpleMode { get; set; } = true;
 
+    /// <summary>Services shown on the Simple home screen. This is display/probe scope only; it never enables or stops an engine or proxy.</summary>
+    public HomeServiceSelection SelectedHomeServices { get; set; } = HomeServiceSelection.Default;
+    public bool HomeServiceSelectionConfigured { get; set; }
+
     /// <summary>UI language: "ru" (default) or "en". Applied once at startup — the switch on
     /// Главная/Настройки is restart-to-apply (the XAML strings resolve at parse time). Only the
     /// interface is translated; engine arguments and lists are unaffected.</summary>
@@ -188,7 +192,7 @@ public sealed class AppSettings
 public sealed class SettingsService
 {
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
-    private const int CurrentSchemaVersion = 6;
+    private const int CurrentSchemaVersion = 7;
     private const int MaxBackups = 3;
     private static readonly object SaveLock = new();
 
@@ -267,6 +271,8 @@ public sealed class SettingsService
         NetworkStrategies = current.NetworkStrategies,
         MaintainFirewallExclusions = current.MaintainFirewallExclusions,
         WelcomeShown = current.WelcomeShown,
+        SelectedHomeServices = current.SelectedHomeServices,
+        HomeServiceSelectionConfigured = current.HomeServiceSelectionConfigured,
         DisableQuic = current.DisableQuic,
         LeagueTcp2099Bypass = current.LeagueTcp2099Bypass,
         RiotEntitlementsBypass = current.RiotEntitlementsBypass,
@@ -306,7 +312,7 @@ public sealed class SettingsService
         }
     }
 
-    private static bool MigrateInMemory(AppSettings settings)
+    internal static bool MigrateInMemory(AppSettings settings)
     {
         bool changed = false;
         if (settings.FavoriteStrategyIds is null)
@@ -353,7 +359,33 @@ public sealed class SettingsService
             // which causes Chrome to hang indefinitely on a blank/dark screen waiting for UDP.
             // Dropping QUIC forces browsers to immediately fall back to TCP TLS, where DPI desync succeeds.
             settings.DisableQuic = true;
-            settings.SchemaVersion = CurrentSchemaVersion;
+            settings.SchemaVersion = 5;
+            changed = true;
+        }
+
+        if (settings.SchemaVersion < 6)
+        {
+            settings.SchemaVersion = 6;
+            changed = true;
+        }
+
+        if (settings.SchemaVersion < 7)
+        {
+            settings.SelectedHomeServices = HomeServiceSelectionRules.FromLegacyOptions(
+                telegramConfigured: settings.DesiredTelegramEnabled || settings.TgProxyAutostart ||
+                    !string.Equals(settings.TelegramActual, "STOPPED", StringComparison.OrdinalIgnoreCase),
+                leagueBypassConfigured: settings.LeagueTcp2099Bypass || settings.RiotEntitlementsBypass ||
+                    settings.RiotXmppChatBypass || settings.GameFilter,
+                fortniteBypassConfigured: settings.FortniteBypass);
+            settings.HomeServiceSelectionConfigured = true;
+            settings.SchemaVersion = 7;
+            changed = true;
+        }
+
+        var sanitizedServices = HomeServiceSelectionRules.Sanitize(settings.SelectedHomeServices);
+        if (sanitizedServices != settings.SelectedHomeServices)
+        {
+            settings.SelectedHomeServices = sanitizedServices;
             changed = true;
         }
 

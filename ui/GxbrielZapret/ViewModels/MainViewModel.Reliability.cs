@@ -100,7 +100,7 @@ public sealed partial class MainViewModel
             _healthMonitor.Reset();
             if (Settings.AutoHeal)
                 _healthMonitor.StartWatchdog(SelectedAutoScope);
-            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+            ProbeSelectedHomeScopeInBackground();
         }
     }
 
@@ -152,7 +152,7 @@ public sealed partial class MainViewModel
             if (!_engine.IsRunning) return false;
             RunningPreset = preset;
             UpdateMonitor();
-            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+            ProbeSelectedHomeScopeInBackground();
             Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Движок восстановлен после сбоя."));
             return true;
         }

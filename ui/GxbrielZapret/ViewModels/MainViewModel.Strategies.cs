@@ -693,7 +693,7 @@ public sealed partial class MainViewModel
                 UpdateMonitor();
                 if (Settings.AutoHeal)
                     _healthMonitor.StartWatchdog(SelectedAutoScope);
-                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+                ProbeSelectedHomeScopeInBackground();
             }
         }
     }
