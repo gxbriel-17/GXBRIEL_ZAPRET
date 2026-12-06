@@ -56,6 +56,9 @@ public sealed partial class MainViewModel
     public bool HasAutoCheckSession => AutoCandidates.Count > 0;
     private bool _isAutoScanSkipped;
     private BaselineCheckStatus? _lastSkippedBaselineStatus;
+    internal static bool MayProbeDespiteBaseline(BaselineCheckStatus status, bool userRequested) =>
+        userRequested && status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable;
+
     public bool CanForceScanAfterInconclusiveBaseline =>
         IsAutoScanSkipped && _lastSkippedBaselineStatus is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable;
     // Baseline can stop the run before the first strategy: this is NOT a completed
@@ -514,7 +517,7 @@ public sealed partial class MainViewModel
                     // baseline is inconclusive (e.g. filtered packets always time out).
                     // Never override a confirmed offline network; this does NOT
                     // weaken per-strategy HTTPS + application-flow WORK verification.
-                    if (!(allowInconclusiveBaseline && baseline.Status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable))
+                    if (!MayProbeDespiteBaseline(baseline.Status, allowInconclusiveBaseline))
                     {
                         _lastSkippedBaselineStatus = baseline.Status;
                         IsAutoScanSkipped = true;
