@@ -676,14 +676,34 @@ public class TelegramEngineTests
         Assert.False(direct.IsVerified);
         Assert.False(front.IsVerified);
 
-        // Zero-byte success cannot verify relay traffic
+        // Zero-byte reachability success cannot verify Telegram relay traffic.
         mgr.RecordSuccess(front.Key, latencyMs: 42, ttfbMs: 0, bytesIn: 0, bytesOut: 0);
-        Assert.Equal(RouteState.Healthy, front.State);
+        Assert.Equal(RouteState.Unknown, front.State);
         Assert.Equal(42, front.LatencyMs);
         Assert.False(front.IsVerified);
 
         mgr.RecordSuccess(front.Key, latencyMs: 40, ttfbMs: 75, bytesIn: 128, bytesOut: 64);
         Assert.True(front.IsVerified);
+    }
+
+    [Fact]
+    public void RouteManager_ZeroByteUpstreamProbeCannotBecomeHealthyInEitherLane()
+    {
+        var mgr = new RouteManager();
+        string unverified = mgr.AllBaseDomains[0];
+        string verified = mgr.AllBaseDomains[1];
+
+        mgr.RecordSuccess(2, true, unverified, latencyMs: 30, ttfbMs: 0, bytesIn: 0, bytesOut: 0);
+        Assert.Equal(RouteState.Unknown, mgr.GetOrCreateRoute(unverified).State);
+        Assert.False(mgr.GetOrCreateRoute(unverified).IsVerified);
+
+        mgr.RecordSuccess(2, true, verified, latencyMs: 60, ttfbMs: 85, bytesIn: 128, bytesOut: 64);
+        Assert.Equal(RouteState.Healthy, mgr.GetOrCreateRoute(verified).State);
+        Assert.True(mgr.GetOrCreateRoute(verified).IsVerified);
+
+        // A faster WebSocket handshake without a Telegram response must never
+        // outrank an endpoint with verified relayed bytes in the same lane.
+        Assert.Equal(verified, mgr.GetCandidates(2, isMedia: true).First().Key);
     }
 
     [Fact]
@@ -720,7 +740,7 @@ public class TelegramEngineTests
             "A CHAT failure must not cool the same endpoint in the MEDIA lane.");
 
         string verifiedMediaFront = mgr.AllBaseDomains[1];
-        mgr.RecordSuccess(4, true, verifiedMediaFront, latencyMs: 40, ttfbMs: 80, bytesIn: 0, bytesOut: 0);
+        mgr.RecordSuccess(4, true, verifiedMediaFront, latencyMs: 40, ttfbMs: 80, bytesIn: 128, bytesOut: 64);
         Assert.Equal(verifiedMediaFront, mgr.GetCandidates(4, isMedia: true).First().Key);
 
         var chatDc4 = mgr.GetCandidates(4, isMedia: false).Select(x => x.Key).ToList();
