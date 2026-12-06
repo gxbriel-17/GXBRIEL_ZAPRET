@@ -404,6 +404,38 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.Equal(ProbeTargetOutcome.NotTested, result.TargetOutcomes!["discord.com"]);
     }
 
+    [Theory]
+    [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
+    [InlineData("HTTP 503; ответ получен", ProbeTargetOutcome.ConfirmedFail)]
+    public void FailureClassificationSeparatesTransportErrorsFromServiceRejections(string detail, ProbeTargetOutcome expected)
+    {
+        Assert.Equal(expected, Canonical5ProbeService.ClassifyFailureOutcome(detail, isNetworkOnline: true));
+    }
+
+    [Fact]
+    public async Task TransportFailureCollectsOtherTargetsAndMarksCandidateInconclusive()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(),
+            async (host, ct) =>
+            {
+                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка соединения/TLS (35)");
+                await Task.Delay(20, ct);
+                return new FlowEvidence(true, "HTTP 200; ответ получен");
+            },
+            (_, _) => Task.FromResult(Flows()), evidenceProbe: true);
+
+        var result = await service.EvaluateCandidateAsync(
+            ReferenceStrategyCatalog.All[0].ToPreset(), null, CancellationToken.None,
+            targets: new[] { "www.youtube.com", "discord.com" });
+
+        Assert.False(result.IsWork);
+        Assert.True(result.IsInconclusive);
+        Assert.Equal(ProbeTargetOutcome.TransportError, result.TargetOutcomes!["www.youtube.com"]);
+        Assert.Equal(ProbeTargetOutcome.Pass, result.TargetOutcomes["discord.com"]);
+    }
+
     [Fact]
     public async Task BaselineOff_DistinguishesNotNeeded_BypassNeeded_AndOffline()
     {
