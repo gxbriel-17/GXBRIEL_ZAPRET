@@ -57,10 +57,10 @@ public sealed partial class MainViewModel
     private bool _isAutoScanSkipped;
     private BaselineCheckStatus? _lastSkippedBaselineStatus;
     internal static bool MayProbeDespiteBaseline(BaselineCheckStatus status, bool userRequested) =>
-        userRequested && status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable;
+        userRequested && (status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable);
 
     public bool CanForceScanAfterInconclusiveBaseline =>
-        IsAutoScanSkipped && _lastSkippedBaselineStatus is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable;
+        IsAutoScanSkipped && (_lastSkippedBaselineStatus is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable);
     // Baseline can stop the run before the first strategy: this is NOT a completed
     // scan and must never render empty result tables as "0 WORK".
     public bool IsAutoScanSkipped
