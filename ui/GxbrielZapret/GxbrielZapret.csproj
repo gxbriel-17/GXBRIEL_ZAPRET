@@ -23,12 +23,12 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- Keep compression disabled until a fresh 10/30-minute tray-memory comparison is recorded.
-         Local .NET 10 publish sizes are in docs/УПАКОВКА.md; size alone does not establish a safe
+         Local .NET 10 publish sizes are in docs/РЈРџРђРљРћР’РљРђ.md; size alone does not establish a safe
          memory trade-off for this long-running tray app. -->
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <IncludeBlockcheck2Payload Condition="'$(IncludeBlockcheck2Payload)' == ''">true</IncludeBlockcheck2Payload>
-    <!-- NB: InvariantGlobalization is NOT usable here — WPF's own font cache
-         (MS.Internal.FontCache.MajorLanguages) constructs named CultureInfo("en"/…) and throws
+    <!-- NB: InvariantGlobalization is NOT usable here вЂ” WPF's own font cache
+         (MS.Internal.FontCache.MajorLanguages) constructs named CultureInfo("en"/вЂ¦) and throws
          CultureNotFoundException in invariant mode, crashing every text render. Verified via the
          screenshot harness. (Could be revisited with PredefinedCulturesOnly=false, but needs its own
          WPF-render verification and only saves ~6 MB over compression alone.) -->
@@ -69,7 +69,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- RU→EN UI string table, loaded at runtime by Localization/Loc.cs when the language is English.
+    <!-- RUв†’EN UI string table, loaded at runtime by Localization/Loc.cs when the language is English.
          Embedded (not a loose file) so it travels inside the single-file exe. WithCulture=false +
          LogicalName are REQUIRED: the ".en." in the name makes MSBuild treat it as an English SATELLITE
          resource (routed to an en\GxbrielZapret.resources.dll), where GetManifestResourceStream on the main
