@@ -333,7 +333,7 @@ namespace GxbrielZapret.LiteSetup
             {
                 var psi = new ProcessStartInfo("curl.exe")
                 {
-                    Arguments = "-4 --ssl-revoke-best-effort -L --connect-timeout 15 --max-time " + maxSeconds + " -f -sS -o "" + destination + "" "" + url + """,
+                    Arguments = "-4 --ssl-revoke-best-effort -L --connect-timeout 15 --max-time " + maxSeconds + " -f -sS -o \"" + destination + "\" \"" + url + "\"",
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
