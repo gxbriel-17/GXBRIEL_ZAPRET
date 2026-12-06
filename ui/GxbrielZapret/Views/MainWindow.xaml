@@ -2383,6 +2383,9 @@
                                                     <CheckBox Content="{loc:Loc 'Звук уведомлений'}"
                                                               IsChecked="{Binding NotificationSound}" Style="{StaticResource ToggleSwitch}"
                                                               Margin="0,6"/>
+                                                    <CheckBox Content="{loc:Loc 'Уведомлять каждый час о новой версии программы'}"
+                                                              IsChecked="{Binding AppUpdateNotificationsEnabled}" Style="{StaticResource ToggleSwitch}"
+                                                              Margin="0,6"/>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
