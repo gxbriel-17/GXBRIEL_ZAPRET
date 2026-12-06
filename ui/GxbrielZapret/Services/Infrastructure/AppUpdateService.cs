@@ -13,7 +13,7 @@ public sealed record AppRelease(string Tag, AppUpdateManifest Manifest, byte[] M
 
 public sealed class AppUpdateService
 {
-    public const string Repository = "gxbriel-17/GXBRIEL_ZAPRET-releases";
+    public const string Repository = "gxbriel-17/GXBRIEL_ZAPRET";
     public const string ReleasePage = "https://github.com/" + Repository + "/releases";
     private readonly HttpClient _http;
     private readonly string _publicKey;
