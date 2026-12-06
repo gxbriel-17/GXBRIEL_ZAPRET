@@ -467,7 +467,7 @@ public sealed partial class MainViewModel
                 SetAutoStatus(Loc.T("Базовая проверка сети без обхода…"));
                 var baseline = await probeSvc.MeasureBaselineOffAsync(scope, _autoCts.Token, CreateProbeProgress());
                 AppendLog($"[Baseline OFF] {baseline.Status}: {baseline.Summary}");
-                if (baseline.Status == BaselineCheckStatus.NetworkOffline)
+                if (baseline.Status is BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable)
                 {
                     SetAutoStatus(baseline.Summary);
                     Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
