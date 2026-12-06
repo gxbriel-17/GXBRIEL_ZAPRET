@@ -74,3 +74,10 @@ jobs:
         shell: pwsh
         run: |
           gh release create $env:GITHUB_REF_NAME --verify-tag --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
+      - name: Зеркалировать в публичный канал релизов
+        if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPO != '' && secrets.PUBLIC_RELEASE_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release create $env:GITHUB_REF_NAME --repo ${{ vars.PUBLIC_RELEASE_REPO }} --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
