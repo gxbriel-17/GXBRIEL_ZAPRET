@@ -35,8 +35,15 @@ jobs:
           $version = [string]($project.Project.PropertyGroup | Where-Object Version | Select-Object -First 1).Version
           dotnet build installer/LiteSetup/LiteSetup.csproj -c Release -p:LiteAppVersion=$version
           if ($LASTEXITCODE -ne 0) { throw 'Сборка Lite Setup завершилась ошибкой.' }
-          & ./installer/LiteSetup/bin/Release/net48/GXBRIEL_ZAPRET-LiteSetup.exe --self-test-key
-          if ($LASTEXITCODE -ne 0) { throw 'Проверка открытого ключа Lite Setup завершилась ошибкой.' }
+          $setup = (Resolve-Path './installer/LiteSetup/bin/Release/net48/GXBRIEL_ZAPRET-LiteSetup.exe').Path
+          foreach ($selfTest in @(
+              @{ Argument = '--self-test-key'; Message = 'Проверка открытого ключа Lite Setup завершилась ошибкой.' },
+              @{ Argument = '--self-test-install'; Message = 'Проверка успешной установки и отката Lite Setup завершилась ошибкой.' },
+              @{ Argument = '--self-test-runtime'; Message = 'Проверка обнаружения .NET Desktop Runtime Lite Setup завершилась ошибкой.' }
+          )) {
+            $testProcess = Start-Process -FilePath $setup -ArgumentList $selfTest.Argument -Wait -PassThru -WindowStyle Hidden
+            if ($testProcess.ExitCode -ne 0) { throw $selfTest.Message }
+          }
       - name: Проверить автономный набор тестов
         shell: pwsh
         run: >-
