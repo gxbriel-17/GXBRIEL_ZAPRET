@@ -123,8 +123,10 @@ public sealed class TelegramProxyService : IDisposable
     private readonly ConcurrentDictionary<string, TelegramLaneTrafficSnapshot> _laneTraffic = new(StringComparer.OrdinalIgnoreCase);
     public RouteManager Routes => _routeManager;
 
-    private sealed record TelegramLaneTrafficSnapshot(int Dc, bool IsMedia, string RouteKey,
+    internal sealed record TelegramLaneTrafficSnapshot(int Dc, bool IsMedia, string RouteKey,
         DateTime LastTrafficUtc, long BytesFromTelegram, long BytesToTelegram, long LastTtfbMs);
+
+    internal IReadOnlyCollection<TelegramLaneTrafficSnapshot> GetLaneTrafficSnapshots() => _laneTraffic.Values.ToArray();
 
     internal bool HasFreshRelayedTraffic(bool isMedia, TimeSpan? maxAge = null)
     {
@@ -475,20 +477,21 @@ public sealed class TelegramProxyService : IDisposable
                     _loggedFirstSuccess = false;
                     LogLine?.Invoke(Loc.T("[tg-proxy] DC{0}: {1} рвёт соединение сразу — пробую другой фронт", dcKey, frontId));
                 }
-                else if (outcome == BridgeOutcome.Ok)
+                else if (outcome == BridgeOutcome.Ok && ws.BytesIn > 0 && ws.BytesOut > 0)
                 {
                     _routeManager.RecordSuccess(dcKey, isMedia, frontId, 0, 0, ws.BytesIn, ws.BytesOut);
                 }
             }
             else
             {
-                if (outcome == BridgeOutcome.Ok)
+                if (outcome == BridgeOutcome.Ok && ws.BytesIn > 0 && ws.BytesOut > 0)
                 {
                     _routeManager.RecordSuccess(dcKey, isMedia, RouteManager.DirectKey, 0, 0, ws.BytesIn, ws.BytesOut);
                 }
-                else
+                else if (outcome != BridgeOutcome.Ok)
                 {
                     _routeManager.RecordFailure(dcKey, isMedia, RouteManager.DirectKey, outcome.ToString());
+                    _balancer.MarkBad(dcKey, CfProxyBalancer.DirectKey, outcome == BridgeOutcome.FlakyDeath ? 30_000 : 120_000, isMedia);
                 }
             }
         }
@@ -602,7 +605,7 @@ public sealed class TelegramProxyService : IDisposable
                     }
                     if (fails.Count > failsBefore)
                     {
-                        _balancer.MarkBad(dc, CfProxyBalancer.DirectKey, 300_000); // 5 min cooldown for blocked direct IP
+                        _balancer.MarkBad(dc, CfProxyBalancer.DirectKey, 300_000, isMedia); // 5 min cooldown for blocked direct IP (lane-isolated)
                         _routeManager.RecordFailure(dc, isMedia, route.Key, "DirectFail");
                     }
                     _balancer.EndDirect(dc, ticket, ok: false);
@@ -1132,6 +1135,7 @@ public sealed class TelegramProxyService : IDisposable
                     if (parts.Count == 0) continue;
                     if (parts.Count > 1) await ws.SendBatchAsync(parts, ct);
                     else await ws.SendAsync(parts[0], ct);
+                    RecordRelayedTraffic(dc, isMedia, routeKey, bytesFromTelegram: 0, bytesToTelegram: enc.Length);
                 }
             }
             catch (OperationCanceledException) { /* the peer loop ended first — it owns the cause */ }
@@ -1147,20 +1151,21 @@ public sealed class TelegramProxyService : IDisposable
                 {
                     byte[]? data = await ws.RecvAsync(ct);
                     if (data is null) { EndedBy(Loc.T("Telegram закрыл канал")); break; }
+                    long firstTtfbMs = 0;
                     if (data.Length > 0 && ws.BytesOut > 0 && Interlocked.Exchange(ref tgResponded, 1) == 0)
                     {
                         long spoke = Volatile.Read(ref clientSpokeAt);
-                        long ttfb = spoke > 0 ? Environment.TickCount64 - spoke : 0;
-                        _routeManager.RecordSuccess(dc, isMedia, routeKey, connectLatencyMs, ttfb, data.Length, 0);
+                        firstTtfbMs = spoke > 0 ? Environment.TickCount64 - spoke : 0;
+                        _routeManager.RecordSuccess(dc, isMedia, routeKey, connectLatencyMs, firstTtfbMs, data.Length, ws.BytesOut);
                         if (HealthState != TelegramProxyHealthState.BridgeVerified)
                         {
                             HealthState = TelegramProxyHealthState.BridgeVerified;
                             StateChanged?.Invoke();
                         }
-                        LogDetail(Loc.T("[tg-proxy] #{0} DC{1}: трафик пошёл (TTFB: {2} мс)", id, dc, ttfb));
+                        LogDetail(Loc.T("[tg-proxy] #{0} DC{1}: трафик пошёл (TTFB: {2} мс)", id, dc, firstTtfbMs));
                     }
                     if (data.Length > 0)
-                        RecordRelayedTraffic(dc, isMedia, routeKey, bytesFromTelegram: data.Length);
+                        RecordRelayedTraffic(dc, isMedia, routeKey, bytesFromTelegram: data.Length, ttfbMs: firstTtfbMs);
                     Volatile.Write(ref lastActivity, Environment.TickCount64);
                     byte[] plain = ctx.TgDec.Update(data);
                     byte[] enc = ctx.CltEnc.Update(plain);
