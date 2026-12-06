@@ -1,6 +1,7 @@
 using GxbrielZapret.Models;
 using GxbrielZapret.Mvvm;
 using GxbrielZapret.Services.Network;
+using GxbrielZapret.Services.Strategies;
 using GxbrielZapret.ViewModels;
 using Xunit;
 
@@ -8,6 +9,17 @@ namespace GxbrielZapret.Tests;
 
 public sealed class ProductReliabilityRegressionTests
 {
+    [Theory]
+    [InlineData(BaselineCheckStatus.NetworkOffline, false)]
+    [InlineData(BaselineCheckStatus.NotNeeded, false)]
+    [InlineData(BaselineCheckStatus.BypassNeeded, true)]
+    [InlineData(BaselineCheckStatus.Inconclusive, true)]
+    [InlineData(BaselineCheckStatus.Unavailable, true)]
+    public void FastPickOnlySkipsStrategyScanWhenOfflineOrAlreadyWorking(BaselineCheckStatus status, bool expected)
+    {
+        Assert.Equal(expected, MainViewModel.ShouldContinueFastPickAfterBaseline(status));
+    }
+
     [Fact]
     public async Task RepeatedClicksCannotRunTheSameCommandTwice()
     {

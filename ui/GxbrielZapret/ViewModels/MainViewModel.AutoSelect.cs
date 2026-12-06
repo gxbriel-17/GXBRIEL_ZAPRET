@@ -391,6 +391,9 @@ public sealed partial class MainViewModel
     /// (with bounded lookahead after the first WORK) instead of stalling on 40+ broken entries.
     /// stopOnFirstPerfect = false: Full Scan mode, scans the complete catalog.
     /// </summary>
+    internal static bool ShouldContinueFastPickAfterBaseline(BaselineCheckStatus status) =>
+        status is not (BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.NotNeeded);
+
     public async Task RunFullScanAsync(bool stopOnFirstPerfect = false)
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
@@ -485,22 +488,24 @@ public sealed partial class MainViewModel
                 SetAutoStatus(Loc.T("Базовая проверка сети без обхода…"));
                 var baseline = await probeSvc.MeasureBaselineOffAsync(scope, _autoCts.Token, CreateProbeProgress());
                 AppendLog($"[Baseline OFF] {baseline.Status}: {baseline.Summary}");
-                if (baseline.Status == BaselineCheckStatus.NetworkOffline)
+                if (!ShouldContinueFastPickAfterBaseline(baseline.Status))
                 {
                     SetAutoStatus(baseline.Summary);
-                    Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
-                    return;
+                    if (baseline.Status == BaselineCheckStatus.NetworkOffline)
+                    {
+                        Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
+                        return;
+                    }
+                    if (baseline.Status == BaselineCheckStatus.NotNeeded)
+                    {
+                        SimpleStatus = Loc.T("Обход не требуется — сервисы уже работают");
+                        Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
+                        return;
+                    }
                 }
-                if (baseline.Status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable)
+                else if (baseline.Status is BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable)
                 {
                     AppendLog(Loc.T("[Baseline OFF] Базовая проверка без обхода не подтвердила прямой доступ — продолжаю подбор среди 39 стратегий."));
-                }
-                if (baseline.Status == BaselineCheckStatus.NotNeeded)
-                {
-                    SetAutoStatus(baseline.Summary);
-                    SimpleStatus = Loc.T("Обход не требуется — сервисы уже работают");
-                    Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
-                    return;
                 }
             }
             AutoScanWasStarted = true;
