@@ -83,6 +83,9 @@ public sealed partial class MainViewModel
 
     internal static bool ShouldCancelAutoSelectOnPrimaryToggle(bool isAutoSelecting) => isAutoSelecting;
 
+    internal static bool ShouldVerifyCachedWorkBeforeStart(bool isRunning, bool selectedIsCurrentWork) =>
+        !isRunning && selectedIsCurrentWork;
+
     private async Task PrimaryHeroToggleAsync()
     {
         if (ShouldCancelAutoSelectOnPrimaryToggle(IsAutoSelecting))
@@ -124,6 +127,18 @@ public sealed partial class MainViewModel
         {
             SimpleStatus = Loc.T("Рабочих стратегий пока нет. Запустите подбор.");
             return;
+        }
+
+        if (ShouldVerifyCachedWorkBeforeStart(IsRunning, SelectedPreset.IsWorkFor(ActiveProbeTargets)))
+        {
+            SetAutoStatus(Loc.T("Перепроверяю сохранённую WORK-стратегию для этой сети…"));
+            await TestSelectedPresetAsync();
+            if (SelectedPresetTestVerdict != GxbrielZapret.Models.DiagStatus.Ok)
+            {
+                SetAutoStatus(Loc.T("Сохранённая стратегия не подтвердилась. Запускаю быстрый подбор…"));
+                await RunFullScanAsync(stopOnFirstPerfect: true);
+                return;
+            }
         }
 
         SimpleStatus = Loc.T("Стратегия: «{0}»", Loc.T(SelectedPreset.Name));

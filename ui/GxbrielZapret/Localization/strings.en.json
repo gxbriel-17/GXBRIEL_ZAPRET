@@ -863,6 +863,8 @@
   "Движок восстановлен после сбоя.": "The engine has recovered after a crash.",
   "Отменить восстановление": "Cancel recovery",
   "Отменить подбор": "Cancel strategy selection",
+  "Перепроверяю сохранённую WORK-стратегию для этой сети…": "Rechecking the saved WORK strategy for this network…",
+  "Сохранённая стратегия не подтвердилась. Запускаю быстрый подбор…": "The saved strategy did not pass verification. Starting Fast Pick…",
   "Движок остановлен. Ожидается автоматическое восстановление.": "The engine has stopped. Waiting for automatic recovery.",
   "Восстановление…": "Recovering…",
   "Быстрая проверка доступности сервисов: YouTube, Discord, League of Legends, Fortnite": "Quick service availability check: YouTube, Discord, League of Legends, Fortnite",

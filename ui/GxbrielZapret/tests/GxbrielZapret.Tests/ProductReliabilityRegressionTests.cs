@@ -303,6 +303,13 @@ public sealed class ProductReliabilityRegressionTests
         Assert.False(MainViewModel.ShouldCancelAutoSelectOnPrimaryToggle(isAutoSelecting: false));
     }
 
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void PrimaryToggle_RechecksCachedWorkBeforeStarting(bool isRunning, bool isCurrentWork, bool expected) =>
+        Assert.Equal(expected, MainViewModel.ShouldVerifyCachedWorkBeforeStart(isRunning, isCurrentWork));
+
     [Fact]
     public void ActiveGameMatchDetection_ProtectsLoLValorantAndFortniteMatchesOnly()
     {
