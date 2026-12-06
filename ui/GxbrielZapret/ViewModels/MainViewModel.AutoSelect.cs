@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
     public string AutoPopupSubtitle => IsBlockcheckSession
         ? Loc.T("Один профиль для этой сети. Комбинация правил перепроверяется на HTTPS, передаче видеоданных YouTube и WebSocket Gateway Discord. Голос не проверяется.") : IsAutoRunning
         ? Loc.T("WORK требует проверки выбранных сервисов: HTTPS, видеоданных YouTube и/или WebSocket Discord. Голос и длительное воспроизведение не проверяются.")
-        : IsAutoScanSkipped ? Loc.T("Ни одна стратегия не проверена. Сначала необходимо получить надёжный ответ от сети.")
+        : IsAutoScanSkipped ? Loc.T("Ни одна стратегия не проверена. Базовая проверка завершилась до начала подбора.")
         : Loc.T("Проверка завершена. WORK подтверждает выбранные HTTPS-цели и передачу видеоданных YouTube и/или Gateway Discord. Голос не проверен.");
 
     private void RaiseAutoRunState()
