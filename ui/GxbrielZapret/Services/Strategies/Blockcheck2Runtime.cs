@@ -45,23 +45,7 @@ public static class Blockcheck2Runtime
             }
             else
             {
-                string hash = Convert.ToHexString(SHA256.HashData(payload));
-                payload.Position = 0;
-                using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
-                if (!File.Exists(marker) || File.ReadAllText(marker) != hash ||
-                    zip.Entries.Any(entry => !File.Exists(Path.Combine(root, entry.FullName)) || new FileInfo(Path.Combine(root, entry.FullName)).Length != entry.Length))
-                {
-                    Directory.CreateDirectory(root);
-                    string prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
-                    foreach (var entry in zip.Entries)
-                    {
-                        string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
-                        if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Некорректный путь в окружении blockcheck2.");
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        entry.ExtractToFile(target, overwrite: true);
-                    }
-                    File.WriteAllText(marker, hash);
-                }
+                InstallFromZipStream(payload, root, expectedSha256: null);
             }
 
             // All Cygwin executables share one DLL and process table so upstream kill/wait works.
@@ -79,6 +63,68 @@ public static class Blockcheck2Runtime
             return new(root, bash, Path.Combine(root, "blockcheck2.sh"),
                 resolvedCurl,
                 Path.Combine(bin, "winws2.exe"), Path.Combine(bin, "mdig.exe"));
+        }
+    }
+
+    internal static void InstallFromZipStream(Stream payload, string root, string? expectedSha256)
+    {
+        if (!payload.CanSeek)
+        {
+            using var buffered = new MemoryStream();
+            payload.CopyTo(buffered);
+            buffered.Position = 0;
+            InstallFromZipStream(buffered, root, expectedSha256);
+            return;
+        }
+
+        payload.Position = 0;
+        string hash = Convert.ToHexString(SHA256.HashData(payload));
+        if (!string.IsNullOrWhiteSpace(expectedSha256) &&
+            !string.Equals(hash, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"Контрольная сумма пакета blockcheck2 не совпадает (ожидалось {expectedSha256}, получено {hash}).");
+        }
+
+        payload.Position = 0;
+        string marker = Path.Combine(root, "payload.sha256");
+        using var zip = new ZipArchive(payload, ZipArchiveMode.Read, leaveOpen: true);
+        if (File.Exists(marker) && File.ReadAllText(marker) == hash &&
+            zip.Entries.All(entry => File.Exists(Path.Combine(root, entry.FullName)) && new FileInfo(Path.Combine(root, entry.FullName)).Length == entry.Length))
+        {
+            return;
+        }
+
+        string staging = root + ".staging-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            Directory.CreateDirectory(staging);
+            string stagingPrefix = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+            foreach (var entry in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name)) continue; // directory entry
+                string target = Path.GetFullPath(Path.Combine(staging, entry.FullName));
+                if (!target.StartsWith(stagingPrefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Некорректный путь в окружении blockcheck2.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                entry.ExtractToFile(target, overwrite: true);
+            }
+            File.WriteAllText(Path.Combine(staging, "payload.sha256"), hash);
+
+            Directory.CreateDirectory(root);
+            string rootPrefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
+            foreach (string stagedFile in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(staging, stagedFile);
+                string dest = Path.GetFullPath(Path.Combine(root, rel));
+                if (!dest.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Некорректный путь назначения blockcheck2.");
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Move(stagedFile, dest, overwrite: true);
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
         }
     }
 

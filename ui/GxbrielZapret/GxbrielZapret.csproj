@@ -75,7 +75,7 @@
     <EmbeddedResource Include="engine\zapret2-runtime.zip" LogicalName="GXBRIEL_ZAPRET.engine.zapret2-runtime.zip" />
     <!-- Self-contained BlitzFix/TCPView capture tools for offline live endpoint capture. -->
     <EmbeddedResource Include="engine\blitzfix-tools.zip" LogicalName="GXBRIEL_ZAPRET.engine.blitzfix-tools.zip" />
-    <EmbeddedResource Include="engine\blockcheck2-runtime.zip" LogicalName="GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip" />
+    <EmbeddedResource Include="engine\blockcheck2-runtime.zip" LogicalName="GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip" Condition="'$(EmbedBlockcheck2)' != 'false'" />
     <!-- Portable first-run list pack: these are the known-good LoL/Riot/Blitz/Discord/Youtube lists
          shipped inside the exe so a clean machine does not depend on this checkout's profiles folder. -->
     <EmbeddedResource Include="..\..\profiles\lists\*.txt" LogicalName="GXBRIEL_ZAPRET.bundled-lists.%(Filename)%(Extension)" />

@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Network;
 using GxbrielZapret.Services.Strategies;
@@ -140,6 +142,62 @@ public sealed class BlockcheckAndApplicationProbeTests
         stop.Cancel();
         using var client = Client(_ => Response(Page));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => YouTubeApplicationProbe.CheckAsync(client, stop.Token));
+    }
+
+    [Fact]
+    public void InstallFromZipStream_RejectsHashMismatch()
+    {
+        using var ms = CreateTestZip("blockcheck2.sh", "echo ok");
+        string tempRoot = Path.Combine(Path.GetTempPath(), "gx-bc2-test-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                Blockcheck2Runtime.InstallFromZipStream(ms, tempRoot, "0000000000000000000000000000000000000000000000000000000000000000"));
+            Assert.False(Directory.Exists(tempRoot));
+        }
+        finally { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); }
+    }
+
+    [Fact]
+    public void InstallFromZipStream_RejectsPathTraversal()
+    {
+        using var ms = CreateTestZip("../../evil.txt", "pwned");
+        string tempRoot = Path.Combine(Path.GetTempPath(), "gx-bc2-test-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                Blockcheck2Runtime.InstallFromZipStream(ms, tempRoot, expectedSha256: null));
+            Assert.False(File.Exists(Path.Combine(tempRoot, "payload.sha256")));
+        }
+        finally { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); }
+    }
+
+    [Fact]
+    public void InstallFromZipStream_ExtractsValidZipAndWritesMarker()
+    {
+        using var ms = CreateTestZip("blockcheck2.sh", "echo ok");
+        string sha = Convert.ToHexString(SHA256.HashData(ms.ToArray()));
+        string tempRoot = Path.Combine(Path.GetTempPath(), "gx-bc2-test-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Blockcheck2Runtime.InstallFromZipStream(ms, tempRoot, sha);
+            Assert.True(File.Exists(Path.Combine(tempRoot, "blockcheck2.sh")));
+            Assert.Equal(sha, File.ReadAllText(Path.Combine(tempRoot, "payload.sha256")));
+        }
+        finally { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); }
+    }
+
+    private static MemoryStream CreateTestZip(string entryName, string content)
+    {
+        var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var entry = zip.CreateEntry(entryName);
+            using var writer = new StreamWriter(entry.Open());
+            writer.Write(content);
+        }
+        ms.Position = 0;
+        return ms;
     }
 
     private const string Page = "<html><ytd-app></ytd-app><script>var ytInitialData = {};</script><script src='/s/desktop/123/jsbin/desktop_polymer.vflset/desktop_polymer.js'></script></html>";
