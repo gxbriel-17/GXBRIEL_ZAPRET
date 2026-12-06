@@ -28,6 +28,44 @@ Copy-Item -LiteralPath $exe -Destination $portable
 Copy-Item -LiteralPath (Join-Path $root 'README.md'),(Join-Path $root 'THIRD_PARTY.md'),(Join-Path $root 'LICENSE') -Destination $portable
 Copy-Item -LiteralPath (Join-Path $root 'third_party/licenses') -Destination (Join-Path $portable 'licenses') -Recurse
 Compress-Archive -Path (Join-Path $portable '*') -DestinationPath (Join-Path $OutputDirectory 'GXBRIEL_ZAPRET-win-x64.zip') -Force
+
+# Lite package: framework-dependent app files; Lite Setup installs the Microsoft-signed Desktop Runtime on demand.
+$litePublish = Join-Path $OutputDirectory 'lite-publish'
+New-Item -ItemType Directory -Path $litePublish -Force | Out-Null
+dotnet publish (Join-Path $root 'ui/GxbrielZapret/GxbrielZapret.csproj') -c Release -r win-x64 --self-contained false `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false `
+    -p:ContinuousIntegrationBuild=true -p:DebugType=None -o $litePublish
+if ($LASTEXITCODE -ne 0) { throw 'Сборка framework-dependent Lite завершилась ошибкой.' }
+$litePayload = Join-Path $OutputDirectory 'lite-payload'
+New-Item -ItemType Directory -Path $litePayload -Force | Out-Null
+Get-ChildItem -LiteralPath $litePublish | Copy-Item -Destination $litePayload -Recurse
+Copy-Item -LiteralPath (Join-Path $root 'README.md'),(Join-Path $root 'THIRD_PARTY.md'),(Join-Path $root 'LICENSE') -Destination $litePayload
+Copy-Item -LiteralPath (Join-Path $root 'third_party/licenses') -Destination (Join-Path $litePayload 'licenses') -Recurse
+$liteZip = Join-Path $OutputDirectory 'GXBRIEL_ZAPRET-Lite.zip'
+Compress-Archive -Path (Join-Path $litePayload '*') -DestinationPath $liteZip -Force
+$liteManifest = [ordered]@{
+    Version=$version; FileName='GXBRIEL_ZAPRET-Lite.zip'
+    Url="https://github.com/gxbriel-17/GXBRIEL_ZAPRET/releases/download/v$version/GXBRIEL_ZAPRET-Lite.zip"
+    Sha256=(Get-FileHash -LiteralPath $liteZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Size=(Get-Item -LiteralPath $liteZip).Length
+}
+$liteManifestBytes = [Text.UTF8Encoding]::new($false).GetBytes(($liteManifest | ConvertTo-Json -Compress))
+[IO.File]::WriteAllBytes((Join-Path $OutputDirectory 'lite-package.json'),$liteManifestBytes)
+$key = if ($SigningKeyPath) { [IO.File]::ReadAllText($SigningKeyPath) } else { $env:RELEASE_SIGNING_KEY }
+if (-not $key) { throw 'Не задан закрытый ключ подписи выпуска Lite.' }
+$rsa = [Security.Cryptography.RSA]::Create()
+try {
+    $rsa.ImportFromPem($key)
+    [IO.File]::WriteAllBytes((Join-Path $OutputDirectory 'lite-package.sig'),$rsa.SignData($liteManifestBytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1))
+} finally { $rsa.Dispose(); $key = $null }
+$setupOutput = Join-Path $OutputDirectory 'lite-setup'
+dotnet publish (Join-Path $root 'installer/LiteSetup/LiteSetup.csproj') -c Release -p:LiteAppVersion=$version -o $setupOutput
+if ($LASTEXITCODE -ne 0) { throw 'Сборка Lite Setup завершилась ошибкой.' }
+$liteSetupExe = Join-Path $setupOutput 'GXBRIEL_ZAPRET-LiteSetup.exe'
+if (-not (Test-Path -LiteralPath $liteSetupExe)) { throw 'Не найден Lite Setup.exe.' }
+Copy-Item -LiteralPath $liteSetupExe -Destination (Join-Path $OutputDirectory 'GXBRIEL_ZAPRET-LiteSetup.exe') -Force
+Remove-Item -LiteralPath $litePublish,$litePayload,$setupOutput -Recurse -Force
+
 if (-not $SourcesArchive -or -not (Test-Path -LiteralPath $SourcesArchive)) { throw 'Для выпуска нужны соответствующие исходники зависимостей.' }
 Copy-Item -LiteralPath $SourcesArchive -Destination (Join-Path $OutputDirectory 'third-party-sources.zip') -Force
 $hashes = Get-ChildItem -LiteralPath $OutputDirectory -File | Where-Object Extension -in '.exe','.zip','.json','.sig' | Sort-Object Name |
