@@ -499,14 +499,20 @@ public sealed class TelegramProxyService : IDisposable
         var timeout = TimeSpan.FromSeconds(8);
         int attempts = 0;
         var fails = new List<string>();
+        var candidates = _routeManager.GetCandidates(dc, isMedia, _balancer.IsCooling).ToList();
 
-        // Iterate through ranked candidate routes synchronized with CfProxyBalancer cooldowns
-        foreach (var route in _routeManager.GetCandidates(dc, isMedia, _balancer.IsCooling))
+        // Preserve RouteManager ordering: CHAT starts with direct, while MEDIA prefers CF fronts.
+        // Only adjacent CF candidates are probed in parallel so a direct fallback is never pulled ahead.
+        const int ParallelFrontBatch = 2;
+        int idx = 0;
+        while (idx < candidates.Count && attempts < MaxUpstreamAttempts)
         {
-            if (attempts >= MaxUpstreamAttempts) break;
+            ct.ThrowIfCancellationRequested();
+            var route = candidates[idx];
 
             if (route.IsDirect)
             {
+                idx++;
                 if (!TgProxyProto.DcRedirects.TryGetValue(dc, out string? ip)) continue;
                 var ticket = _balancer.TryBeginDirect(dc);
                 if (ticket == DirectTicket.Skip) continue;
@@ -542,44 +548,96 @@ public sealed class TelegramProxyService : IDisposable
                     _balancer.EndDirect(dc, ticket, ok: false);
                     throw;
                 }
+                continue;
             }
-            else
+
+            var batch = new List<RouteItem>(ParallelFrontBatch);
+            while (idx < candidates.Count &&
+                   batch.Count < ParallelFrontBatch &&
+                   attempts + batch.Count < MaxUpstreamAttempts &&
+                   !candidates[idx].IsDirect)
             {
-                attempts++;
-                string domain = $"kws{dc}.{route.BaseDomain}";
-                string host, via;
-                string[] dohIps = await _doh.ResolveAsync(domain, ct);
-                if (dohIps.Length > 0) { host = dohIps[0]; via = $"DoH {host}"; }
+                batch.Add(candidates[idx]);
+                idx++;
+            }
+
+            if (batch.Count == 0) continue;
+            attempts += batch.Count;
+
+            var batchResult = await BoundedProbeBatch.RunAsync(
+                batch,
+                (route, probeCt) => ProbeFrontCandidateAsync(route, dc, timeout, probeCt),
+                outcome => outcome.Ws is not null,
+                outcome => outcome.Ws?.Dispose(),
+                ct);
+
+            foreach (var outcome in batchResult.Failures)
+            {
+                if (outcome.DnsFailed)
+                {
+                    _balancer.MarkBad(dc, outcome.Route.BaseDomain, FrontFailCooldownMs, isMedia);
+                    _routeManager.RecordFailure(dc, isMedia, outcome.Route.Key, "DnsFail");
+                }
                 else
                 {
-                    string? osIp = await TryOsResolveAsync(domain, ct);
-                    if (osIp is null)
-                    {
-                        _balancer.MarkBad(dc, route.BaseDomain, FrontFailCooldownMs, isMedia);
-                        _routeManager.RecordFailure(dc, isMedia, route.Key, "DnsFail");
-                        fails.Add(Loc.T("{0}: DNS не резолвится", domain));
-                        continue;
-                    }
-                    host = osIp; via = $"DNS {host}";
+                    bool is429 = outcome.HttpStatus == 429;
+                    _balancer.MarkBad(dc, outcome.Route.BaseDomain, is429 ? 45_000 : FrontFailCooldownMs, isMedia);
+                    _routeManager.RecordFailure(dc, isMedia, outcome.Route.Key, is429 ? "Http429" : "FrontFail", outcome.HttpStatus);
                 }
-
-                long start = Environment.TickCount64;
-                var r = await TgWebSocket.ConnectAsync(host, domain, timeout, sni: domain, ct: ct);
-                long lat = Environment.TickCount64 - start;
-                if (r.Ok)
-                {
-                    return LogSuccess(dc, $"{domain} ({via})", r.Ws!, route.BaseDomain, lat);
-                }
-
-                _balancer.MarkBad(dc, route.BaseDomain, r.Status == 429 ? 45_000 : FrontFailCooldownMs, isMedia);
-                _routeManager.RecordFailure(dc, isMedia, route.Key, r.Status == 429 ? "Http429" : "FrontFail", r.Status);
-                fails.Add($"{domain} ({via}): {StageText(r)}");
+                if (outcome.FailureText is not null) fails.Add(outcome.FailureText);
             }
+
+            if (batchResult.Winner is { Ws: not null } winner)
+                return LogSuccess(dc, winner.Via!, winner.Ws, winner.Route.BaseDomain, winner.LatencyMs);
         }
 
         string summary = fails.Count == 0 ? Loc.T("нет доступных адресов") : string.Join("; ", fails.Take(4));
         LogLine?.Invoke(Loc.T("[tg-proxy] DC{0}: не удалось подключиться к Telegram — {1}", dc, summary));
         return null;
+    }
+
+    private sealed record FrontProbeOutcome(
+        RouteItem Route,
+        TgWebSocket? Ws,
+        string? Via,
+        long LatencyMs,
+        bool DnsFailed,
+        int HttpStatus,
+        string? FailureText);
+
+    private async Task<FrontProbeOutcome> ProbeFrontCandidateAsync(RouteItem route, int dc, TimeSpan timeout, CancellationToken ct)
+    {
+        string domain = $"kws{dc}.{route.BaseDomain}";
+        string host, via;
+        try
+        {
+            string[] dohIps = await _doh.ResolveAsync(domain, ct);
+            if (dohIps.Length > 0)
+            {
+                host = dohIps[0];
+                via = $"DoH {host}";
+            }
+            else
+            {
+                string? osIp = await TryOsResolveAsync(domain, ct);
+                if (osIp is null)
+                    return new FrontProbeOutcome(route, null, null, 0, true, 0, Loc.T("{0}: DNS не резолвится", domain));
+                host = osIp;
+                via = $"DNS {host}";
+            }
+
+            long start = Environment.TickCount64;
+            var r = await TgWebSocket.ConnectAsync(host, domain, timeout, sni: domain, ct: ct);
+            long lat = Environment.TickCount64 - start;
+            if (r.Ok)
+                return new FrontProbeOutcome(route, r.Ws, $"{domain} ({via})", lat, false, r.Status, null);
+
+            return new FrontProbeOutcome(route, null, $"{domain} ({via})", lat, false, r.Status, $"{domain} ({via}): {StageText(r)}");
+        }
+        catch (OperationCanceledException)
+        {
+            return new FrontProbeOutcome(route, null, null, 0, false, 0, null);
+        }
     }
 
     private (TgWebSocket Ws, string? FrontId, long ConnectLatencyMs) LogSuccess(int dc, string via, TgWebSocket ws, string? frontId, long connectLatencyMs)

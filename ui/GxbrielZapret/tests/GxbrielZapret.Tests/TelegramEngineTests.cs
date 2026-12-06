@@ -10,6 +10,61 @@ namespace GxbrielZapret.Tests;
 
 public class TelegramEngineTests
 {
+    private sealed record ProbeOutcome(int Id, bool IsSuccess);
+
+    [Fact]
+    public async Task BoundedProbeBatch_CancelsLoserAndDisposesLateSuccess()
+    {
+        var loserStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lateSuccessDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool loserCancelled = false;
+
+        var result = await BoundedProbeBatch.RunAsync(
+            new[] { 1, 2 },
+            (id, ct) =>
+            {
+                if (id == 1)
+                    return Task.FromResult(new ProbeOutcome(id, IsSuccess: true));
+
+                loserStarted.SetResult();
+                var completion = new TaskCompletionSource<ProbeOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+                ct.Register(() =>
+                {
+                    loserCancelled = true;
+                    completion.TrySetResult(new ProbeOutcome(id, IsSuccess: true));
+                });
+                return completion.Task;
+            },
+            outcome => outcome.IsSuccess,
+            outcome =>
+            {
+                Assert.Equal(2, outcome.Id);
+                lateSuccessDisposed.SetResult();
+            },
+            CancellationToken.None);
+
+        await loserStarted.Task;
+        await lateSuccessDisposed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(1, result.Winner?.Id);
+        Assert.Empty(result.Failures);
+        Assert.True(loserCancelled);
+    }
+
+    [Fact]
+    public async Task BoundedProbeBatch_ReturnsAllFailuresWhenNoCandidateWins()
+    {
+        var result = await BoundedProbeBatch.RunAsync(
+            new[] { 1, 2 },
+            (id, _) => Task.FromResult(new ProbeOutcome(id, IsSuccess: false)),
+            outcome => outcome.IsSuccess,
+            _ => Assert.True(false, "There should be no successful result to dispose."),
+            CancellationToken.None);
+
+        Assert.Null(result.Winner);
+        Assert.Equal(new[] { 1, 2 }, result.Failures.Select(outcome => outcome.Id));
+    }
+
     [Fact]
     public void AesCtr_EncryptDecrypt_MatchesOriginalPlaintext()
     {
