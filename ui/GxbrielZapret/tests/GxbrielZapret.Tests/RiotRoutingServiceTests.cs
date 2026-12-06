@@ -146,4 +146,31 @@ public sealed class RiotRoutingServiceTests
             if (File.Exists(tempFile)) File.Delete(tempFile);
         }
     }
+
+    [Fact]
+    public void GameRoutingHostsFix_DefaultsToFalse_AndRollbackPreservesUnrelatedLines()
+    {
+        var defaults = new GxbrielZapret.Services.Infrastructure.AppSettings();
+        Assert.False(defaults.GameRoutingHostsFix);
+
+        string tempFile = Path.Combine(Path.GetTempPath(), $"hosts_test_rollback_{Guid.NewGuid():N}.txt");
+        string bakFile = tempFile + ".bak-gxbriel";
+        try
+        {
+            string original = "127.0.0.1 localhost\n192.168.1.50 custom.local\n";
+            File.WriteAllText(tempFile, original);
+
+            Assert.True(RiotRoutingService.ApplyHostsFix(tempFile, flushDns: false));
+            Assert.True(File.Exists(bakFile));
+            Assert.Contains(RiotRoutingService.HeaderTag, File.ReadAllText(tempFile));
+
+            Assert.True(RiotRoutingService.RollbackHosts(tempFile, flushDns: false));
+            Assert.Equal(original, File.ReadAllText(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+            if (File.Exists(bakFile)) File.Delete(bakFile);
+        }
+    }
 }

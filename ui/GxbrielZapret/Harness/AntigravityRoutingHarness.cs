@@ -14,6 +14,8 @@ internal static class AntigravityRoutingHarness
         try
         {
             using var relay = new AntigravityRelayService();
+            string proxyUrl = relay.Start();
+            bool localRelayListening = !string.IsNullOrWhiteSpace(proxyUrl);
             if (nextRoute) relay.NextRoute();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
             string report = await relay.CheckAsync(timeout.Token);
@@ -22,8 +24,13 @@ internal static class AntigravityRoutingHarness
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new
             {
-                TransportReached = httpsReached, ModelResponseVerified = false,
-                Route = relay.Status, Report = report,
+                LocalRelayListening = localRelayListening,
+                GoogleTlsReached = httpsReached,
+                TransportReached = httpsReached,
+                ModelResponseVerified = false,
+                ModelStatus = "UNVERIFIED_TRANSPORT_ONLY",
+                Route = relay.Status,
+                Report = report,
                 Providers = AntigravitySmartDns.Providers.Select(p => new { p.Name, p.Url })
             }, new JsonSerializerOptions { WriteIndented = true }));
             await relay.StopAsync();

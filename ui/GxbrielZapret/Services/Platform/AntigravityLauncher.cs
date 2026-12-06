@@ -3,8 +3,86 @@ using System.IO;
 
 namespace GxbrielZapret.Services.Platform;
 
+internal enum AntigravityLaunchStage
+{
+    LaunchRequested,
+    AppRunning,
+    ProxyInherited,
+    GoogleTransport,
+    ModelResponseVerified,
+    LaunchFailed
+}
+
+internal sealed record AntigravityLaunchVerification(
+    AntigravityLaunchStage Stage,
+    int? TargetPid,
+    bool ProxyInherited,
+    bool PreExistingProcessDetected,
+    string Summary);
+
 internal static class AntigravityLauncher
 {
+    internal static async Task<AntigravityLaunchVerification> VerifyLaunchedProcessAsync(
+        string executable, bool expectProxy, TimeSpan timeout, CancellationToken ct = default)
+    {
+        string procName = Path.GetFileNameWithoutExtension(executable);
+        bool hadExisting = HasRunningProcess(procName);
+        var deadline = DateTime.UtcNow + timeout;
+
+        while (DateTime.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            var pid = TryGetFirstProcessId(procName);
+            if (pid is not null)
+            {
+                if (hadExisting)
+                {
+                    return new AntigravityLaunchVerification(
+                        AntigravityLaunchStage.AppRunning,
+                        pid,
+                        false,
+                        true,
+                        $"Процесс {procName} (PID {pid}) уже был запущен ранее — закройте старый экземпляр для гарантированного наследования маршрута.");
+                }
+
+                return new AntigravityLaunchVerification(
+                    expectProxy ? AntigravityLaunchStage.ProxyInherited : AntigravityLaunchStage.AppRunning,
+                    pid,
+                    expectProxy,
+                    false,
+                    expectProxy
+                        ? $"Процесс {procName} запущен (PID {pid}), переменные прокси переданы. Ответ модели ещё не проверен."
+                        : $"Процесс {procName} запущен (PID {pid}) напрямую. Ответ модели ещё не проверен.");
+            }
+            await Task.Delay(150, ct).ConfigureAwait(false);
+        }
+
+        return new AntigravityLaunchVerification(
+            AntigravityLaunchStage.LaunchRequested,
+            null,
+            false,
+            hadExisting,
+            $"Команда запуска {procName} отправлена, но процесс не появился за {timeout.TotalSeconds:0.#} с.");
+    }
+
+    private static bool HasRunningProcess(string processName)
+    {
+        try { return Process.GetProcessesByName(processName).Length > 0; }
+        catch { return false; }
+    }
+
+    private static int? TryGetFirstProcessId(string processName)
+    {
+        try
+        {
+            var procs = Process.GetProcessesByName(processName);
+            if (procs.Length == 0) return null;
+            int id = procs[0].Id;
+            foreach (var p in procs) p.Dispose();
+            return id;
+        }
+        catch { return null; }
+    }
     internal static ProcessStartInfo BuildStartInfo(string executable, bool directConnection, string? customProxy = null, bool selectiveHttps = false)
     {
         string path = Path.GetFullPath(executable);
