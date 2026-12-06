@@ -136,12 +136,9 @@ public sealed partial class MainViewModel
         }
         else
         {
-            var routes = _tgProxy.Routes.GetAllRoutes();
-            var verifiedWindow = TimeSpan.FromMinutes(15);
-            bool hasFreshVerifiedTraffic = _tgProxy.HealthState == TelegramProxyHealthState.BridgeVerified &&
-                routes.Any(r => r.IsVerified && r.State == RouteState.Healthy &&
-                    r.LastSuccessUtc != DateTime.MinValue && (DateTime.UtcNow - r.LastSuccessUtc) < verifiedWindow);
-            bool allDead = routes.Count > 0 && routes.All(r => r.State == RouteState.Dead || r.IsCooling);
+            bool hasFreshVerifiedTraffic = _tgProxy.HasFreshRelayedTraffic(isMedia: false) ||
+                _tgProxy.HasFreshRelayedTraffic(isMedia: true);
+            bool allDead = _tgProxy.Routes.IsLaneExhausted(isMedia: false);
 
             if (allDead)
             {
@@ -181,12 +178,9 @@ public sealed partial class MainViewModel
     private (bool hasFreshTraffic, bool allDead) EvaluateTelegramHealth()
     {
         if (!_tgProxy.IsRunning) return (false, false);
-        var routes = _tgProxy.Routes.GetAllRoutes();
-        var verifiedWindow = TimeSpan.FromMinutes(15);
-        bool hasFreshVerifiedTraffic = _tgProxy.HealthState == TelegramProxyHealthState.BridgeVerified &&
-            routes.Any(r => r.IsVerified && r.State == RouteState.Healthy &&
-                r.LastSuccessUtc != DateTime.MinValue && (DateTime.UtcNow - r.LastSuccessUtc) < verifiedWindow);
-        bool allDead = routes.Count > 0 && routes.All(r => r.State == RouteState.Dead || r.IsCooling);
+        bool hasFreshVerifiedTraffic = _tgProxy.HasFreshRelayedTraffic(isMedia: false) ||
+            _tgProxy.HasFreshRelayedTraffic(isMedia: true);
+        bool allDead = _tgProxy.Routes.IsLaneExhausted(isMedia: false);
         return (hasFreshVerifiedTraffic, allDead);
     }
 
@@ -216,14 +210,14 @@ public sealed partial class MainViewModel
         get
         {
             if (!_tgProxy.IsRunning) return string.IsNullOrEmpty(_tgProxy.StartError) ? DiagStatus.Pending : DiagStatus.Fail;
-            if (_lastTelegramReport is { Steps.Count: > 0 })
+            if (IsLastTelegramReportFresh() && _lastTelegramReport is { Steps.Count: > 0 })
             {
                 var chatSteps = _lastTelegramReport.Steps.Where(s => s.Lane == "chat").ToList();
                 if (chatSteps.Count > 0)
                     return chatSteps.Any(s => s.MtProtoResPqOk) ? DiagStatus.Ok : DiagStatus.Fail;
             }
-            var (hasFresh, allDead) = EvaluateTelegramHealth();
-            return allDead ? DiagStatus.Fail : hasFresh ? DiagStatus.Ok : DiagStatus.Running;
+            bool allDead = _tgProxy.Routes.IsLaneExhausted(isMedia: false);
+            return allDead ? DiagStatus.Fail : _tgProxy.HasFreshRelayedTraffic(isMedia: false) ? DiagStatus.Ok : DiagStatus.Running;
         }
     }
 
@@ -240,14 +234,14 @@ public sealed partial class MainViewModel
         get
         {
             if (!_tgProxy.IsRunning) return string.IsNullOrEmpty(_tgProxy.StartError) ? DiagStatus.Pending : DiagStatus.Fail;
-            if (_lastTelegramReport is { Steps.Count: > 0 })
+            if (IsLastTelegramReportFresh() && _lastTelegramReport is { Steps.Count: > 0 })
             {
                 var mediaSteps = _lastTelegramReport.Steps.Where(s => s.Lane == "media").ToList();
                 if (mediaSteps.Count > 0)
                     return mediaSteps.Any(s => s.MtProtoResPqOk) ? DiagStatus.Ok : DiagStatus.Fail;
             }
-            var (hasFresh, allDead) = EvaluateTelegramHealth();
-            return allDead ? DiagStatus.Fail : hasFresh ? DiagStatus.Ok : DiagStatus.Running;
+            bool allDead = _tgProxy.Routes.IsLaneExhausted(isMedia: true);
+            return allDead ? DiagStatus.Fail : _tgProxy.HasFreshRelayedTraffic(isMedia: true) ? DiagStatus.Ok : DiagStatus.Running;
         }
     }
 
@@ -350,6 +344,13 @@ public sealed partial class MainViewModel
     }
 
     public bool HasTelegramDiagnostics => !string.IsNullOrWhiteSpace(_lastTelegramDiagnostics);
+
+    private bool IsLastTelegramReportFresh()
+    {
+        if (_lastTelegramReport is not { } report) return false;
+        var age = DateTime.UtcNow - report.TimestampUtc;
+        return age >= TimeSpan.Zero && age < TimeSpan.FromMinutes(15);
+    }
 
     public void CopyTelegramDiagnostics()
     {

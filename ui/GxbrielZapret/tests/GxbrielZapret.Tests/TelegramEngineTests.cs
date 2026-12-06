@@ -638,7 +638,7 @@ public class TelegramEngineTests
         string cooledFront = mgr.AllBaseDomains[0];
         string verifiedFront = mgr.AllBaseDomains[1];
 
-        mgr.RecordSuccess(verifiedFront, latencyMs: 55, ttfbMs: 90, bytesIn: 256, bytesOut: 128);
+        mgr.RecordSuccess(2, true, verifiedFront, latencyMs: 55, ttfbMs: 90, bytesIn: 256, bytesOut: 128);
 
         var candidates = mgr.GetCandidates(
             dc: 2,
@@ -649,6 +649,43 @@ public class TelegramEngineTests
         int cooledIdx = candidates.FindIndex(c => c.BaseDomain == cooledFront);
         int directIdx = candidates.FindIndex(c => c.IsDirect);
         Assert.True(cooledIdx > directIdx, "Cooled front must be deferred behind active routes and direct fallback.");
+    }
+
+    [Fact]
+    public void RouteManager_KeepsFailureAndVerificationScopedToDcAndLane()
+    {
+        var mgr = new RouteManager();
+        string failedChatFront = mgr.AllBaseDomains[0];
+        mgr.RecordFailure(2, false, failedChatFront, "DeadFront");
+
+        var chatDc2 = mgr.GetCandidates(2, isMedia: false).Select(x => x.Key).ToList();
+        var mediaDc2 = mgr.GetCandidates(2, isMedia: true).Select(x => x.Key).ToList();
+        Assert.Equal(failedChatFront, chatDc2[^1]);
+        Assert.True(mediaDc2.IndexOf(failedChatFront) < mediaDc2.IndexOf(RouteManager.DirectKey),
+            "A CHAT failure must not cool the same endpoint in the MEDIA lane.");
+
+        string verifiedMediaFront = mgr.AllBaseDomains[1];
+        mgr.RecordSuccess(4, true, verifiedMediaFront, latencyMs: 40, ttfbMs: 80, bytesIn: 0, bytesOut: 0);
+        Assert.Equal(verifiedMediaFront, mgr.GetCandidates(4, isMedia: true).First().Key);
+
+        var chatDc4 = mgr.GetCandidates(4, isMedia: false).Select(x => x.Key).ToList();
+        Assert.True(chatDc4.IndexOf(failedChatFront) < chatDc4.Count - 1,
+            "A failure in DC2 must not demote the route in DC4.");
+    }
+
+    [Fact]
+    public void RouteManager_ExhaustionIsScopedToObservedLaneAndDc()
+    {
+        var mgr = new RouteManager();
+        foreach (var route in mgr.GetAllRoutes())
+            mgr.RecordFailure(2, false, route.Key, "DeadFront");
+
+        Assert.True(mgr.IsLaneExhausted(isMedia: false));
+        Assert.False(mgr.IsLaneExhausted(isMedia: true));
+
+        mgr.RecordSuccess(4, false, mgr.AllBaseDomains[0], latencyMs: 40, ttfbMs: 70, bytesIn: 0, bytesOut: 0);
+        Assert.False(mgr.IsLaneExhausted(isMedia: false),
+            "An untested DC must keep the aggregate lane status inconclusive.");
     }
 
     [Fact]
@@ -692,6 +729,55 @@ public class TelegramEngineTests
             Assert.Equal(0, svc.ActiveClientConnections);
         }
         svc.Stop();
+    }
+
+    [Fact]
+    public async Task TelegramProxyService_StopClosesAndDrainsSilentClientConnections()
+    {
+        using var svc = new TelegramProxyService { HandshakeTimeoutMs = 30_000 };
+        using var portProbe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        portProbe.Start();
+        int port = ((System.Net.IPEndPoint)portProbe.LocalEndpoint).Port;
+        portProbe.Stop();
+        svc.Configure(port, "0123456789abcdef0123456789abcdef");
+        Assert.True(svc.Start());
+
+        var clients = Enumerable.Range(0, 32).Select(_ => new System.Net.Sockets.TcpClient()).ToArray();
+        try
+        {
+            await Task.WhenAll(clients.Select(c => c.ConnectAsync("127.0.0.1", svc.Port)));
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (DateTime.UtcNow < deadline && svc.ActiveClientConnections < clients.Length)
+                await Task.Delay(20);
+            Assert.Equal(clients.Length, svc.ActiveClientConnections);
+
+            svc.Stop();
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (DateTime.UtcNow < deadline && svc.ActiveClientConnections != 0)
+                await Task.Delay(20);
+
+            Assert.Equal(0, svc.ActiveClientConnections);
+        }
+        finally
+        {
+            svc.Stop();
+            foreach (var client in clients) client.Dispose();
+        }
+    }
+
+    [Fact]
+    public void TelegramProxyService_NetworkTransitionClearsFreshTrafficAndRouteHealth()
+    {
+        using var svc = new TelegramProxyService();
+        string route = svc.Routes.AllBaseDomains[0];
+        svc.RecordRelayedTraffic(2, isMedia: false, routeKey: route, bytesFromTelegram: 128);
+        svc.Routes.RecordSuccess(2, false, route, latencyMs: 40, ttfbMs: 70, bytesIn: 128, bytesOut: 64);
+        Assert.True(svc.HasFreshRelayedTraffic(isMedia: false));
+
+        svc.InvalidateNetworkEvidence();
+
+        Assert.False(svc.HasFreshRelayedTraffic(isMedia: false));
+        Assert.Equal(RouteState.Unknown, svc.Routes.GetAllRoutes().Single(r => r.Key == route).State);
     }
 
     private sealed class SlowOneByteStream : Stream

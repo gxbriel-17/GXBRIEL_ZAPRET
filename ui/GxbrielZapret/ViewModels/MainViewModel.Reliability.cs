@@ -71,6 +71,16 @@ public sealed partial class MainViewModel
         bool networkChanged = !string.IsNullOrWhiteSpace(newFp) &&
             !string.Equals(newFp, _presets.CurrentNetworkFingerprint, StringComparison.OrdinalIgnoreCase);
 
+        if (networkChanged || resumedFromSleep)
+        {
+            _tgProxy.InvalidateNetworkEvidence();
+            _lastTelegramReport = null;
+            LastTelegramDiagnostics = null;
+            OnPropertyChanged(nameof(TelegramChatStatus));
+            OnPropertyChanged(nameof(TelegramMediaStatus));
+            OnPropertyChanged(nameof(TelegramReachabilityStatus));
+        }
+
         if (networkChanged)
         {
             _watchdogFailedStrategies.Clear();

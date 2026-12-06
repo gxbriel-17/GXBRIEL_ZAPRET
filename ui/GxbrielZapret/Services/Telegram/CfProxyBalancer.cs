@@ -90,6 +90,15 @@ internal sealed class CfProxyBalancer
     /// is lane-independent — a blocked Telegram edge is blocked for media and chat alike.</summary>
     public bool IsCooling(int dc, string key, bool isMedia = false) => IsBad(dc, Lane(isMedia), key);
 
+    public void ResetRuntimeHealth()
+    {
+        _sticky.Clear();
+        _bad.Clear();
+        _directGoodUntil.Clear();
+        _directProbe.Clear();
+        Interlocked.Exchange(ref _mediaTurn, 0);
+    }
+
     /// <summary>Cool a front down for this DC and lane (skip it in <see cref="DomainsForDc"/> for
     /// <paramref name="cooldownMs"/>, then it heals). Default ~2 min for a non-relaying front; callers
     /// pass shorter windows for softer reasons (e.g. a CF 429 or an instantly-dropped connection).</summary>
