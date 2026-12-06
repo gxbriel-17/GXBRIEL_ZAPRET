@@ -60,9 +60,7 @@ public sealed partial class MainViewModel
     /// <summary>The preset the Simple-mode one-click button applies (combined Discord+YouTube).</summary>
     public Preset? RecommendedPreset =>
         Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets) && p.IsRecommended)
-        ?? Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets))
-        ?? Presets.FirstOrDefault(p => p.IsRecommended)
-        ?? Presets.FirstOrDefault();
+        ?? Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets));
 
     private string _simpleStatus = "";
     public string SimpleStatus
@@ -78,12 +76,7 @@ public sealed partial class MainViewModel
     private void SimpleToggle()
     {
         if (IsRunning) { _ = StopEngineSmoothAsync(); SimpleStatus = ""; return; }
-
-        var preset = RecommendedPreset;
-        if (preset is null) { SimpleStatus = Loc.T("Движок ещё не установлен — дождитесь загрузки."); return; }
-        SelectedPreset = preset;
-        SimpleStatus = Loc.T("Стратегия: «{0}»", Loc.T(preset.Name));
-        Start();
+        _ = RunAutoSelectAsync();
     }
 
     // ---- actionable error modal -------------------------------------------

@@ -99,7 +99,13 @@ public sealed partial class MainViewModel : ObservableObject
         StartCommand = new RelayCommand(async _ => await StartAsync(), _ => CanStart);
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
         StopCommand = new RelayCommand(async _ => await StopEngineSmoothAsync(), _ => CanStop);
-        ToggleCommand = new RelayCommand(async _ => { if (IsRunning || IsRecoveringEngine) await StopEngineSmoothAsync(); else await StartAsync(); },
+        // The home CTA must never start an unverified fallback preset. Auto-select applies a
+        // current-network WORK profile or runs Fast Pick when the pool is empty/stale.
+        ToggleCommand = new RelayCommand(async _ =>
+        {
+            if (IsRunning || IsRecoveringEngine) await StopEngineSmoothAsync();
+            else await RunAutoSelectAsync();
+        },
                                          _ => !IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);

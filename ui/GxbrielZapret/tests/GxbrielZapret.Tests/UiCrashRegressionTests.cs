@@ -98,6 +98,7 @@ public sealed class UiCrashRegressionTests
                 vm.FilterMode = MainViewModel.PresetFilterMode.Work;
                 Assert.Single(vm.PresetsView.Cast<Preset>());
                 vm.SelectedAutoScope = AutoScope.Both;
+                Assert.Null(vm.RecommendedPreset); // no current WORK profile means no random start candidate
                 Assert.Equal(MainViewModel.PresetFilterMode.Work, vm.FilterMode);
                 Assert.False(vm.HasVisiblePresets);
                 Assert.Null(vm.SelectedPreset);
