@@ -434,16 +434,22 @@ public sealed class FullScanServiceVerificationTests : IDisposable
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
     public async Task BaselineOff_TransientTargetFailuresAreInconclusiveAndDoNotRequestScan(string detail, ProbeTargetOutcome expected)
     {
+        int flowProbeCalls = 0;
         using var service = new Canonical5ProbeService(
             new FakeRunner(),
             (_, _) => Task.FromResult(new FlowEvidence(false, detail)),
-            (_, _) => Task.FromResult(Flows(video: false, gateway: false)),
+            (_, _) =>
+            {
+                flowProbeCalls++;
+                return Task.FromResult(Flows(video: false, gateway: false));
+            },
             evidenceProbe: true);
 
         var result = await service.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
 
         Assert.Equal(expected, Canonical5ProbeService.ClassifyFailureOutcome(detail, isNetworkOnline: true));
         Assert.Equal(BaselineCheckStatus.Inconclusive, result.Status);
+        Assert.Equal(0, flowProbeCalls);
     }
 
     [Fact]
@@ -462,9 +468,31 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.Equal(BaselineCheckStatus.Inconclusive, result.Status);
     }
 
+    [Fact]
+    public async Task BaselineOff_ConfirmedHttpRejectionIsBypassNeeded()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(new FlowEvidence(false, "HTTP 503; ответ получен (22)")),
+            (_, _) => Task.FromResult(Flows(video: false, gateway: false)),
+            evidenceProbe: true);
+
+        var result = await service.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+
+        Assert.Equal(BaselineCheckStatus.BypassNeeded, result.Status);
+    }
     [Theory]
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (5)", ProbeTargetOutcome.DnsError)]
+    [InlineData("HTTP 000; ошибка транспорта (6)", ProbeTargetOutcome.DnsError)]
     [InlineData("HTTP 000; ошибка транспорта (7)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (52)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (55)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (56)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (60)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 000; ошибка транспорта (92)", ProbeTargetOutcome.TransportError)]
+    [InlineData("HTTP 503; ответ получен (22)", ProbeTargetOutcome.ConfirmedFail)]
+    [InlineData("HTTP 503; ответ получен (0)", ProbeTargetOutcome.ConfirmedFail)]
     [InlineData("HTTP 000; ошибка TLS сертификата (60)", ProbeTargetOutcome.TransportError)]
     [InlineData("HTTP 000; ошибка DNS (6)", ProbeTargetOutcome.DnsError)]
     [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
@@ -481,7 +509,7 @@ public sealed class FullScanServiceVerificationTests : IDisposable
             new FakeRunner(),
             async (host, ct) =>
             {
-                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка соединения/TLS (35)");
+                if (host == "www.youtube.com") return new FlowEvidence(false, "HTTP 000; ошибка транспорта (6)");
                 await Task.Delay(20, ct);
                 return new FlowEvidence(true, "HTTP 200; ответ получен");
             },
@@ -493,7 +521,7 @@ public sealed class FullScanServiceVerificationTests : IDisposable
 
         Assert.False(result.IsWork);
         Assert.True(result.IsInconclusive);
-        Assert.Equal(ProbeTargetOutcome.TransportError, result.TargetOutcomes!["www.youtube.com"]);
+        Assert.Equal(ProbeTargetOutcome.DnsError, result.TargetOutcomes!["www.youtube.com"]);
         Assert.Equal(ProbeTargetOutcome.Pass, result.TargetOutcomes["discord.com"]);
     }
 

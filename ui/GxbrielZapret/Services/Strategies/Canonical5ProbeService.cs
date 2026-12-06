@@ -616,6 +616,23 @@ public sealed class Canonical5ProbeService : IDisposable
     {
         if (!(isNetworkOnline ?? NetworkInterface.GetIsNetworkAvailable()))
             return ProbeTargetOutcome.NetworkOffline;
+        // curl's exit code is more reliable than localized error text. Missing
+        // response caused by DNS/connect/reset/SSL failure must not become
+        // ConfirmedFail and trigger Stage 1 fail-fast. Exit 22 is the exception:
+        // with --fail, curl returns it for an actual HTTP >= 400 response.
+        int lastParen = detail.LastIndexOf('(');
+        if (lastParen >= 0 && detail.EndsWith(')') &&
+            int.TryParse(detail.AsSpan(lastParen + 1, detail.Length - lastParen - 2), out int curlExitCode) &&
+            curlExitCode != 0)
+            return curlExitCode switch
+            {
+                5 or 6 => ProbeTargetOutcome.DnsError,
+                28 => ProbeTargetOutcome.TransientTimeout,
+                22 => ProbeTargetOutcome.ConfirmedFail,
+                _ => ProbeTargetOutcome.TransportError
+            };
+        if (detail.Contains("ошибка транспорта", StringComparison.OrdinalIgnoreCase))
+            return ProbeTargetOutcome.TransportError;
         if (detail.Contains("DNS", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("name resolution", StringComparison.OrdinalIgnoreCase) ||
             detail.Contains("(5)", StringComparison.Ordinal) ||
