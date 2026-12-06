@@ -93,7 +93,7 @@ namespace GxbrielZapret.LiteSetup
         private static void Install()
         {
             if (!Environment.Is64BitOperatingSystem) throw new InvalidOperationException("Lite Setup предназначен для Windows x64. Скачайте Portable-версию для другой архитектуры.");
-            if (MessageBox.Show("Установщик проверит официальный .NET Desktop Runtime 10 x64, при необходимости загрузит его у Microsoft, затем установит GXBRIEL_ZAPRET. Продолжить?",
+            if (MessageBox.Show("GXBRIEL_ZAPRET скачает необходимые компоненты. Если на компьютере нет .NET Desktop Runtime 10, установщик загрузит его с сайта Microsoft, затем скачает и установит приложение. Для этого потребуется интернет. Продолжить?",
                 "Установка GXBRIEL_ZAPRET", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -116,7 +116,7 @@ namespace GxbrielZapret.LiteSetup
                 LiteInstallTransaction.Commit(stage, InstallRoot, backup,
                     installedExe => StartInstalledApp(installedExe),
                     CreateShortcuts);
-                MessageBox.Show("GXBRIEL_ZAPRET установлен и запущен.", "Установка завершена", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("GXBRIEL_ZAPRET установлен и запущен.\n\nСовет: включите «Автозапуск» в настройках программы, чтобы обход запускался автоматически при входе в Windows.", "Установка завершена", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             finally
             {

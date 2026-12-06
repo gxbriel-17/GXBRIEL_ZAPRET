@@ -2578,7 +2578,9 @@
                                             </Border>
                                             <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                                                 <StackPanel>
-                                                    <TextBlock Text="{loc:Loc 'Запуск'}" Style="{StaticResource H2}" Margin="0,0,0,12"/>
+                                                    <TextBlock Text="{loc:Loc 'Запуск'}" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                                               Text="{loc:Loc 'Рекомендуем включить автозапуск и старт обхода: после перезагрузки ПК всё поднимется само в фоне без лишних кликов.'}"/>
                                                     <CheckBox Content="{loc:Loc 'Запускать GXBRIEL_ZAPRET при входе в Windows'}"
                                                               IsChecked="{Binding AutostartEnabled}" Style="{StaticResource ToggleSwitch}"
                                                               Margin="0,6"/>

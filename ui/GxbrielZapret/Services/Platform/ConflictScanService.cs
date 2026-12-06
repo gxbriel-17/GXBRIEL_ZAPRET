@@ -191,7 +191,7 @@ public static class ConflictScanService
             var seenVpn = new HashSet<string>();
             foreach (var (proc, label) in VpnApps)
                 if (runningVpn.Contains(proc) && seenVpn.Add(label))
-                    findings.Add(new EnvFinding(EnvSeverity.Warning, "VPN: " + label, VpnDetail, VpnAction));
+                    findings.Add(new EnvFinding(EnvSeverity.Warning, "VPN: " + label, VpnDetail, VpnAction, "vpn"));
 
             var seenAntiCheat = new HashSet<string>();
             foreach (var (proc, label) in AntiCheatApps)
@@ -281,14 +281,27 @@ public static class ConflictScanService
     /// </summary>
     public static int StopConflictingDpiTools()
     {
+        TryStopService("zapret");
+        TryStopService("GoodbyeDPI");
+        return StopProcessGroup(DpiTools.Select(x => x.proc), checkOwnEngine: true);
+    }
+
+    /// <summary>
+    /// Explicit user-directed action to terminate detected VPN / proxy-tunnel clients.
+    /// </summary>
+    public static int StopConflictingVpnApps() =>
+        StopProcessGroup(VpnApps.Select(x => x.proc), checkOwnEngine: false);
+
+    private static int StopProcessGroup(IEnumerable<string> processNames, bool checkOwnEngine)
+    {
         int stopped = 0;
-        foreach (var (procName, _) in DpiTools)
+        foreach (string procName in processNames.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             foreach (var p in Process.GetProcessesByName(procName))
             {
                 try
                 {
-                    if (IsOwnEngineProcess(p))
+                    if (checkOwnEngine && IsOwnEngineProcess(p))
                         continue;
 
                     p.Kill(entireProcessTree: true);
@@ -300,6 +313,22 @@ public static class ConflictScanService
             }
         }
         return stopped;
+    }
+
+    private static void TryStopService(string serviceName)
+    {
+        try
+        {
+            using var sc = Process.Start(new ProcessStartInfo("sc.exe", $"stop \"{serviceName}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            sc?.WaitForExit(2000);
+        }
+        catch { }
     }
 
     /// <summary>
