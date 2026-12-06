@@ -142,7 +142,8 @@
             </StackPanel>
 
             <!-- Main split: targets (left) | passed strategies (right) -->
-            <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid Grid.Row="2" Margin="0,14,0,0"
+                  Visibility="{Binding IsAutoScanSkipped, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.08*"/>
                     <ColumnDefinition Width="16"/>
@@ -377,6 +378,21 @@
                     </Grid>
                 </Border>
             </Grid>
+
+            <!-- Pre-scan baseline failure: do not show empty target/WORK tables. -->
+            <Border Grid.Row="2" Margin="0,14,0,0" Style="{StaticResource Card}"
+                    Padding="28" Visibility="{Binding IsAutoScanSkipped, Converter={StaticResource BoolToVis}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="580">
+                    <TextBlock Text="{loc:Loc 'Скан не запускался'}" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Foreground="{StaticResource FgBrush}"/>
+                    <TextBlock Text="{Binding AutoScanSkippedDescription}" Margin="0,14,0,0"
+                               Style="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <Button Content="{loc:Loc 'Повторить проверку'}"
+                            Command="{Binding QuickScanCommand}" Margin="0,24,0,0"
+                            Padding="20,10" HorizontalAlignment="Center"
+                            Style="{StaticResource PrimaryButton}"/>
+                </StackPanel>
+            </Border>
 
             <!-- Footer -->
             <Grid Grid.Row="3" Margin="0,16,0,0">
