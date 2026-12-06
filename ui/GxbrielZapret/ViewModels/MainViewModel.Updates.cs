@@ -2,6 +2,7 @@ using GxbrielZapret.Localization;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Mvvm;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace GxbrielZapret.ViewModels;
 
@@ -11,6 +12,8 @@ namespace GxbrielZapret.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
+    private readonly DispatcherTimer _appUpdateTimer = new() { Interval = TimeSpan.FromHours(1) };
+
     private bool _isUpdating;
     public bool IsUpdating
     {
@@ -78,6 +81,9 @@ public sealed partial class MainViewModel
     });
 
     private async Task CheckAppUpdateAsync()
+        => await CheckAppUpdateAsync(showNotification: false);
+
+    private async Task CheckAppUpdateAsync(bool showNotification)
     {
         if (IsAppUpdating) return;
         IsAppUpdating = true;
@@ -89,9 +95,32 @@ public sealed partial class MainViewModel
             AppUpdateAvailable = _appRelease is not null;
             AppUpdateText = _appRelease is null ? "" : $"Обновить до {_appRelease.Manifest.Version}";
             AppUpdateStatus = _appRelease is null ? $"Установлена актуальная версия {UpdaterService.AppVersion}." : "Новая версия доступна. Подпись выпуска проверена.";
+            if (showNotification && _appRelease is not null && AppUpdateNotificationsEnabled)
+                Notify?.Invoke("Доступно обновление GXBRIEL_ZAPRET",
+                    $"Версия {_appRelease.Manifest.Version} готова. Откройте приложение, чтобы посмотреть обновление.");
         }
         catch (Exception ex) { AppUpdateStatus = "Не удалось проверить обновления: " + ex.Message; }
         finally { IsAppUpdating = false; }
+    }
+
+    private void StartAppUpdateChecks()
+    {
+        _appUpdateTimer.Stop();
+        _appUpdateTimer.Tick -= OnAppUpdateTimerTick;
+        _appUpdateTimer.Tick += OnAppUpdateTimerTick;
+        _appUpdateTimer.Start();
+        _ = CheckAppUpdateAsync();
+    }
+
+    private async void OnAppUpdateTimerTick(object? sender, EventArgs e)
+    {
+        await CheckAppUpdateAsync(showNotification: true);
+    }
+
+    private void StopAppUpdateChecks()
+    {
+        _appUpdateTimer.Stop();
+        _appUpdateTimer.Tick -= OnAppUpdateTimerTick;
     }
 
     private async Task InstallAppUpdateAsync()

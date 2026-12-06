@@ -586,7 +586,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshAutostartStatus();
         RefreshTelegramProxyStatus();
         StartPatcherMonitoring();
-        _ = CheckAppUpdateAsync();
+        StartAppUpdateChecks();
     }
 
     // ---- helpers -----------------------------------------------------------

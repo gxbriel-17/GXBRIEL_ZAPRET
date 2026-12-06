@@ -31,6 +31,7 @@ public sealed class AppSettings
 
     public string BypassActual { get; set; } = "STOPPED";
     public bool AutoUpdateEngine { get; set; } = false;
+    public bool AppUpdateNotificationsEnabled { get; set; } = true;
 
     public bool AutostartEnabled { get; set; }
     public bool Autostart

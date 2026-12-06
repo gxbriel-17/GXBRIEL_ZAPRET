@@ -122,6 +122,7 @@
   "Уведомления": "Notifications",
   "Небольшие подсказки в углу экрана (запуск, остановка, авто-починка) — видны, даже когда приложение свёрнуто в трей.": "Small hints in the corner of the screen (start, stop, auto-repair) — visible even when the app is minimised to the tray.",
   "Показывать уведомления": "Show notifications",
+  "Почасово уведомлять о новой версии": "Notify me hourly about new versions",
   "Звук уведомлений": "Notification sound",
   "Авто-починка": "Auto-repair",
   "Приложение фоном следит за доступностью Discord и YouTube. Если обход вдруг перестал работать — само переподбирает рабочую стратегию и перезапускает, без вашего участия.": "The app watches Discord and YouTube availability in the background. If the bypass suddenly stops working, it re-selects a working strategy and restarts on its own, without you.",

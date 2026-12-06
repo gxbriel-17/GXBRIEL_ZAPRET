@@ -2566,6 +2566,9 @@
                                                                  Style="{StaticResource ModernProgressBar}" Margin="0,8,0,8"
                                                                  Visibility="{Binding IsDownloadingEngine, Converter={StaticResource BoolToVis}}"/>
                                                     <TextBlock Text="Обновления программы" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                                                    <CheckBox Content="{loc:Loc 'Почасово уведомлять о новой версии'}"
+                                                              IsChecked="{Binding AppUpdateNotificationsEnabled}" Style="{StaticResource ToggleSwitch}"
+                                                              Margin="0,0,0,8"/>
                                                     <WrapPanel>
                                                         <Button Content="Проверить обновления программы" Command="{Binding CheckAppUpdatesCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,6"/>
                                                         <Button Content="{Binding AppUpdateText}" Command="{Binding OpenAppReleaseCommand}" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Visibility="{Binding AppUpdateAvailable, Converter={StaticResource BoolToVis}}"/>

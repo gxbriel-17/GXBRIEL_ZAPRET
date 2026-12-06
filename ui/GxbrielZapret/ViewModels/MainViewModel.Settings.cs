@@ -20,6 +20,12 @@ public sealed partial class MainViewModel
         set { Settings.AutoUpdateEngine = value; _settingsSvc.Save(); OnPropertyChanged(); }
     }
 
+    public bool AppUpdateNotificationsEnabled
+    {
+        get => Settings.AppUpdateNotificationsEnabled;
+        set { Settings.AppUpdateNotificationsEnabled = value; _settingsSvc.Save(); OnPropertyChanged(); }
+    }
+
     /// <summary>Show the app's own corner toasts (start/stop, auto-heal).</summary>
     public bool NotificationsEnabled
     {
