@@ -564,31 +564,15 @@ public sealed class TelegramProxyService : IDisposable
             if (batch.Count == 0) continue;
             attempts += batch.Count;
 
-            using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var pending = batch
-                .Select(r => ProbeFrontCandidateAsync(r, dc, timeout, batchCts.Token))
-                .ToList();
+            var batchResult = await BoundedProbeBatch.RunAsync(
+                batch,
+                (route, probeCt) => ProbeFrontCandidateAsync(route, dc, timeout, probeCt),
+                outcome => outcome.Ws is not null,
+                outcome => outcome.Ws?.Dispose(),
+                ct);
 
-            while (pending.Count > 0)
+            foreach (var outcome in batchResult.Failures)
             {
-                var finished = await Task.WhenAny(pending);
-                pending.Remove(finished);
-                var outcome = await finished;
-
-                if (outcome.Ws is not null)
-                {
-                    batchCts.Cancel();
-                    foreach (var loserTask in pending)
-                    {
-                        _ = loserTask.ContinueWith(t =>
-                        {
-                            if (t.Status == TaskStatus.RanToCompletion && t.Result.Ws is { } loserWs)
-                                loserWs.Dispose();
-                        }, TaskScheduler.Default);
-                    }
-                    return LogSuccess(dc, outcome.Via!, outcome.Ws, outcome.Route.BaseDomain, outcome.LatencyMs);
-                }
-
                 if (outcome.DnsFailed)
                 {
                     _balancer.MarkBad(dc, outcome.Route.BaseDomain, FrontFailCooldownMs, isMedia);
@@ -600,9 +584,11 @@ public sealed class TelegramProxyService : IDisposable
                     _balancer.MarkBad(dc, outcome.Route.BaseDomain, is429 ? 45_000 : FrontFailCooldownMs, isMedia);
                     _routeManager.RecordFailure(dc, isMedia, outcome.Route.Key, is429 ? "Http429" : "FrontFail", outcome.HttpStatus);
                 }
-                if (outcome.FailureText is not null)
-                    fails.Add(outcome.FailureText);
+                if (outcome.FailureText is not null) fails.Add(outcome.FailureText);
             }
+
+            if (batchResult.Winner is { Ws: not null } winner)
+                return LogSuccess(dc, winner.Via!, winner.Ws, winner.Route.BaseDomain, winner.LatencyMs);
         }
 
         string summary = fails.Count == 0 ? Loc.T("нет доступных адресов") : string.Join("; ", fails.Take(4));
