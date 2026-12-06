@@ -153,6 +153,8 @@ public sealed class UiCrashRegressionTests
                 Render((FrameworkElement)check.Content);
                 vm.SetAutoScanSkippedHarnessState();
                 Assert.True(vm.IsAutoScanSkipped);
+                Assert.True(vm.CanForceScanAfterInconclusiveBaseline);
+                Assert.True(vm.QuickScanWithoutReliableBaselineCommand.CanExecute(null));
                 Assert.False(vm.IsAutoRunning);
                 Assert.Equal(GxbrielZapret.Localization.Loc.T("Скан не запускался"), vm.AutoPopupTitle);
                 Assert.Equal(GxbrielZapret.Localization.Loc.T("Скан не запускался"), vm.AutoProgressText);
@@ -161,6 +163,7 @@ public sealed class UiCrashRegressionTests
                 Render((FrameworkElement)check.Content, new Size(880, 580));
                 vm.SetAutoSelectPopupHarnessState();
                 Assert.False(vm.IsAutoScanSkipped);
+                Assert.False(vm.CanForceScanAfterInconclusiveBaseline);
                 Render((FrameworkElement)check.Content);
                 vm.StopAutoSelectCommand.Execute(null);
 
