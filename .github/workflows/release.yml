@@ -74,12 +74,12 @@ jobs:
         shell: pwsh
         run: |
           gh release create $env:GITHUB_REF_NAME --verify-tag --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/РР—РњР•РќР•РќРРЇ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
-      - name: Р—РµСЂРєР°Р»РёСЂРѕРІР°С‚СЊ РІ РїСѓР±Р»РёС‡РЅС‹Р№ РєР°РЅР°Р» СЂРµР»РёР·РѕРІ
-        if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPO != ''
+      - name: Зеркалировать в публичный канал релизов
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
+          PUBLIC_RELEASE_REPO: ${{ vars.PUBLIC_RELEASE_REPO }}
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
         shell: pwsh
         run: |
-          if (-not $env:GH_TOKEN) { Write-Host 'PUBLIC_RELEASE_TOKEN РЅРµ Р·Р°РґР°РЅ, РїСЂРѕРїСѓСЃРє Р·РµСЂРєР°Р»РёСЂРѕРІР°РЅРёСЏ.'; exit 0 }
-          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { Write-Host 'Skip public mirror: PUBLIC_RELEASE_TOKEN is not configured'; exit 0 }
-          gh release create $env:GITHUB_REF_NAME --repo ${{ vars.PUBLIC_RELEASE_REPO }} --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/РР—РњР•РќР•РќРРЇ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
+          if ([string]::IsNullOrWhiteSpace($env:PUBLIC_RELEASE_REPO) -or [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { Write-Host 'Skip public mirror: PUBLIC_RELEASE_REPO or PUBLIC_RELEASE_TOKEN is not configured'; exit 0 }
+          gh release create $env:GITHUB_REF_NAME --repo $env:PUBLIC_RELEASE_REPO --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
