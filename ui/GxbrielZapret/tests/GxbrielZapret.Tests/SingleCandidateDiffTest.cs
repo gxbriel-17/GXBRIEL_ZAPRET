@@ -84,6 +84,7 @@ public class SingleCandidateDiffTest
         psi.ArgumentList.Add("-4");
         psi.ArgumentList.Add("--noproxy");
         psi.ArgumentList.Add("*");
+        psi.ArgumentList.Add("--ssl-revoke-best-effort");
         psi.ArgumentList.Add("-L");
         psi.ArgumentList.Add("-sS");
         psi.ArgumentList.Add("-o");
