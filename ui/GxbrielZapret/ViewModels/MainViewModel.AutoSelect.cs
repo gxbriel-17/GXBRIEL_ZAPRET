@@ -52,21 +52,38 @@ public sealed partial class MainViewModel
         private set { if (SetField(ref _isAutoSelecting, value)) { RaiseCommandStates(); RaiseAutoRunState(); } }
     }
 
+    private bool _autoScanWasStarted;
+    public bool AutoScanWasStarted
+    {
+        get => _autoScanWasStarted;
+        private set
+        {
+            if (!SetField(ref _autoScanWasStarted, value)) return;
+            OnPropertyChanged(nameof(HasAutoScanResults));
+            OnPropertyChanged(nameof(AutoPopupTitle));
+            OnPropertyChanged(nameof(AutoPopupSubtitle));
+        }
+    }
+
     public bool IsAutoRunning => IsAutoSelecting;
+    public bool HasAutoScanResults => IsBlockcheckSession || IsAutoRunning || AutoScanWasStarted;
     public bool HasAutoCheckSession => AutoCandidates.Count > 0;
 
     public string AutoPopupTitle => IsBlockcheckSession ? "blockcheck2 · " + (IsBlockcheckRunning ? Loc.T("Проверка DPI") : Loc.T("Результаты")) : IsAutoRunning
         ? Loc.T("Проверка стратегий")
-        : Loc.T("Готово — выбор стратегии");
+        : AutoScanWasStarted ? Loc.T("Готово — выбор стратегии") : Loc.T("Сканирование не запускалось");
 
     public string AutoPopupSubtitle => IsBlockcheckSession
         ? Loc.T("Один профиль для этой сети. Комбинация правил перепроверяется на HTTPS, передаче видеоданных YouTube и WebSocket Gateway Discord. Голос не проверяется.") : IsAutoRunning
         ? Loc.T("WORK требует проверки выбранных сервисов: HTTPS, видеоданных YouTube и/или WebSocket Discord. Голос и длительное воспроизведение не проверяются.")
-        : Loc.T("Проверка завершена. WORK подтверждает выбранные HTTPS-цели и передачу видеоданных YouTube и/или Gateway Discord. Голос не проверен.");
+        : AutoScanWasStarted
+            ? Loc.T("Проверка завершена. WORK подтверждает выбранные HTTPS-цели и передачу видеоданных YouTube и/или Gateway Discord. Голос не проверен.")
+            : Loc.T("Стратегии не проверялись. Причина указана ниже; восстановите соединение и повторите проверку.");
 
     private void RaiseAutoRunState()
     {
         OnPropertyChanged(nameof(IsAutoRunning));
+        OnPropertyChanged(nameof(HasAutoScanResults));
         OnPropertyChanged(nameof(HeroButtonText));
         OnPropertyChanged(nameof(HasAutoCheckSession));
         OnPropertyChanged(nameof(AutoPopupTitle));
@@ -417,6 +434,7 @@ public sealed partial class MainViewModel
         CheckTargets.Clear();
         PassedStrategies.Clear();
         Verdicts.Clear();
+        AutoScanWasStarted = false;
         AutoPassedCount = 0;
         AutoFailedCount = 0;
         AutoInconclusiveCount = 0;
@@ -481,6 +499,7 @@ public sealed partial class MainViewModel
                     return;
                 }
             }
+            AutoScanWasStarted = true;
             var scanWatch = System.Diagnostics.Stopwatch.StartNew();
 
             int? firstWorkIndex = null;
@@ -832,6 +851,7 @@ public sealed partial class MainViewModel
         _autoCursor = -1;
         AutoProgress = 0;
         AutoProgressText = Loc.T("0/{0} WORK", workCandidates.Count);
+        AutoScanWasStarted = true;
         OnPropertyChanged(nameof(AutoStatsSummary));
 
         IsAutoSelecting = true;
