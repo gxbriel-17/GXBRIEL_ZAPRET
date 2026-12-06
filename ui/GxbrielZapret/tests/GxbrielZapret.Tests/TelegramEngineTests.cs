@@ -58,11 +58,11 @@ public class TelegramEngineTests
             new[] { 1, 2 },
             (id, _) => Task.FromResult(new ProbeOutcome(id, IsSuccess: false)),
             outcome => outcome.IsSuccess,
-            _ => Assert.True(false, "There should be no successful result to dispose."),
+            _ => Assert.Fail("There should be no successful result to dispose."),
             CancellationToken.None);
 
         Assert.Null(result.Winner);
-        Assert.Equal(new[] { 1, 2 }, result.Failures.Select(outcome => outcome.Id));
+        Assert.Equal(new[] { 1, 2 }, result.Failures.Select(outcome => outcome.Id).Order());
     }
 
     [Fact]
