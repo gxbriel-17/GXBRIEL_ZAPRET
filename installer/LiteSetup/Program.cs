@@ -97,6 +97,9 @@ namespace GxbrielZapret.LiteSetup
                 "Установка GXBRIEL_ZAPRET", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288; } catch { }
+            ServicePointManager.Expect100Continue = false;
+            ServicePointManager.DefaultConnectionLimit = 16;
             string work = Path.Combine(Path.GetTempPath(), "GXBRIEL_ZAPRET-LiteSetup-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             string stage = Path.Combine(Path.GetDirectoryName(InstallRoot), ".GXBRIEL_ZAPRET-stage-" + Guid.NewGuid().ToString("N"));
@@ -200,42 +203,71 @@ namespace GxbrielZapret.LiteSetup
 
         private static byte[] DownloadBytes(string url, int max)
         {
-            var request = (HttpWebRequest)WebRequest.Create(url);
-            request.UserAgent = "GXBRIEL_ZAPRET-LiteSetup/" + AppVersion;
-            request.Timeout = 30000; request.ReadWriteTimeout = 30000;
-            using (var response = (HttpWebResponse)request.GetResponse())
-            using (var input = response.GetResponseStream())
-            using (var output = new MemoryStream())
+            return ExecuteDownloadWithRetry(url, "манифест выпуска", (request) =>
             {
-                byte[] buffer = new byte[4096]; int read;
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var input = response.GetResponseStream())
+                using (var output = new MemoryStream())
                 {
-                    if (output.Length + read > max) throw new InvalidDataException("Ответ сервера имеет недопустимый размер.");
-                    output.Write(buffer, 0, read);
+                    byte[] buffer = new byte[4096]; int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        if (output.Length + read > max) throw new InvalidDataException("Ответ сервера имеет недопустимый размер.");
+                        output.Write(buffer, 0, read);
+                    }
+                    if (output.Length == 0) throw new InvalidDataException("Сервер прислал пустой ответ.");
+                    return output.ToArray();
                 }
-                if (output.Length == 0) throw new InvalidDataException("Сервер прислал пустой ответ.");
-                return output.ToArray();
-            }
+            });
         }
 
         private static void DownloadBounded(string url, string path, long expectedSize)
         {
-            var request = (HttpWebRequest)WebRequest.Create(url);
-            request.UserAgent = "GXBRIEL_ZAPRET-LiteSetup/" + AppVersion;
-            request.Timeout = 30000; request.ReadWriteTimeout = 30000;
-            using (var response = (HttpWebResponse)request.GetResponse())
-            using (var input = response.GetResponseStream())
-            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            ExecuteDownloadWithRetry(url, "архив приложения", (request) =>
             {
-                byte[] buffer = new byte[131072]; int read; long total = 0;
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var input = response.GetResponseStream())
+                using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    total += read;
-                    if (total > expectedSize) throw new InvalidDataException("Архив превышает подписанный размер.");
-                    output.Write(buffer, 0, read);
+                    byte[] buffer = new byte[131072]; int read; long total = 0;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > expectedSize) throw new InvalidDataException("Архив превышает подписанный размер.");
+                        output.Write(buffer, 0, read);
+                    }
+                    if (total != expectedSize) throw new InvalidDataException("Загрузка архива прервалась: размер не совпадает.");
                 }
-                if (total != expectedSize) throw new InvalidDataException("Загрузка архива прервалась: размер не совпадает.");
+                return true;
+            });
+        }
+
+        private static T ExecuteDownloadWithRetry<T>(string url, string label, Func<HttpWebRequest, T> action)
+        {
+            Exception? lastError = null;
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                try
+                {
+                    var request = (HttpWebRequest)WebRequest.Create(url);
+                    request.UserAgent = "GXBRIEL_ZAPRET-LiteSetup/" + AppVersion;
+                    request.Timeout = 60000;
+                    request.ReadWriteTimeout = 90000;
+                    if (attempt > 1) request.Proxy = null;
+                    return action(request);
+                }
+                catch (Exception ex) when (ex is WebException || ex is IOException)
+                {
+                    lastError = ex;
+                    if (attempt < 3) Thread.Sleep(attempt * 1500);
+                }
             }
+            string host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : url;
+            throw new InvalidOperationException(
+                "Не удалось скачать " + label + " (" + host + "): " + (lastError?.Message ?? "неизвестная ошибка") +
+                "\n\nЕсли провайдер замедляет или блокирует GitHub, временно включите VPN для установки или скачайте автономный GXBRIEL_ZAPRET.exe со страницы релиза.",
+                lastError);
         }
 
         private static void VerifyFileHash(string path, PackageManifest manifest)
@@ -284,22 +316,24 @@ namespace GxbrielZapret.LiteSetup
 
         private static void DownloadRuntimeInstaller(string destination)
         {
-            var request = (HttpWebRequest)WebRequest.Create(RuntimeUrl);
-            request.UserAgent = "GXBRIEL_ZAPRET-LiteSetup/" + AppVersion;
-            request.Timeout = 30000; request.ReadWriteTimeout = 60000;
-            using (var response = (HttpWebResponse)request.GetResponse())
-            using (var input = response.GetResponseStream())
-            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            ExecuteDownloadWithRetry(RuntimeUrl, ".NET Desktop Runtime 10", (request) =>
             {
-                byte[] buffer = new byte[131072]; int read; long total = 0;
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                try { if (File.Exists(destination)) File.Delete(destination); } catch { }
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var input = response.GetResponseStream())
+                using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    total += read;
-                    if (total > 157286400) throw new InvalidDataException("Установщик Runtime превышает допустимый размер.");
-                    output.Write(buffer, 0, read);
+                    byte[] buffer = new byte[131072]; int read; long total = 0;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > 157286400) throw new InvalidDataException("Установщик Runtime превышает допустимый размер.");
+                        output.Write(buffer, 0, read);
+                    }
+                    if (total < 1024 * 1024) throw new InvalidDataException("Сервер прислал неполный установщик Runtime.");
                 }
-                if (total < 1024 * 1024) throw new InvalidDataException("Сервер прислал неполный установщик Runtime.");
-            }
+                return true;
+            });
         }
 
         internal static void ExtractSafe(string archive, string destination)
