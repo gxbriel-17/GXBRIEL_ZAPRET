@@ -40,6 +40,14 @@ public enum ProbeTargetOutcome
     NotTested
 }
 
+public sealed record ProbePhaseTimings(
+    long StartupMs,
+    long Stage1Ms,
+    long Stage2Ms,
+    long FlowsMs,
+    long StopMs,
+    long TotalMs);
+
 public enum BaselineCheckStatus
 {
     BypassNeeded,
@@ -65,7 +73,8 @@ public sealed record Canonical5ProbeResult(
     ApplicationFlowResult? Flows = null,
     bool CheckUnavailable = false,
     Dictionary<string, string>? TargetDetails = null,
-    IReadOnlyDictionary<string, ProbeTargetOutcome>? TargetOutcomes = null
+    IReadOnlyDictionary<string, ProbeTargetOutcome>? TargetOutcomes = null,
+    ProbePhaseTimings? PhaseTimings = null
 )
 {
     public bool IsInconclusive => !IsWork && (CheckUnavailable ||
@@ -164,10 +173,12 @@ public sealed class Canonical5ProbeService : IDisposable
 
         using var progress = new ProbeProgress(onProgress);
         var sw = Stopwatch.StartNew();
+        long startupMs = 0, stage1Ms = 0, stage2Ms = 0, flowsMs = 0;
         try
         {
             var args = (launchOptions ?? new()).BuildArguments(preset, bypassAll, disableQuic);
             progress.Stage("Запуск стратегии и ожидание готовности движка");
+            var phaseSw = Stopwatch.StartNew();
             await Task.Run(() => _runner.Start(args), ct).ConfigureAwait(false);
             await _runner.WaitReadyAsync(ct).ConfigureAwait(false);
 
@@ -177,6 +188,7 @@ public sealed class Canonical5ProbeService : IDisposable
                 await Task.Run(() => _runner.Start(args), ct).ConfigureAwait(false);
                 await _runner.WaitReadyAsync(ct).ConfigureAwait(false);
             }
+            startupMs = phaseSw.ElapsedMilliseconds;
 
             if (!_runner.IsReady)
             {
@@ -190,7 +202,8 @@ public sealed class Canonical5ProbeService : IDisposable
                     LatencyMs: 0,
                     Probes: probeResults,
                     Summary: Loc.T("Движок не запустился") + ": " + _runner.DiagnosticOutput,
-                    CheckUnavailable: true
+                    CheckUnavailable: true,
+                    PhaseTimings: new ProbePhaseTimings(startupMs, 0, 0, 0, 0, sw.ElapsedMilliseconds)
                 ));
             }
 
@@ -207,6 +220,7 @@ public sealed class Canonical5ProbeService : IDisposable
 
             // --- STAGE 1: Первичный отсев (1 запрос на target, fail-fast при первом подтверждённом отказе) ---
             progress.Stage("Первичный отсев · по 1 запросу на цель");
+            phaseSw.Restart();
             bool stage1Passed = true;
             string? firstFailHost = null;
             object stage1Lock = new();
@@ -284,6 +298,7 @@ public sealed class Canonical5ProbeService : IDisposable
                 }
             }
 
+            stage1Ms = phaseSw.ElapsedMilliseconds;
             ct.ThrowIfCancellationRequested();
 
             if (!stage1Passed || !_runner.IsAlive || !targets.All(t => probeResults.TryGetValue(t, out bool ok) && ok))
@@ -320,12 +335,14 @@ public sealed class Canonical5ProbeService : IDisposable
                     Flows: null,
                     CheckUnavailable: !engineAliveEarly,
                     TargetDetails: targetDetails,
-                    TargetOutcomes: targetOutcomes
+                    TargetOutcomes: targetOutcomes,
+                    PhaseTimings: new ProbePhaseTimings(startupMs, stage1Ms, 0, 0, 0, sw.ElapsedMilliseconds)
                 ));
             }
 
             // --- STAGE 2: Финальное подтверждение WORK (повторные проверки до 3 запросов на цель + потоковые пробы) ---
             progress.Stage("Подтверждение WORK · повторные проверки 2-3");
+            phaseSw.Restart();
             var stage2Tasks = targets.Select(async target =>
             {
                 await sem.WaitAsync(ct).ConfigureAwait(false);
@@ -370,6 +387,7 @@ public sealed class Canonical5ProbeService : IDisposable
             });
 
             await Task.WhenAll(stage2Tasks).ConfigureAwait(false);
+            stage2Ms = phaseSw.ElapsedMilliseconds;
             ct.ThrowIfCancellationRequested();
 
             foreach (var t in targets)
@@ -390,6 +408,7 @@ public sealed class Canonical5ProbeService : IDisposable
             ApplicationFlowResult? flows = null;
             if (isWork && engineAlive && applicationScope.HasValue)
             {
+                phaseSw.Restart();
                 bool ytHasHtml = !targets.Any(t => t.Equals("www.youtube.com", StringComparison.OrdinalIgnoreCase))
                     || (hostAnyOk.TryGetValue("www.youtube.com", out bool ytAny) && ytAny);
                 bool dcHasApiOrGateway = !targets.Any(t => t.Equals("discord.com", StringComparison.OrdinalIgnoreCase)
@@ -490,6 +509,7 @@ public sealed class Canonical5ProbeService : IDisposable
                         break;
                     }
                 }
+                flowsMs = phaseSw.ElapsedMilliseconds;
             }
             sw.Stop();
             // Worst measured request/flow, excluding engine startup and semaphore queue time.
@@ -516,7 +536,8 @@ public sealed class Canonical5ProbeService : IDisposable
                 Summary: summary,
                 Flows: flows,
                 TargetDetails: targetDetails,
-                TargetOutcomes: targetOutcomes
+                TargetOutcomes: targetOutcomes,
+                PhaseTimings: new ProbePhaseTimings(startupMs, stage1Ms, stage2Ms, flowsMs, 200, sw.ElapsedMilliseconds)
             ));
         }
         catch (OperationCanceledException) { throw; }

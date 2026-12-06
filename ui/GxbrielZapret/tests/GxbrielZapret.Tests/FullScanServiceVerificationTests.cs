@@ -404,6 +404,27 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.Equal(ProbeTargetOutcome.NotTested, result.TargetOutcomes!["discord.com"]);
     }
 
+    [Fact]
+    public async Task BaselineOff_DistinguishesNotNeeded_BypassNeeded_AndOffline()
+    {
+        using var notNeededService = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(true),
+            (_, _) => Task.FromResult(Flows(video: true, gateway: true)));
+        var notNeeded = await notNeededService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+        Assert.Equal(BaselineCheckStatus.NotNeeded, notNeeded.Status);
+
+        using var videoBlockedService = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(true),
+            (_, _) => Task.FromResult(Flows(video: false, gateway: true)));
+        var bypassNeeded = await videoBlockedService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+        Assert.Equal(BaselineCheckStatus.BypassNeeded, bypassNeeded.Status);
+
+        var offline = await notNeededService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: false);
+        Assert.Equal(BaselineCheckStatus.NetworkOffline, offline.Status);
+    }
+
     [Theory]
     [InlineData("HTTP 000; ошибка соединения/TLS (35)", ProbeTargetOutcome.TransportError)]
     [InlineData("HTTP 000; тайм-аут (28)", ProbeTargetOutcome.TransientTimeout)]
@@ -437,24 +458,23 @@ public sealed class FullScanServiceVerificationTests : IDisposable
     }
 
     [Fact]
-    public async Task BaselineOff_DistinguishesNotNeeded_BypassNeeded_AndOffline()
+    public async Task EvaluateCandidate_RecordsPerPhaseTimings()
     {
-        using var notNeededService = new Canonical5ProbeService(
-            new FakeRunner(),
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(startupMs: 5),
             (_, _) => Task.FromResult(true),
-            (_, _) => Task.FromResult(Flows(video: true, gateway: true)));
-        var notNeeded = await notNeededService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
-        Assert.Equal(BaselineCheckStatus.NotNeeded, notNeeded.Status);
+            (_, _) => Task.FromResult(Flows()));
 
-        using var videoBlockedService = new Canonical5ProbeService(
-            new FakeRunner(),
-            (_, _) => Task.FromResult(true),
-            (_, _) => Task.FromResult(Flows(video: false, gateway: true)));
-        var bypassNeeded = await videoBlockedService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
-        Assert.Equal(BaselineCheckStatus.BypassNeeded, bypassNeeded.Status);
+        var result = await service.EvaluateCandidateAsync(
+            ReferenceStrategyCatalog.All[0].ToPreset(), null, CancellationToken.None);
 
-        var offline = await notNeededService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: false);
-        Assert.Equal(BaselineCheckStatus.NetworkOffline, offline.Status);
+        Assert.True(result.IsWork);
+        Assert.NotNull(result.PhaseTimings);
+        Assert.True(result.PhaseTimings!.StartupMs >= 0);
+        Assert.True(result.PhaseTimings.Stage1Ms >= 0);
+        Assert.True(result.PhaseTimings.FlowsMs >= 0);
+        Assert.True(result.PhaseTimings.StopMs >= 0);
+        Assert.True(result.PhaseTimings.TotalMs >= result.PhaseTimings.StartupMs);
     }
 
     private sealed class FakeRunner(bool ready = true, int startupMs = 0) : IProbeEngineRunner

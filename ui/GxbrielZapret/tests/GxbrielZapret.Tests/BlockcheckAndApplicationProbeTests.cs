@@ -63,6 +63,8 @@ public sealed class BlockcheckAndApplicationProbeTests
         Assert.True(result.ExitCode == 0, $"exit={result.ExitCode}\n{result.Output}\n{result.Error}\n{result.LogPath}");
         Assert.Contains("BLOCKCHECK2_ENVIRONMENT_OK", result.Output);
         Assert.True(File.Exists(result.LogPath));
+        Assert.True(Blockcheck2Runtime.HasBundledPayload());
+        Assert.True(Blockcheck2Runtime.IsCachedInstalled());
     }
 
     [Fact]

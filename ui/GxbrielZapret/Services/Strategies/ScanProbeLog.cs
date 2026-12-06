@@ -34,6 +34,7 @@ internal static class ScanProbeLog
                     result.CheckUnavailable,
                     Summary = summary.Length > 8192 ? summary[..8192] : summary,
                     result.Probes,
+                    result.PhaseTimings,
                     Video = result.Flows is { } flows ? new
                     {
                         flows.YouTubeVideo.Passed,

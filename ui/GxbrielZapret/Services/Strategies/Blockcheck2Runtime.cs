@@ -12,6 +12,21 @@ public sealed record Blockcheck2Environment(string Root, string Bash, string Scr
 public static class Blockcheck2Runtime
 {
     private static readonly object InstallLock = new();
+    private const string EmbeddedResourceName = "GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip";
+
+    public static bool HasBundledPayload() =>
+        Assembly.GetExecutingAssembly().GetManifestResourceInfo(EmbeddedResourceName) is not null;
+
+    public static bool IsCachedInstalled()
+    {
+        string root = Path.Combine(AppPaths.EngineDir, "blockcheck2");
+        string marker = Path.Combine(root, "payload.sha256");
+        string bash = Path.Combine(root, "cygwin", "bin", "bash.exe");
+        string script = Path.Combine(root, "blockcheck2.sh");
+        return File.Exists(marker) && !string.IsNullOrWhiteSpace(File.ReadAllText(marker)) &&
+               File.Exists(bash) && File.Exists(script);
+    }
+
     public static Blockcheck2Environment EnsureInstalled()
     {
         lock (InstallLock)
@@ -20,26 +35,33 @@ public static class Blockcheck2Runtime
                 throw new IOException(error ?? "Не удалось подготовить движок blockcheck2.");
             EngineValidator.EnsureEngineVerified();
             string root = Path.Combine(AppPaths.EngineDir, "blockcheck2");
-            using var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip")
-                ?? throw new FileNotFoundException("В сборке отсутствует окружение blockcheck2.");
-            string hash = Convert.ToHexString(SHA256.HashData(payload));
-            payload.Position = 0;
             string marker = Path.Combine(root, "payload.sha256");
             string bash = Path.Combine(root, "cygwin", "bin", "bash.exe");
-            using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
-            if (!File.Exists(marker) || File.ReadAllText(marker) != hash ||
-                zip.Entries.Any(entry => !File.Exists(Path.Combine(root, entry.FullName)) || new FileInfo(Path.Combine(root, entry.FullName)).Length != entry.Length))
+            using var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedResourceName);
+            if (payload is null)
             {
-                Directory.CreateDirectory(root);
-                string prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
-                foreach (var entry in zip.Entries)
+                if (!IsCachedInstalled())
+                    throw new FileNotFoundException("Расширенный пакет blockcheck2 отсутствует в облегчённой сборке и не кэширован на диске.");
+            }
+            else
+            {
+                string hash = Convert.ToHexString(SHA256.HashData(payload));
+                payload.Position = 0;
+                using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
+                if (!File.Exists(marker) || File.ReadAllText(marker) != hash ||
+                    zip.Entries.Any(entry => !File.Exists(Path.Combine(root, entry.FullName)) || new FileInfo(Path.Combine(root, entry.FullName)).Length != entry.Length))
                 {
-                    string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
-                    if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Некорректный путь в окружении blockcheck2.");
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    entry.ExtractToFile(target, overwrite: true);
+                    Directory.CreateDirectory(root);
+                    string prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
+                    foreach (var entry in zip.Entries)
+                    {
+                        string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
+                        if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Некорректный путь в окружении blockcheck2.");
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        entry.ExtractToFile(target, overwrite: true);
+                    }
+                    File.WriteAllText(marker, hash);
                 }
-                File.WriteAllText(marker, hash);
             }
 
             // All Cygwin executables share one DLL and process table so upstream kill/wait works.
