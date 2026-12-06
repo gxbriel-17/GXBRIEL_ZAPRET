@@ -217,6 +217,37 @@ public sealed class RiotDiagnosticsService
         }
     }
 
+    private static readonly string[] ActiveGameProcessNames =
+    [
+        "League of Legends",
+        "VALORANT-Win64-Shipping",
+        "FortniteClient-Win64-Shipping"
+    ];
+
+    public static bool IsActiveGameProcessName(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+        string normalized = System.IO.Path.GetFileNameWithoutExtension(processName.Trim());
+        return ActiveGameProcessNames.Any(name => string.Equals(name, normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool IsActiveGameMatchRunning()
+    {
+        try
+        {
+            foreach (string name in ActiveGameProcessNames)
+            {
+                if (System.Diagnostics.Process.GetProcessesByName(name).Length > 0)
+                    return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool IsRiotClientRunning()
     {
         try { return System.Diagnostics.Process.GetProcessesByName("RiotClientUx").Length > 0 || System.Diagnostics.Process.GetProcessesByName("RiotClientServices").Length > 0; }

@@ -1,6 +1,7 @@
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Mvvm;
+using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Strategies;
 
 namespace GxbrielZapret.ViewModels;
@@ -57,12 +58,10 @@ public sealed partial class MainViewModel
     /// <summary>Index of the Стратегии tab.</summary>
     internal const int StrategiesTabIndex = 1;
 
-    /// <summary>The preset the Simple-mode one-click button applies (combined Discord+YouTube).</summary>
+    /// <summary>The preset the Simple-mode one-click button applies (verified WORK only).</summary>
     public Preset? RecommendedPreset =>
         Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets) && p.IsRecommended)
-        ?? Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets))
-        ?? Presets.FirstOrDefault(p => p.IsRecommended)
-        ?? Presets.FirstOrDefault();
+        ?? Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets));
 
     private string _simpleStatus = "";
     public string SimpleStatus
@@ -75,16 +74,55 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void SimpleToggle()
+    internal static bool ShouldStartAutoSelectOnPrimaryToggle(bool isSimpleMode, Preset? bestWork, Preset? selectedPreset)
     {
-        if (IsRunning) { _ = StopEngineSmoothAsync(); SimpleStatus = ""; return; }
-
-        var preset = RecommendedPreset;
-        if (preset is null) { SimpleStatus = Loc.T("Движок ещё не установлен — дождитесь загрузки."); return; }
-        SelectedPreset = preset;
-        SimpleStatus = Loc.T("Стратегия: «{0}»", Loc.T(preset.Name));
-        Start();
+        if (bestWork is not null) return false;
+        if (isSimpleMode) return true;
+        return selectedPreset is null || (selectedPreset.IsBuiltIn && selectedPreset.IsUntested);
     }
+
+    private async Task PrimaryHeroToggleAsync()
+    {
+        if (IsRunning || IsRecoveringEngine)
+        {
+            await StopEngineSmoothAsync();
+            SimpleStatus = "";
+            return;
+        }
+
+        if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning)
+            return;
+
+        if (!_updater.IsEngineInstalled && !AppPaths.TryRestoreBundledEngine(out _))
+        {
+            SimpleStatus = Loc.T("Движок ещё не установлен — дождитесь загрузки.");
+            return;
+        }
+
+        var bestWork = GetBestWorkPreset() ?? RecommendedPreset;
+        if (ShouldStartAutoSelectOnPrimaryToggle(IsSimpleMode, bestWork, SelectedPreset))
+        {
+            SimpleStatus = Loc.T("Подбираю рабочую стратегию для текущей сети…");
+            await RunAutoSelectAsync(showWindow: true);
+            return;
+        }
+
+        if (bestWork is not null && (IsSimpleMode || SelectedPreset is null || (SelectedPreset.IsBuiltIn && !SelectedPreset.IsWorkFor(ActiveProbeTargets))))
+        {
+            SelectedPreset = Presets.FirstOrDefault(p => p.Fingerprint == bestWork.Fingerprint) ?? bestWork;
+        }
+
+        if (SelectedPreset is null)
+        {
+            SimpleStatus = Loc.T("Рабочих стратегий пока нет. Запустите подбор.");
+            return;
+        }
+
+        SimpleStatus = Loc.T("Стратегия: «{0}»", Loc.T(SelectedPreset.Name));
+        await StartAsync();
+    }
+
+    private void SimpleToggle() => _ = PrimaryHeroToggleAsync();
 
     // ---- actionable error modal -------------------------------------------
 

@@ -207,7 +207,9 @@ public class TelegramEngineTests
         string domain = mgr.AllBaseDomains[0];
 
         var route = mgr.GetOrCreateRoute(domain);
-        Assert.Equal(RouteState.Healthy, route.State);
+        Assert.Equal(RouteState.Unknown, route.State);
+        Assert.Equal(0, route.LatencyMs);
+        Assert.False(route.IsVerified);
 
         // 1st 429
         mgr.RecordFailure(domain, "Http429", 429);
@@ -602,5 +604,50 @@ public class TelegramEngineTests
             Assert.NotEmpty(s.TargetName);
             Assert.NotEmpty(s.AttemptedEndpoint);
         }
+    }
+
+    [Fact]
+    public void RouteItem_StartsAsUnknownWithoutFakeBaselineMetrics()
+    {
+        var mgr = new RouteManager();
+        var direct = mgr.GetOrCreateRoute(RouteManager.DirectKey);
+        var front = mgr.GetOrCreateRoute(mgr.AllBaseDomains[0]);
+
+        Assert.Equal(RouteState.Unknown, direct.State);
+        Assert.Equal(RouteState.Unknown, front.State);
+        Assert.Equal(0, direct.LatencyMs);
+        Assert.Equal(0, front.LatencyMs);
+        Assert.Equal(0, direct.TimeToFirstDataMs);
+        Assert.False(direct.IsVerified);
+        Assert.False(front.IsVerified);
+
+        // Zero-byte success cannot verify relay traffic
+        mgr.RecordSuccess(front.Key, latencyMs: 42, ttfbMs: 0, bytesIn: 0, bytesOut: 0);
+        Assert.Equal(RouteState.Healthy, front.State);
+        Assert.Equal(42, front.LatencyMs);
+        Assert.False(front.IsVerified);
+
+        mgr.RecordSuccess(front.Key, latencyMs: 40, ttfbMs: 75, bytesIn: 128, bytesOut: 64);
+        Assert.True(front.IsVerified);
+    }
+
+    [Fact]
+    public void RouteManager_RespectsExternalCoolingPredicateAndPrefersVerifiedRoutes()
+    {
+        var mgr = new RouteManager();
+        string cooledFront = mgr.AllBaseDomains[0];
+        string verifiedFront = mgr.AllBaseDomains[1];
+
+        mgr.RecordSuccess(verifiedFront, latencyMs: 55, ttfbMs: 90, bytesIn: 256, bytesOut: 128);
+
+        var candidates = mgr.GetCandidates(
+            dc: 2,
+            isMedia: true,
+            isRouteCooling: (dc, key, isMedia) => isMedia && key == cooledFront).ToList();
+
+        Assert.Equal(verifiedFront, candidates[0].BaseDomain);
+        int cooledIdx = candidates.FindIndex(c => c.BaseDomain == cooledFront);
+        int directIdx = candidates.FindIndex(c => c.IsDirect);
+        Assert.True(cooledIdx > directIdx, "Cooled front must be deferred behind active routes and direct fallback.");
     }
 }

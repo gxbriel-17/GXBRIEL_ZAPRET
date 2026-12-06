@@ -281,4 +281,34 @@ public sealed class ProductReliabilityRegressionTests
         Assert.False(MainViewModel.ShouldTriggerAutoRescan(true, false, now, now - TimeSpan.FromMinutes(20), cooldown));
         Assert.False(MainViewModel.ShouldTriggerAutoRescan(true, true, now, now - TimeSpan.FromMinutes(5), cooldown));
     }
+
+    [Fact]
+    public void PrimaryToggle_TriggersAutoSelectWhenNoWorkExists_AndSkipsWhenWorkExists()
+    {
+        var untestedBuiltIn = new Preset { Name = "untested", IsBuiltIn = true, Status = "UNTESTED" };
+        var workPreset = new Preset { Name = "verified", IsBuiltIn = true, Status = "WORK" };
+        var userPreset = new Preset { Name = "custom", IsBuiltIn = false, Status = "UNTESTED" };
+
+        Assert.True(MainViewModel.ShouldStartAutoSelectOnPrimaryToggle(isSimpleMode: true, bestWork: null, selectedPreset: untestedBuiltIn));
+        Assert.True(MainViewModel.ShouldStartAutoSelectOnPrimaryToggle(isSimpleMode: true, bestWork: null, selectedPreset: null));
+        Assert.False(MainViewModel.ShouldStartAutoSelectOnPrimaryToggle(isSimpleMode: true, bestWork: workPreset, selectedPreset: untestedBuiltIn));
+        Assert.False(MainViewModel.ShouldStartAutoSelectOnPrimaryToggle(isSimpleMode: false, bestWork: null, selectedPreset: userPreset));
+        Assert.True(MainViewModel.ShouldStartAutoSelectOnPrimaryToggle(isSimpleMode: false, bestWork: null, selectedPreset: untestedBuiltIn));
+    }
+
+    [Fact]
+    public void ActiveGameMatchDetection_ProtectsLoLValorantAndFortniteMatchesOnly()
+    {
+        Assert.True(RiotDiagnosticsService.IsActiveGameProcessName("League of Legends.exe"));
+        Assert.True(RiotDiagnosticsService.IsActiveGameProcessName("League of Legends"));
+        Assert.True(RiotDiagnosticsService.IsActiveGameProcessName("VALORANT-Win64-Shipping.exe"));
+        Assert.True(RiotDiagnosticsService.IsActiveGameProcessName("FortniteClient-Win64-Shipping.exe"));
+
+        Assert.False(RiotDiagnosticsService.IsActiveGameProcessName("LeagueClientUx.exe"));
+        Assert.False(RiotDiagnosticsService.IsActiveGameProcessName("RiotClientServices.exe"));
+        Assert.False(RiotDiagnosticsService.IsActiveGameProcessName("EpicGamesLauncher.exe"));
+
+        Assert.True(MainViewModel.ShouldDeferWatchdogForActiveGame(true));
+        Assert.False(MainViewModel.ShouldDeferWatchdogForActiveGame(false));
+    }
 }

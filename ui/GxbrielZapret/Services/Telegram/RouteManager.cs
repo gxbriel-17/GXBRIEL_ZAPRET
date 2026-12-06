@@ -12,6 +12,7 @@ namespace GxbrielZapret.Services.Telegram;
 /// </summary>
 public enum RouteState
 {
+    Unknown,
     Healthy,
     Degraded,
     Cooldown,
@@ -28,10 +29,10 @@ public sealed class RouteItem
     public bool IsDirect { get; }
     public string BaseDomain { get; }
 
-    public RouteState State { get; internal set; } = RouteState.Healthy;
-    public double HealthScore { get; internal set; } = 80.0;
-    public long LatencyMs { get; internal set; } = 120;
-    public long TimeToFirstDataMs { get; internal set; } = 250;
+    public RouteState State { get; internal set; } = RouteState.Unknown;
+    public double HealthScore { get; internal set; } = 50.0;
+    public long LatencyMs { get; internal set; }
+    public long TimeToFirstDataMs { get; internal set; }
     public int ConsecutiveFailures { get; internal set; }
     public int ConsecutiveSuccesses { get; internal set; }
     public int Http429Count { get; internal set; }
@@ -55,6 +56,7 @@ public sealed class RouteItem
     }
 
     public bool IsCooling => Environment.TickCount64 < CooldownUntilTick;
+    public bool IsVerified => ConsecutiveSuccesses > 0 && TotalBytesIn > 0;
 
     public void RefreshState()
     {
@@ -66,13 +68,17 @@ public sealed class RouteItem
         {
             State = RouteState.Dead;
         }
-        else if (ConsecutiveFailures > 0 || HealthScore < 50.0 || LatencyMs > 800)
+        else if (ConsecutiveFailures > 0 || (ConsecutiveSuccesses > 0 && (HealthScore < 50.0 || LatencyMs > 800)))
         {
             State = RouteState.Degraded;
         }
-        else
+        else if (ConsecutiveSuccesses > 0)
         {
             State = RouteState.Healthy;
+        }
+        else
+        {
+            State = RouteState.Unknown;
         }
     }
 }
@@ -108,20 +114,18 @@ public sealed class RouteManager
     {
         _baseDomains = EncodedFronts.Select(Decode).ToList();
 
-        // Seed Direct route
+        // Seed Direct route as Unknown until verified by a real network relay
         _routes[DirectKey] = new RouteItem(DirectKey, "Direct DC (149.154.167.220)", isDirect: true, baseDomain: "web.telegram.org")
         {
-            HealthScore = 95.0,
-            LatencyMs = 60
+            HealthScore = 60.0
         };
 
-        // Seed Cloudflare front routes
+        // Seed Cloudflare front routes as Unknown until verified
         foreach (string domain in _baseDomains)
         {
             _routes[domain] = new RouteItem(domain, $"CF Worker ({domain})", isDirect: false, baseDomain: domain)
             {
-                HealthScore = 85.0,
-                LatencyMs = 120
+                HealthScore = 50.0
             };
         }
     }
@@ -138,44 +142,57 @@ public sealed class RouteManager
     /// CHAT lane prefers Direct route when healthy, falling back to top Cloudflare fronts.
     /// MEDIA lane prefers healthy Cloudflare fronts spread across workers, falling back to Direct.
     /// </summary>
-    public IEnumerable<RouteItem> GetCandidates(int dc, bool isMedia)
+    public IEnumerable<RouteItem> GetCandidates(int dc, bool isMedia, Func<int, string, bool, bool>? isRouteCooling = null)
     {
         string laneKey = isMedia ? "m" : "c";
         var direct = _routes[DirectKey];
         direct.RefreshState();
+        bool directExternalCooling = isRouteCooling?.Invoke(dc, RouteManager.DirectKey, isMedia) == true;
+        bool directActive = !directExternalCooling && direct.State is RouteState.Healthy or RouteState.Unknown or RouteState.Degraded;
 
         var fronts = _baseDomains
             .Select(d => _routes[d])
             .ToList();
 
         foreach (var f in fronts) f.RefreshState();
+        bool IsFrontCooling(RouteItem f) => f.State is RouteState.Cooldown or RouteState.Dead ||
+            (isRouteCooling?.Invoke(dc, f.BaseDomain, isMedia) == true);
+
+        static int TierRank(RouteItem r) => r.State switch
+        {
+            RouteState.Healthy => 0,
+            RouteState.Unknown => 1,
+            RouteState.Degraded => 2,
+            _ => 3
+        };
 
         // 1. CHAT Lane
         if (!isMedia)
         {
-            // If direct is healthy or degraded, prioritize it
-            if (direct.State is RouteState.Healthy or RouteState.Degraded)
+            // If direct is not cooling/dead, try it first for CHAT
+            if (directActive)
             {
                 yield return direct;
             }
 
-            // Next, ranked healthy fronts
+            // Next: verified Healthy routes first, then Unknown, then Degraded (excluding cooled routes)
             string sticky = _stickyRoute.GetOrAdd($"{dc}|{laneKey}", _ => fronts[Random.Shared.Next(fronts.Count)].Key);
             var rankedFronts = fronts
-                .Where(f => f.State != RouteState.Cooldown && f.State != RouteState.Dead)
-                .OrderByDescending(f => f.Key == sticky ? f.HealthScore + 15.0 : f.HealthScore) // Hysteresis bonus for sticky
+                .Where(f => !IsFrontCooling(f))
+                .OrderBy(TierRank)
+                .ThenByDescending(f => f.Key == sticky ? f.HealthScore + 15.0 : f.HealthScore)
                 .ToList();
 
             foreach (var f in rankedFronts) yield return f;
 
             // Direct as fallback if it was in cooldown
-            if (direct.State is RouteState.Cooldown or RouteState.Dead)
+            if (!directActive)
             {
                 yield return direct;
             }
 
-            // Cooldown fronts last
-            foreach (var f in fronts.Where(f => f.State == RouteState.Cooldown || f.State == RouteState.Dead).OrderByDescending(f => f.HealthScore))
+            // Cooldown/dead fronts last (so complete blackout still has retry candidates)
+            foreach (var f in fronts.Where(IsFrontCooling).OrderByDescending(f => f.HealthScore))
             {
                 yield return f;
             }
@@ -183,18 +200,29 @@ public sealed class RouteManager
         // 2. MEDIA Lane
         else
         {
-            // Filter available fronts
             var availableFronts = fronts
-                .Where(f => f.State != RouteState.Cooldown && f.State != RouteState.Dead)
-                .OrderByDescending(f => f.HealthScore)
+                .Where(f => !IsFrontCooling(f))
+                .OrderBy(TierRank)
+                .ThenByDescending(f => f.HealthScore)
                 .ToList();
 
-            if (availableFronts.Count > 0)
+            var verifiedFronts = availableFronts.Where(f => f.State == RouteState.Healthy).ToList();
+            if (verifiedFronts.Count > 0)
             {
-                int start = (int)((uint)Interlocked.Increment(ref _mediaRoundRobin) % (uint)availableFronts.Count);
-                for (int i = 0; i < availableFronts.Count; i++)
+                int startVerified = (int)((uint)Interlocked.Increment(ref _mediaRoundRobin) % (uint)verifiedFronts.Count);
+                for (int i = 0; i < verifiedFronts.Count; i++)
                 {
-                    yield return availableFronts[(start + i) % availableFronts.Count];
+                    yield return verifiedFronts[(startVerified + i) % verifiedFronts.Count];
+                }
+            }
+
+            var unverifiedFronts = availableFronts.Where(f => f.State != RouteState.Healthy).ToList();
+            if (unverifiedFronts.Count > 0)
+            {
+                int startUnverified = (int)((uint)Interlocked.Increment(ref _mediaRoundRobin) % (uint)unverifiedFronts.Count);
+                for (int i = 0; i < unverifiedFronts.Count; i++)
+                {
+                    yield return unverifiedFronts[(startUnverified + i) % unverifiedFronts.Count];
                 }
             }
 
@@ -202,7 +230,7 @@ public sealed class RouteManager
             yield return direct;
 
             // Cooldown fronts if everything else failed
-            foreach (var f in fronts.Where(f => f.State == RouteState.Cooldown || f.State == RouteState.Dead).OrderByDescending(f => f.HealthScore))
+            foreach (var f in fronts.Where(IsFrontCooling).OrderByDescending(f => f.HealthScore))
             {
                 yield return f;
             }
@@ -227,9 +255,13 @@ public sealed class RouteManager
                     var r = await TgWebSocket.ConnectAsync(ip, domain, timeout, sni: domain, ct: ct);
                     if (r.Ok)
                     {
+                        bool relayOk = await TgProxyProto.ProbeRelayAsync(r.Ws!, dc, ct);
                         await r.Ws!.CloseAsync();
-                        long lat = Environment.TickCount64 - start;
-                        return (route, ok: true, latency: lat);
+                        if (relayOk)
+                        {
+                            long lat = Environment.TickCount64 - start;
+                            return (route, ok: true, latency: lat);
+                        }
                     }
                 }
                 else
@@ -242,9 +274,13 @@ public sealed class RouteManager
                     var r = await TgWebSocket.ConnectAsync(host, domain, timeout, sni: domain, ct: ct);
                     if (r.Ok)
                     {
+                        bool relayOk = await TgProxyProto.ProbeRelayAsync(r.Ws!, dc, ct);
                         await r.Ws!.CloseAsync();
-                        long lat = Environment.TickCount64 - start;
-                        return (route, ok: true, latency: lat);
+                        if (relayOk)
+                        {
+                            long lat = Environment.TickCount64 - start;
+                            return (route, ok: true, latency: lat);
+                        }
                     }
                 }
             }
@@ -280,16 +316,15 @@ public sealed class RouteManager
 
             if (latencyMs > 0)
             {
-                // EWMA smoothing for latency (70% old + 30% new)
-                route.LatencyMs = (long)(route.LatencyMs * 0.7 + latencyMs * 0.3);
+                route.LatencyMs = route.LatencyMs <= 0 ? latencyMs : (long)(route.LatencyMs * 0.7 + latencyMs * 0.3);
             }
             if (ttfbMs > 0)
             {
-                route.TimeToFirstDataMs = (long)(route.TimeToFirstDataMs * 0.7 + ttfbMs * 0.3);
+                route.TimeToFirstDataMs = route.TimeToFirstDataMs <= 0 ? ttfbMs : (long)(route.TimeToFirstDataMs * 0.7 + ttfbMs * 0.3);
             }
 
-            // Health score recovery (+5 per success, up to 100)
-            route.HealthScore = Math.Min(100.0, route.HealthScore + 5.0);
+            // Recover health score meaningfully after verified relay (starts from 85+ when previously Unknown)
+            route.HealthScore = Math.Min(100.0, Math.Max(85.0, route.HealthScore + 10.0));
             route.CooldownUntilTick = 0;
             route.RefreshState();
         }

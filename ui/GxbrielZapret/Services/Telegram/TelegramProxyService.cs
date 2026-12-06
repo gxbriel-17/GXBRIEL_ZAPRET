@@ -334,7 +334,8 @@ public sealed class TelegramProxyService : IDisposable
             LogDetail(Loc.T("[tg-proxy] #{0} DC{1} {2}: открыто через {3}",
                 id, dcKey, LaneName(isMedia), up.Value.FrontId ?? Loc.T("прямой IP")));
 
-            var outcome = await BridgeAsync(stream, ws, ctx, splitter, dcKey, id, isMedia, ct);
+            string routeKey = up.Value.FrontId ?? RouteManager.DirectKey;
+            var outcome = await BridgeAsync(stream, ws, ctx, splitter, dcKey, id, isMedia, routeKey, up.Value.ConnectLatencyMs, ct);
             if (up.Value.FrontId is { } frontId)
             {
                 if (outcome == BridgeOutcome.DeadFront)
@@ -342,6 +343,12 @@ public sealed class TelegramProxyService : IDisposable
                     _routeManager.RecordFailure(frontId, "DeadFront");
                     _balancer.MarkBad(dcKey, frontId, isMedia: isMedia);
                     _loggedFirstSuccess = false; // let the next working path re-announce success
+                    if (!_routeManager.GetAllRoutes().Any(r => r.IsVerified && r.State == RouteState.Healthy) &&
+                        HealthState == TelegramProxyHealthState.BridgeVerified)
+                    {
+                        HealthState = TelegramProxyHealthState.LocalListening;
+                        StateChanged?.Invoke();
+                    }
                     LogLine?.Invoke(Loc.T("[tg-proxy] DC{0}: {1} не доводит трафик до Telegram — исключаю на время", dcKey, frontId));
                 }
                 else if (outcome == BridgeOutcome.FlakyDeath)
@@ -385,14 +392,14 @@ public sealed class TelegramProxyService : IDisposable
     /// <summary>Open the upstream over the direct DC IP or a Cloudflare-fronted domain (resolved via DoH,
     /// OS resolver second). Logs the first successful path once, and a human-readable cause on total
     /// failure so a blocked user sees whether it's DNS, IP or TLS.</summary>
-    private async Task<(TgWebSocket Ws, string? FrontId)?> ConnectUpstreamAsync(int dc, bool isMedia, CancellationToken ct)
+    private async Task<(TgWebSocket Ws, string? FrontId, long ConnectLatencyMs)?> ConnectUpstreamAsync(int dc, bool isMedia, CancellationToken ct)
     {
         var timeout = TimeSpan.FromSeconds(8);
         int attempts = 0;
         var fails = new List<string>();
 
-        // Iterate through ranked candidate routes from RouteManager
-        foreach (var route in _routeManager.GetCandidates(dc, isMedia))
+        // Iterate through ranked candidate routes synchronized with CfProxyBalancer cooldowns
+        foreach (var route in _routeManager.GetCandidates(dc, isMedia, _balancer.IsCooling))
         {
             if (attempts >= MaxUpstreamAttempts) break;
 
@@ -416,8 +423,7 @@ public sealed class TelegramProxyService : IDisposable
                         if (r.Ok)
                         {
                             _balancer.EndDirect(dc, ticket, ok: true);
-                            _routeManager.RecordSuccess(route.Key, lat, 0, 0, 0);
-                            return LogSuccess(dc, $"{ip} ({domain})", r.Ws!, null);
+                            return LogSuccess(dc, $"{ip} ({domain})", r.Ws!, null, lat);
                         }
                         fails.Add($"{domain}: {StageText(r)}");
                         if (r.Stage == WsStage.Tcp) break; // Direct IP is blocked on TCP — skip remaining domain attempts on this IP
@@ -447,6 +453,7 @@ public sealed class TelegramProxyService : IDisposable
                     string? osIp = await TryOsResolveAsync(domain, ct);
                     if (osIp is null)
                     {
+                        _balancer.MarkBad(dc, route.BaseDomain, FrontFailCooldownMs, isMedia);
                         _routeManager.RecordFailure(route.Key, "DnsFail");
                         fails.Add(Loc.T("{0}: DNS не резолвится", domain));
                         continue;
@@ -459,8 +466,7 @@ public sealed class TelegramProxyService : IDisposable
                 long lat = Environment.TickCount64 - start;
                 if (r.Ok)
                 {
-                    _routeManager.RecordSuccess(route.Key, lat, 0, 0, 0);
-                    return LogSuccess(dc, $"{domain} ({via})", r.Ws!, route.BaseDomain);
+                    return LogSuccess(dc, $"{domain} ({via})", r.Ws!, route.BaseDomain, lat);
                 }
 
                 _balancer.MarkBad(dc, route.BaseDomain, r.Status == 429 ? 45_000 : FrontFailCooldownMs, isMedia);
@@ -474,7 +480,7 @@ public sealed class TelegramProxyService : IDisposable
         return null;
     }
 
-    private (TgWebSocket Ws, string? FrontId) LogSuccess(int dc, string via, TgWebSocket ws, string? frontId)
+    private (TgWebSocket Ws, string? FrontId, long ConnectLatencyMs) LogSuccess(int dc, string via, TgWebSocket ws, string? frontId, long connectLatencyMs)
     {
         if (!_loggedFirstSuccess)
         {
@@ -483,7 +489,7 @@ public sealed class TelegramProxyService : IDisposable
             // logs "поток пошёл" on the first real answer, or the front is blacklisted as not-relaying.
             LogLine?.Invoke(Loc.T("[tg-proxy] канал до Telegram открыт (DC{0} через {1}) — проверяю поток", dc, via));
         }
-        return (ws, frontId);
+        return (ws, frontId, connectLatencyMs);
     }
 
     private static string StageText(WsResult r) => r.Stage switch
@@ -683,6 +689,8 @@ public sealed class TelegramProxyService : IDisposable
                 else
                 {
                     failCount++;
+                    _routeManager.RecordFailure(baseDomain, "DeadFront");
+                    _balancer.MarkBad(2, baseDomain, isMedia: false);
                     step.OutcomeSummary = "WS 101 OK, но Telegram не ответил resPQ";
                     LogLine?.Invoke(Loc.T("[tg-proxy] Фронт {0} ({1}): WebSocket открылся, но Telegram не ответил", domain, host));
                 }
@@ -860,7 +868,7 @@ public sealed class TelegramProxyService : IDisposable
     /// <see cref="BridgeOutcome.FlakyDeath"/> (relayed but the upstream dropped it almost instantly), or
     /// <see cref="BridgeOutcome.Ok"/> — the caller cools the front down accordingly.</returns>
     private async Task<BridgeOutcome> BridgeAsync(NetworkStream client, TgWebSocket ws, CryptoCtx ctx,
-        MsgSplitter splitter, int dc, int id, bool isMedia, CancellationToken outerCt)
+        MsgSplitter splitter, int dc, int id, bool isMedia, string routeKey, long connectLatencyMs, CancellationToken outerCt)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(outerCt);
         CancellationToken ct = linked.Token;
@@ -915,15 +923,16 @@ public sealed class TelegramProxyService : IDisposable
                 {
                     byte[]? data = await ws.RecvAsync(ct);
                     if (data is null) { EndedBy(Loc.T("Telegram закрыл канал")); break; }
-                    if (Interlocked.Exchange(ref tgResponded, 1) == 0)
+                    if (data.Length > 0 && Interlocked.Exchange(ref tgResponded, 1) == 0)
                     {
+                        long spoke = Volatile.Read(ref clientSpokeAt);
+                        long ttfb = spoke > 0 ? Environment.TickCount64 - spoke : 0;
+                        _routeManager.RecordSuccess(routeKey, connectLatencyMs, ttfb, data.Length, 0);
                         if (HealthState != TelegramProxyHealthState.BridgeVerified)
                         {
                             HealthState = TelegramProxyHealthState.BridgeVerified;
                             StateChanged?.Invoke();
                         }
-                        long spoke = Volatile.Read(ref clientSpokeAt);
-                        long ttfb = spoke > 0 ? Environment.TickCount64 - spoke : 0;
                         LogDetail(Loc.T("[tg-proxy] #{0} DC{1}: трафик пошёл (TTFB: {2} мс)", id, dc, ttfb));
                     }
                     Volatile.Write(ref lastActivity, Environment.TickCount64);
@@ -1010,7 +1019,7 @@ public sealed class TelegramProxyService : IDisposable
         // Stopping the proxy kills every bridge at once; without this guard those look exactly like an
         // upstream that drops connections instantly, and Stop would blacklist a pile of healthy fronts.
         if (stopping) return BridgeOutcome.Ok;
-        if (deadFront) return BridgeOutcome.DeadFront;
+        if (deadFront || (!relayed && Volatile.Read(ref clientSpokeAt) != 0)) return BridgeOutcome.DeadFront;
         // Relayed, lived < FlakyDeathMs, and the CLIENT didn't close it → the upstream dropped it fast.
         if (relayed && Volatile.Read(ref clientClosed) == 0 && lifeMs < FlakyDeathMs) return BridgeOutcome.FlakyDeath;
         return BridgeOutcome.Ok;

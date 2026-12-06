@@ -296,12 +296,34 @@ public sealed partial class MainViewModel
             NetworkReachabilityText = Loc.T("Не проверено");
         }
         OnPropertyChanged(nameof(NetworkHealthSummaryText));
+
+        if (_pendingWatchdogRecoveryAfterGame && !RiotDiagnosticsService.IsActiveGameMatchRunning())
+        {
+            if (snap.IsHealthyFor(SelectedAutoScope))
+            {
+                _pendingWatchdogRecoveryAfterGame = false;
+                AppendLog(Loc.T("[Watchdog] Игровой матч завершён; связь в порядке, отложенное переключение не требуется."));
+            }
+            else if (snap.IsConclusiveFor(SelectedAutoScope) &&
+                     Settings.AutoHeal && State == EngineState.Running && !IsAutoRunning && !IsTransitioning && !IsTestingSelectedPreset)
+            {
+                _pendingWatchdogRecoveryAfterGame = false;
+                AppendLog(Loc.T("[Watchdog] Игровой матч завершён — выполняю отложенное переключение стратегии…"));
+                _ = HandleActiveStrategyFailureAsync();
+            }
+        }
     }
 
     private void OnWatchdogDegradedTriggered()
     {
         if (!Settings.AutoHeal || State != EngineState.Running || IsAutoRunning || IsTransitioning ||
             IsTestingSelectedPreset || IsProfileVerifying || IsAutoSelecting) return;
+
+        if (ShouldDeferWatchdogForActiveGame(RiotDiagnosticsService.IsActiveGameMatchRunning()))
+        {
+            _ = HandleActiveStrategyFailureAsync();
+            return;
+        }
 
         AppendLog(Loc.T("[Watchdog] Обнаружено падение связности целевых сервисов. WORK-пул не изменяю; пробую переключиться на другую рабочую стратегию…"));
         Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Watchdog: связь просела, пробую другую рабочую стратегию без изменения WORK-пула…"));

@@ -24,6 +24,7 @@ public sealed partial class MainViewModel
     private static readonly TimeSpan WatchdogStrategyCooldown = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan WatchdogAutoRescanCooldown = TimeSpan.FromMinutes(15);
     private DateTime _lastWatchdogAutoScanUtc = DateTime.MinValue;
+    private bool _pendingWatchdogRecoveryAfterGame;
     private bool _isBlockcheckSession;
     public bool IsBlockcheckSession
     {
@@ -442,6 +443,25 @@ public sealed partial class MainViewModel
             }
 
             using var probeSvc = new Canonical5ProbeService();
+            if (stopOnFirstPerfect)
+            {
+                SetAutoStatus(Loc.T("Базовая проверка сети без обхода…"));
+                var baseline = await probeSvc.MeasureBaselineOffAsync(scope, _autoCts.Token, CreateProbeProgress());
+                AppendLog($"[Baseline OFF] {baseline.Status}: {baseline.Summary}");
+                if (baseline.Status == BaselineCheckStatus.NetworkOffline)
+                {
+                    SetAutoStatus(baseline.Summary);
+                    Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
+                    return;
+                }
+                if (baseline.Status == BaselineCheckStatus.NotNeeded)
+                {
+                    SetAutoStatus(baseline.Summary);
+                    SimpleStatus = Loc.T("Обход не требуется — сервисы уже работают");
+                    Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
+                    return;
+                }
+            }
             var scanWatch = System.Diagnostics.Stopwatch.StartNew();
 
             int? firstWorkIndex = null;
@@ -825,6 +845,18 @@ public sealed partial class MainViewModel
         await Task.Yield();
         if (!Settings.AutoHeal || !IsRunning || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning) return;
 
+        if (ShouldDeferWatchdogForActiveGame(RiotDiagnosticsService.IsActiveGameMatchRunning()))
+        {
+            if (!_pendingWatchdogRecoveryAfterGame)
+            {
+                _pendingWatchdogRecoveryAfterGame = true;
+                AppendLog(Loc.T("[Watchdog] Обнаружен активный игровой матч (LoL/Valorant/Fortnite) — смена стратегии и переподбор отложены до завершения игры."));
+                Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Идёт игровой матч — автопереключение обхода отложено до окончания игры."));
+            }
+            return;
+        }
+
+        _pendingWatchdogRecoveryAfterGame = false;
         var currentFp = (RunningPreset ?? _engine.ActivePreset)?.Fingerprint;
         string networkKey = (NetworkFingerprint.Current() ?? "default") + "|" + SelectedAutoScope;
         if (!string.IsNullOrWhiteSpace(currentFp))
@@ -860,6 +892,8 @@ public sealed partial class MainViewModel
             SetAutoStatus(Loc.T("Все альтернативы временно проверены. Если связь не восстановилась, запустите быстрый подбор вручную."));
         }
     }
+
+    internal static bool ShouldDeferWatchdogForActiveGame(bool isActiveGameRunning) => isActiveGameRunning;
 
     internal static bool ShouldTriggerAutoRescan(
         bool autoHeal,

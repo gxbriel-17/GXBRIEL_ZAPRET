@@ -379,6 +379,52 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.DoesNotContain(segment, a => a.StartsWith("--hostlist=", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task FailFastSkippedTargetsAreMarkedNotTestedInsteadOfConfirmedFail()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(),
+            async (host, ct) =>
+            {
+                if (host == "www.youtube.com") return false;
+                await Task.Delay(500, ct);
+                return true;
+            },
+            (_, _) => Task.FromResult(Flows()));
+
+        var result = await service.EvaluateCandidateAsync(
+            ReferenceStrategyCatalog.All[0].ToPreset(),
+            null,
+            CancellationToken.None,
+            targets: new[] { "www.youtube.com", "discord.com" });
+
+        Assert.False(result.IsWork);
+        Assert.NotNull(result.TargetOutcomes);
+        Assert.Equal(ProbeTargetOutcome.ConfirmedFail, result.TargetOutcomes!["www.youtube.com"]);
+        Assert.Equal(ProbeTargetOutcome.NotTested, result.TargetOutcomes!["discord.com"]);
+    }
+
+    [Fact]
+    public async Task BaselineOff_DistinguishesNotNeeded_BypassNeeded_AndOffline()
+    {
+        using var notNeededService = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(true),
+            (_, _) => Task.FromResult(Flows(video: true, gateway: true)));
+        var notNeeded = await notNeededService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+        Assert.Equal(BaselineCheckStatus.NotNeeded, notNeeded.Status);
+
+        using var videoBlockedService = new Canonical5ProbeService(
+            new FakeRunner(),
+            (_, _) => Task.FromResult(true),
+            (_, _) => Task.FromResult(Flows(video: false, gateway: true)));
+        var bypassNeeded = await videoBlockedService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: true);
+        Assert.Equal(BaselineCheckStatus.BypassNeeded, bypassNeeded.Status);
+
+        var offline = await notNeededService.MeasureBaselineOffAsync(AutoScope.Both, CancellationToken.None, null, networkAvailableOverride: false);
+        Assert.Equal(BaselineCheckStatus.NetworkOffline, offline.Status);
+    }
+
     private sealed class FakeRunner(bool ready = true, int startupMs = 0) : IProbeEngineRunner
     {
         public bool IsAlive { get; private set; }

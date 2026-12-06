@@ -136,20 +136,23 @@ public sealed partial class MainViewModel
         else
         {
             var routes = _tgProxy.Routes.GetAllRoutes();
-            bool hasSuccess = routes.Any(r => r.ConsecutiveSuccesses > 0 && r.State == RouteState.Healthy);
+            var verifiedWindow = TimeSpan.FromMinutes(15);
+            bool hasFreshVerifiedTraffic = _tgProxy.HealthState == TelegramProxyHealthState.BridgeVerified &&
+                routes.Any(r => r.IsVerified && r.State == RouteState.Healthy &&
+                    r.LastSuccessUtc != DateTime.MinValue && (DateTime.UtcNow - r.LastSuccessUtc) < verifiedWindow);
             bool allDead = routes.Count > 0 && routes.All(r => r.State == RouteState.Dead || r.IsCooling);
 
             if (allDead)
             {
                 TelegramProxyStatus = Loc.T("Ошибка: нет доступных upstream-маршрутов Telegram.");
             }
-            else if (hasSuccess)
+            else if (hasFreshVerifiedTraffic)
             {
                 TelegramProxyStatus = Loc.T("Прокси Telegram активен (upstream подтверждён).");
             }
             else
             {
-                TelegramProxyStatus = Loc.T("Прокси запущен локально. Ожидание подключения Telegram…");
+                TelegramProxyStatus = Loc.T("Прокси запущен локально. Ожидание трафика или проверки Telegram…");
             }
         }
 
@@ -172,7 +175,7 @@ public sealed partial class MainViewModel
         {
             if (!_tgProxy.IsRunning) return "—";
             var routes = _tgProxy.Routes.GetAllRoutes();
-            var successfulRoutes = routes.Where(r => r.ConsecutiveSuccesses > 0 && r.LatencyMs > 0).ToList();
+            var successfulRoutes = routes.Where(r => r.IsVerified && r.LatencyMs > 0).ToList();
             if (successfulRoutes.Count == 0) return "—";
             var minLat = successfulRoutes.Select(r => r.LatencyMs).Min();
             return $"{minLat} ms";
@@ -214,7 +217,11 @@ public sealed partial class MainViewModel
 
         RefreshTelegramProxyStatus();
         OnPropertyChanged(nameof(IsTelegramProxyRunning));
-        SimpleStatus = _tgProxy.IsRunning ? Loc.T("Прокси Telegram запущен.") : Loc.T("Прокси Telegram остановлен.");
+        SimpleStatus = !_tgProxy.IsRunning
+            ? Loc.T("Прокси Telegram остановлен.")
+            : _tgProxy.HealthState == TelegramProxyHealthState.BridgeVerified
+                ? Loc.T("Прокси Telegram активен (трафик подтверждён).")
+                : Loc.T("Прокси Telegram слушает локально (ожидание трафика…).");
     }
 
     public IReadOnlyCollection<RouteItem> TelegramRoutes => _tgProxy.Routes.GetAllRoutes();

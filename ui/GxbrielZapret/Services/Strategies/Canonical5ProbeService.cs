@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
@@ -29,6 +30,28 @@ public sealed record ProbeLaunchOptions(string? HostlistPath = null, bool GameFi
     }
 }
 
+public enum ProbeTargetOutcome
+{
+    Pass,
+    ConfirmedFail,
+    TransientTimeout,
+    NetworkOffline,
+    NotTested
+}
+
+public enum BaselineCheckStatus
+{
+    BypassNeeded,
+    NotNeeded,
+    NetworkOffline,
+    Unavailable
+}
+
+public sealed record BaselineCheckResult(
+    BaselineCheckStatus Status,
+    string Summary,
+    ApplicationFlowResult? Flows = null);
+
 public sealed record Canonical5ProbeResult(
     string StrategyName,
     string StrategyId,
@@ -40,7 +63,8 @@ public sealed record Canonical5ProbeResult(
     string Summary,
     ApplicationFlowResult? Flows = null,
     bool CheckUnavailable = false,
-    Dictionary<string, string>? TargetDetails = null
+    Dictionary<string, string>? TargetDetails = null,
+    IReadOnlyDictionary<string, ProbeTargetOutcome>? TargetOutcomes = null
 )
 {
     public bool IsInconclusive => !IsWork && (CheckUnavailable || TotalCount > 0 && PassCount == TotalCount &&
@@ -161,7 +185,12 @@ public sealed class Canonical5ProbeService : IDisposable
             var durations = new List<long>();
             var hostAnyOk = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var targetAttempts = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var t in targets) targetAttempts[t] = new List<string>();
+            var targetOutcomes = new Dictionary<string, ProbeTargetOutcome>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in targets)
+            {
+                targetAttempts[t] = new List<string>();
+                targetOutcomes[t] = ProbeTargetOutcome.NotTested;
+            }
 
             // --- STAGE 1: Первичный отсев (1 запрос на target, fail-fast при первом подтверждённом отказе) ---
             progress.Stage("Первичный отсев · по 1 запросу на цель");
@@ -201,6 +230,9 @@ public sealed class Canonical5ProbeService : IDisposable
                         {
                             probeResults[target] = stepOk;
                             hostAnyOk[target] = stepOk;
+                            targetOutcomes[target] = stepOk
+                                ? ProbeTargetOutcome.Pass
+                                : ClassifyFailureOutcome(evidence.Detail);
                             targetAttempts[target].Add($"1/3: {evidence.Detail} ({timer.ElapsedMilliseconds} ms)");
                             if (!stepOk)
                             {
@@ -216,6 +248,7 @@ public sealed class Canonical5ProbeService : IDisposable
                         // Canceled by fail-fast because another target confirmed failure
                         lock (stage1Lock)
                         {
+                            targetOutcomes[target] = ProbeTargetOutcome.NotTested;
                             targetAttempts[target].Add($"пропущен (fail-fast отсев после отказа на {firstFailHost ?? "другом хосте"})");
                         }
                     }
@@ -270,7 +303,8 @@ public sealed class Canonical5ProbeService : IDisposable
                     Summary: earlySummary,
                     Flows: null,
                     CheckUnavailable: !engineAliveEarly,
-                    TargetDetails: targetDetails
+                    TargetDetails: targetDetails,
+                    TargetOutcomes: targetOutcomes
                 ));
             }
 
@@ -298,11 +332,17 @@ public sealed class Canonical5ProbeService : IDisposable
                         {
                             targetAttempts[target].Add($"{attempt + 1}/3: {evidence.Detail} ({timer.ElapsedMilliseconds} ms)");
                         }
+                        if (!stepOk)
+                        {
+                            lock (targetOutcomes) targetOutcomes[target] = ClassifyFailureOutcome(evidence.Detail);
+                            break;
+                        }
                     }
                     lock (probeResults)
                     {
                         probeResults[target] = ok;
                         hostAnyOk[target] = anyOk;
+                        if (ok) targetOutcomes[target] = ProbeTargetOutcome.Pass;
                     }
                     onHostProbed?.Invoke(target, ok);
                     return ok;
@@ -378,17 +418,29 @@ public sealed class Canonical5ProbeService : IDisposable
 
                         bool runYt = needYt && ytHasHtml && !ytStopped;
                         bool runDc = needDc && dcHasApiOrGateway && !dcStopped;
+
+                        async Task<FlowEvidence> RunYouTubeVerifiedFlowAsync()
+                        {
+                            if (attempt == 0)
+                            {
+                                var app = await YouTubeApplicationProbe.CheckAsync(ct).ConfigureAwait(false);
+                                if (!app.Ok)
+                                    return new FlowEvidence(false, app.Details);
+                            }
+                            return (await ApplicationFlowProbe.CheckAsync(AutoScope.YouTube, session, ct, progress.Update).ConfigureAwait(false)).YouTubeVideo;
+                        }
+
                         if (runYt && runDc)
                         {
-                            var ytTask = ApplicationFlowProbe.CheckAsync(AutoScope.YouTube, session, ct, progress.Update);
+                            var ytTask = RunYouTubeVerifiedFlowAsync();
                             var dcTask = ApplicationFlowProbe.CheckAsync(AutoScope.Discord, session, ct, progress.Update);
                             await Task.WhenAll(ytTask, dcTask).ConfigureAwait(false);
-                            ytEv = (await ytTask.ConfigureAwait(false)).YouTubeVideo;
+                            ytEv = await ytTask.ConfigureAwait(false);
                             dcEv = (await dcTask.ConfigureAwait(false)).DiscordGateway;
                         }
                         else if (runYt)
                         {
-                            ytEv = (await ApplicationFlowProbe.CheckAsync(AutoScope.YouTube, session, ct, progress.Update).ConfigureAwait(false)).YouTubeVideo;
+                            ytEv = await RunYouTubeVerifiedFlowAsync().ConfigureAwait(false);
                         }
                         else if (runDc)
                         {
@@ -447,7 +499,8 @@ public sealed class Canonical5ProbeService : IDisposable
                 Probes: probeResults,
                 Summary: summary,
                 Flows: flows,
-                TargetDetails: targetDetails
+                TargetDetails: targetDetails,
+                TargetOutcomes: targetOutcomes
             ));
         }
         catch (OperationCanceledException) { throw; }
@@ -479,16 +532,55 @@ public sealed class Canonical5ProbeService : IDisposable
         return result;
     }
 
+    internal static ProbeTargetOutcome ClassifyFailureOutcome(string detail, bool? isNetworkOnline = null)
+    {
+        if (!(isNetworkOnline ?? NetworkInterface.GetIsNetworkAvailable()))
+            return ProbeTargetOutcome.NetworkOffline;
+        if (detail.Contains("тайм-аут", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("(28)", StringComparison.Ordinal))
+            return ProbeTargetOutcome.TransientTimeout;
+        return ProbeTargetOutcome.ConfirmedFail;
+    }
+
+    public Task<BaselineCheckResult> MeasureBaselineOffAsync(AutoScope scope, CancellationToken ct, Action<string>? onProgress = null)
+        => MeasureBaselineOffAsync(scope, ct, onProgress, networkAvailableOverride: null);
+
+    internal async Task<BaselineCheckResult> MeasureBaselineOffAsync(AutoScope scope, CancellationToken ct, Action<string>? onProgress, bool? networkAvailableOverride)
+    {
+        if (!(networkAvailableOverride ?? NetworkInterface.GetIsNetworkAvailable()))
+            return new BaselineCheckResult(BaselineCheckStatus.NetworkOffline, Loc.T("Нет подключения к сети (оффлайн). Проверьте Wi-Fi или кабель."));
+
+        try
+        {
+            var targets = scope.GoalHosts();
+            onProgress?.Invoke(Loc.T("Базовая проверка без обхода (OFF)…"));
+            var hostTasks = targets.Select(t => _probeTarget(t, ct)).ToArray();
+            var hostResults = await Task.WhenAll(hostTasks).ConfigureAwait(false);
+            if (!hostResults.All(r => r.Passed == true))
+                return new BaselineCheckResult(BaselineCheckStatus.BypassNeeded, Loc.T("Без обхода часть целей недоступна — нужен подбор стратегии."));
+
+            var flows = await _probeFlows(scope, ct).ConfigureAwait(false);
+            if (flows.Passes(scope))
+                return new BaselineCheckResult(
+                    BaselineCheckStatus.NotNeeded,
+                    Loc.T("Выбранные сервисы (включая видео/Gateway) уже работают напрямую без обхода (NOT_NEEDED)."),
+                    flows);
+
+            return new BaselineCheckResult(BaselineCheckStatus.BypassNeeded, Loc.T("Без обхода поток не проходит — запускаю подбор стратегии."), flows);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            return new BaselineCheckResult(BaselineCheckStatus.Unavailable, ex.Message);
+        }
+    }
+
     public static async Task<bool> ProbeTargetAsync(string target, CancellationToken ct)
         => (await ProbeTargetWithDetailAsync(target, ct).ConfigureAwait(false)).Passed == true;
 
     private static async Task<FlowEvidence> ProbeTargetWithDetailAsync(string target, CancellationToken ct)
     {
-        if (target.Equals("www.youtube.com", StringComparison.OrdinalIgnoreCase))
-        {
-            var application = await YouTubeApplicationProbe.CheckAsync(ct).ConfigureAwait(false);
-            return new(application.Ok, application.Details);
-        }
         var (ok, code, exitCode) = await NetProbe.RunCurlAsync(NetProbe.HostToUrl(target), null, ct).ConfigureAwait(false);
         string detail = exitCode switch { 0 => "ответ получен", 28 => "тайм-аут", 35 => "ошибка соединения/TLS", _ => "ошибка транспорта" };
         return new(ok && IsExpectedTargetResponse(target, code), $"HTTP {code}; {detail} ({exitCode})");

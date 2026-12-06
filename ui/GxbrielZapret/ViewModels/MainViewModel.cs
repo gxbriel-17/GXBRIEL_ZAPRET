@@ -99,8 +99,8 @@ public sealed partial class MainViewModel : ObservableObject
         StartCommand = new RelayCommand(async _ => await StartAsync(), _ => CanStart);
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
         StopCommand = new RelayCommand(async _ => await StopEngineSmoothAsync(), _ => CanStop);
-        ToggleCommand = new RelayCommand(async _ => { if (IsRunning || IsRecoveringEngine) await StopEngineSmoothAsync(); else await StartAsync(); },
-                                         _ => !IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart));
+        ToggleCommand = new RelayCommand(async _ => await PrimaryHeroToggleAsync(),
+                                         _ => !IsDownloadingEngine && !IsTransitioning && !IsAutoSelecting && (IsRunning || IsRecoveringEngine || CanStart));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
         ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
