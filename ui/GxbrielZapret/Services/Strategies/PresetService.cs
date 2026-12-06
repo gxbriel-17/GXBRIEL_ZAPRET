@@ -382,17 +382,44 @@ public sealed class PresetService
         long latencyMs,
         string networkFingerprint,
         ApplicationFlowResult? flows = null,
-        string? optionsKey = null)
+        string? optionsKey = null,
+        int? successfulRepeats = null,
+        int? repeatCount = null,
+        double? medianVideoMbps = null)
     {
         lock (_lock)
         {
             if (p.BoundNetworkFingerprint is not null)
                 throw new InvalidOperationException("Для сетевого профиля требуется полная проверка сервисов.");
+
+            int resolvedSuccess = successfulRepeats ?? (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+            int resolvedRepeatCount = repeatCount ?? 1;
+            string id = p.ReferenceId ?? p.Fingerprint;
+            if (successfulRepeats is null && repeatCount is null &&
+                string.Equals(status, "INCONCLUSIVE", StringComparison.OrdinalIgnoreCase) &&
+                p.IsWork && p.SuccessfulRepeats >= 2)
+            {
+                (status, reason, resolvedSuccess, resolvedRepeatCount) = FinalistStabilityService.ApplyInconclusiveCheck(
+                    p.Status, p.Reason, p.SuccessfulRepeats, p.RepeatCount);
+                if (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase))
+                {
+                    probes = p.ProbeResults.Count > 0 ? p.ProbeResults : probes;
+                    passCount = p.PassCount;
+                    totalCount = p.TotalCount;
+                    latencyMs = p.LatencyMs > 0 ? p.LatencyMs : latencyMs;
+                    if (flows is null && StrategyStateStore.GetForNetwork(networkFingerprint).TryGetValue(id, out var prevState))
+                    {
+                        flows = prevState.Flows;
+                        optionsKey ??= prevState.OptionsKey;
+                    }
+                }
+            }
+
             if (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase) &&
                 (passCount != totalCount || totalCount <= 0 || probes.Count != totalCount || probes.Values.Any(ok => !ok) ||
                  Canonical5ProbeService.ScopeForTargets(probes.Keys) is not { } scope || flows?.Passes(scope) != true))
                 throw new InvalidOperationException("WORK требует подтверждённых видеоданных YouTube и/или Gateway Discord для выбранных целей.");
-            string id = p.ReferenceId ?? p.Fingerprint;
+            double? resolvedMedianVideo = medianVideoMbps ?? flows?.YouTubeVideo.MegabitsPerSecond ?? (p.IsWork ? p.MedianVideoMbps : null);
             var state = new StrategyProbeState
             {
                 Id = id,
@@ -406,7 +433,10 @@ public sealed class PresetService
                 LatencyMs = latencyMs,
                 NetworkFingerprint = networkFingerprint,
                 Flows = flows,
-                OptionsKey = optionsKey
+                OptionsKey = optionsKey,
+                SuccessfulRepeats = resolvedSuccess,
+                RepeatCount = resolvedRepeatCount,
+                MedianVideoMbps = resolvedMedianVideo
             };
 
             if (!StrategyStateStore.SaveSingleState(networkFingerprint, state))
@@ -420,6 +450,9 @@ public sealed class PresetService
             p.LatencyMs = latencyMs;
             p.VerifiedFlowSummary = flows?.Summary ?? "";
             p.VerifiedVideoMbps = flows?.YouTubeVideo.MegabitsPerSecond;
+            p.SuccessfulRepeats = resolvedSuccess;
+            p.RepeatCount = resolvedRepeatCount;
+            p.MedianVideoMbps = resolvedMedianVideo;
             p.NotifyProbeResultsChanged();
             MoveToStatus(p, status, reason, "5probe_test");
             return p;
@@ -450,6 +483,9 @@ public sealed class PresetService
                     p.LatencyMs = s.LatencyMs;
                     p.VerifiedFlowSummary = s.Flows?.Summary ?? "";
                     p.VerifiedVideoMbps = s.Flows?.YouTubeVideo.MegabitsPerSecond;
+                    p.SuccessfulRepeats = s.RepeatCount > 0 ? s.SuccessfulRepeats : (p.IsWork ? 1 : 0);
+                    p.RepeatCount = s.RepeatCount > 0 ? s.RepeatCount : (s.LastTestedAt.HasValue ? 1 : 0);
+                    p.MedianVideoMbps = s.MedianVideoMbps ?? p.VerifiedVideoMbps;
                     if (p.Status == "BROKEN" && s.PassCount == s.TotalCount && s.TotalCount > 0 && s.Flows is not null &&
                         Canonical5ProbeService.ScopeForTargets(p.ProbeResults.Keys) is { } oldScope && !s.Flows.IsConclusive(oldScope))
                     {
@@ -467,6 +503,9 @@ public sealed class PresetService
                         p.ProbeResults = new(StringComparer.OrdinalIgnoreCase);
                         p.VerifiedFlowSummary = "";
                         p.VerifiedVideoMbps = null;
+                        p.SuccessfulRepeats = 0;
+                        p.RepeatCount = 0;
+                        p.MedianVideoMbps = null;
                     }
                 }
                 else
@@ -505,6 +544,9 @@ public sealed class PresetService
                             ? "UNTESTED" : NormalizeStrategyStatus(saved.Status);
                         preset.VerifiedFlowSummary = saved.Flows?.Summary ?? "";
                         preset.VerifiedVideoMbps = saved.Flows?.YouTubeVideo.MegabitsPerSecond;
+                        preset.SuccessfulRepeats = saved.RepeatCount > 0 ? saved.SuccessfulRepeats : (preset.IsWork ? 1 : 0);
+                        preset.RepeatCount = saved.RepeatCount > 0 ? saved.RepeatCount : (saved.LastTestedAt.HasValue ? 1 : 0);
+                        preset.MedianVideoMbps = saved.MedianVideoMbps ?? preset.VerifiedVideoMbps;
                     }
                     else
                     {
@@ -513,6 +555,9 @@ public sealed class PresetService
                         preset.ProbeResults.Clear();
                         preset.PassCount = 0;
                         preset.LastTestedAt = null;
+                        preset.SuccessfulRepeats = 0;
+                        preset.RepeatCount = 0;
+                        preset.MedianVideoMbps = null;
                     }
                     if (!string.IsNullOrEmpty(preset.Fingerprint) && !_all.Any(x => string.Equals(x.Fingerprint, preset.Fingerprint, StringComparison.OrdinalIgnoreCase)))
                         _all.Add(preset);
