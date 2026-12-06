@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -41,18 +42,14 @@ namespace GxbrielZapret.LiteSetup
                 try { using (var rsa = new RSACryptoServiceProvider(2048)) rsa.ImportParameters(DecodePublicKey(Convert.FromBase64String(PublicKeyDerBase64))); return 0; }
                 catch { return 2; }
             }
+            if (args.Contains("--self-test-install", StringComparer.Ordinal)) return LiteSetupSelfTests.InstallRollback();
+            if (args.Contains("--self-test-runtime", StringComparer.Ordinal)) return LiteSetupSelfTests.RuntimePreflight();
+            if (args.Contains("--self-test-faults", StringComparer.Ordinal)) return LiteSetupSelfTests.FaultInjection();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                if (!IsAdministrator())
-                {
-                    var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas" };
-                    using (Process.Start(start)) { }
-                    return 0;
-                }
-                Install();
-                return 0;
+                return RunElevationFlow(IsAdministrator(), RelaunchElevated, Install) ? 0 : 1;
             }
             catch (Exception ex)
             {
@@ -67,10 +64,36 @@ namespace GxbrielZapret.LiteSetup
                 return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
 
+        internal static bool RunElevationFlow(bool isAdministrator, Func<bool> relaunchElevated, Action install)
+        {
+            if (!isAdministrator) return relaunchElevated();
+            install();
+            return true;
+        }
+
+        private static bool RelaunchElevated()
+        {
+            var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas" };
+            return TryRelaunchElevated(() => Process.Start(start));
+        }
+
+        internal static bool TryRelaunchElevated(Func<Process> startElevated)
+        {
+            try
+            {
+                using (startElevated()) { }
+                return true;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                return false;
+            }
+        }
+
         private static void Install()
         {
             if (!Environment.Is64BitOperatingSystem) throw new InvalidOperationException("Lite Setup предназначен для Windows x64. Скачайте Portable-версию для другой архитектуры.");
-            if (MessageBox.Show("Установщик проверит официальный .NET Desktop Runtime 10 x64, при необходимости загрузит его у Microsoft, затем установит GXBRIEL_ZAPRET. Продолжить?",
+            if (MessageBox.Show("Установщик проверит .NET Desktop Runtime 10 x64 и при необходимости загрузит его с официального сайта Microsoft (около 57 МиБ). Затем загрузит и установит GXBRIEL_ZAPRET (около 28 МиБ). Первая загрузка — до 86 МиБ; если Runtime уже установлен — около 28 МиБ. Файлы проверяются перед установкой.\n\nПосле установки рекомендуем включить запуск самого приложения при входе в Windows, если вы пользуетесь GX постоянно. Автозапуск обхода — отдельная настройка: сначала оставьте его выключенным и включайте только по желанию. Riot Vanguard и некоторые античиты могут конфликтовать с WinDivert. Если вы вручную включите обход, приложение запомнит этот выбор и восстановит его при следующем запуске.\n\nПродолжить?",
                 "Установка GXBRIEL_ZAPRET", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -78,9 +101,6 @@ namespace GxbrielZapret.LiteSetup
             Directory.CreateDirectory(work);
             string stage = Path.Combine(Path.GetDirectoryName(InstallRoot), ".GXBRIEL_ZAPRET-stage-" + Guid.NewGuid().ToString("N"));
             string backup = Path.Combine(Path.GetDirectoryName(InstallRoot), ".GXBRIEL_ZAPRET-backup-" + Guid.NewGuid().ToString("N"));
-            bool movedOld = false;
-            bool installedNew = false;
-            bool committed = false;
             try
             {
                 EnsureDesktopRuntime(work);
@@ -104,37 +124,28 @@ namespace GxbrielZapret.LiteSetup
                 string app = Path.Combine(stage, "GXBRIEL_ZAPRET.exe");
                 if (!File.Exists(app)) throw new InvalidDataException("Пакет Lite неполный: приложение не найдено.");
 
-                if (Directory.Exists(InstallRoot)) { Directory.Move(InstallRoot, backup); movedOld = true; }
-                Directory.Move(stage, InstallRoot);
-                installedNew = true;
-                string installedExe = Path.Combine(InstallRoot, "GXBRIEL_ZAPRET.exe");
-                using (var process = Process.Start(new ProcessStartInfo(installedExe) { UseShellExecute = true, WorkingDirectory = InstallRoot }))
-                {
-                    if (process == null) throw new IOException("Windows не запустила приложение.");
-                    if (!process.WaitForExit(10000) || process.ExitCode == 0)
-                    {
-                        committed = true;
-                        try { CreateShortcuts(installedExe); } catch { }
-                        if (movedOld) { try { Directory.Delete(backup, true); } catch { } }
-                        MessageBox.Show("GXBRIEL_ZAPRET установлен и запущен.", "Установка завершена", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        return;
-                    }
-                    throw new InvalidOperationException("Новая версия завершилась с ошибкой при первом запуске. Выполняю откат.");
-                }
-            }
-            catch
-            {
-                if (!committed)
-                {
-                    if (installedNew && Directory.Exists(InstallRoot)) Directory.Delete(InstallRoot, true);
-                    if (movedOld && Directory.Exists(backup)) Directory.Move(backup, InstallRoot);
-                }
-                throw;
+                LiteInstallTransaction.Commit(stage, InstallRoot, backup,
+                    installedExe => StartInstalledApp(installedExe),
+                    CreateShortcuts);
+                MessageBox.Show("GXBRIEL_ZAPRET установлен и запущен.", "Установка завершена", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             finally
             {
-                if (Directory.Exists(stage)) Directory.Delete(stage, true);
-                if (Directory.Exists(work)) Directory.Delete(work, true);
+                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
+            }
+        }
+
+        private static bool StartInstalledApp(string installedExe)
+        {
+            using (var process = Process.Start(new ProcessStartInfo(installedExe)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(installedExe)
+            }))
+            {
+                if (process == null) throw new IOException("Windows не запустила приложение.");
+                return !process.WaitForExit(10000) || process.ExitCode == 0;
             }
         }
 
@@ -146,6 +157,29 @@ namespace GxbrielZapret.LiteSetup
             if (data == null || signature == null) return false;
             manifest = VerifyAndParseManifest(data, signature);
             return true;
+        }
+
+        private static byte[]? ReadEmbeddedResource(string suffix)
+        {
+            var asm = typeof(Program).Assembly;
+            string? name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+            if (name == null) return null;
+            using (var stream = asm.GetManifestResourceStream(name)!)
+            using (var ms = new MemoryStream())
+            {
+                stream.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        private static void ExtractEmbeddedResource(string suffix, string destination)
+        {
+            var asm = typeof(Program).Assembly;
+            string name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                ?? throw new FileNotFoundException("Встроенный архив приложения не найден: " + suffix);
+            using (var stream = asm.GetManifestResourceStream(name)!)
+            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                stream.CopyTo(output);
         }
 
         private static PackageManifest FetchManifest()
@@ -174,29 +208,6 @@ namespace GxbrielZapret.LiteSetup
             return manifest;
         }
 
-        private static byte[]? ReadEmbeddedResource(string suffix)
-        {
-            var asm = typeof(Program).Assembly;
-            string? name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
-            if (name == null) return null;
-            using (var stream = asm.GetManifestResourceStream(name)!)
-            using (var ms = new MemoryStream())
-            {
-                stream.CopyTo(ms);
-                return ms.ToArray();
-            }
-        }
-
-        private static void ExtractEmbeddedResource(string suffix, string destination)
-        {
-            var asm = typeof(Program).Assembly;
-            string name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                ?? throw new FileNotFoundException("Встроенный архив приложения не найден: " + suffix);
-            using (var stream = asm.GetManifestResourceStream(name))
-            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                stream.CopyTo(output);
-        }
-
         private static RSAParameters DecodePublicKey(byte[] encoded)
         {
             int position = 0;
@@ -206,11 +217,12 @@ namespace GxbrielZapret.LiteSetup
             position += algorithmLength;
             int bitStringLength = ReadDerHeader(encoded, ref position, 0x03);
             if (bitStringLength < 1 || encoded[position++] != 0) throw new CryptographicException("Некорректный открытый ключ.");
+            int rsaStart = position;
             int rsaLength = ReadDerHeader(encoded, ref position, 0x30);
             int rsaEnd = position + rsaLength;
             byte[] modulus = ReadDerValue(encoded, ref position, 0x02);
             byte[] exponent = ReadDerValue(encoded, ref position, 0x02);
-            if (position != rsaEnd || rsaEnd != outerEnd || bitStringLength != rsaLength + 1) throw new CryptographicException("Некорректная структура открытого ключа.");
+            if (position != rsaEnd || rsaEnd != outerEnd || bitStringLength != position - rsaStart + 1) throw new CryptographicException("Некорректная структура открытого ключа.");
             if (modulus.Length > 0 && modulus[0] == 0) modulus = modulus.Skip(1).ToArray();
             return new RSAParameters { Modulus = modulus, Exponent = exponent };
         }
@@ -321,7 +333,7 @@ namespace GxbrielZapret.LiteSetup
             {
                 var psi = new ProcessStartInfo("curl.exe")
                 {
-                    Arguments = "-4 --ssl-revoke-best-effort -L --connect-timeout 15 --max-time " + maxSeconds + " -f -sS -o \"" + destination + "\" \"" + url + "\"",
+                    Arguments = "-4 --ssl-revoke-best-effort -L --connect-timeout 15 --max-time " + maxSeconds + " -f -sS -o "" + destination + "" "" + url + """,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
@@ -345,7 +357,11 @@ namespace GxbrielZapret.LiteSetup
 
         private static void EnsureDesktopRuntime(string work)
         {
-            if (IsDesktopRuntimeInstalled()) return;
+            EnsureRuntimeAvailable(IsDesktopRuntimeInstalled, () => InstallDesktopRuntime(work));
+        }
+
+        private static void InstallDesktopRuntime(string work)
+        {
             string installer = Path.Combine(work, "windowsdesktop-runtime.exe");
             DownloadRuntimeInstaller(installer);
             string ps = "$s=Get-AuthenticodeSignature -LiteralPath '" + installer.Replace("'", "''") + "'; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { exit 17 }";
@@ -358,12 +374,20 @@ namespace GxbrielZapret.LiteSetup
             if (!runtime.WaitForExit(300000)) { try { runtime.Kill(); } catch { } throw new TimeoutException("Установка .NET Desktop Runtime превысила лимит времени."); }
             if (runtime.ExitCode != 0 && runtime.ExitCode != 3010)
                 throw new InvalidOperationException("Не удалось установить .NET Desktop Runtime 10. Установка GX отменена.");
-            if (!IsDesktopRuntimeInstalled()) throw new InvalidOperationException("Установщик завершился, но .NET Desktop Runtime 10 не обнаружен.");
         }
 
-        private static bool IsDesktopRuntimeInstalled()
+        internal static void EnsureRuntimeAvailable(Func<bool> isInstalled, Action installRuntime)
         {
-            string runtimeRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "shared", "Microsoft.WindowsDesktop.App");
+            if (isInstalled()) return;
+            installRuntime();
+            if (!isInstalled()) throw new InvalidOperationException("Установщик завершился, но .NET Desktop Runtime 10 не обнаружен.");
+        }
+
+        private static bool IsDesktopRuntimeInstalled() => HasDesktopRuntime(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+
+        internal static bool HasDesktopRuntime(string programFilesRoot)
+        {
+            string runtimeRoot = Path.Combine(programFilesRoot, "dotnet", "shared", "Microsoft.WindowsDesktop.App");
             return Directory.Exists(runtimeRoot) && Directory.GetDirectories(runtimeRoot, "10.*").Length > 0;
         }
 
@@ -387,7 +411,7 @@ namespace GxbrielZapret.LiteSetup
             }
         }
 
-        private static void ExtractSafe(string archive, string destination)
+        internal static void ExtractSafe(string archive, string destination)
         {
             string root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
             using (var zip = ZipFile.OpenRead(archive))
@@ -422,6 +446,142 @@ namespace GxbrielZapret.LiteSetup
             shortcutType.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(target) });
             shortcutType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, shortcut, null);
             Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell);
+        }
+    }
+
+    internal static class LiteInstallTransaction
+    {
+        internal static void Commit(string stage, string installRoot, string backup,
+            Func<string, bool> firstLaunch, Action<string> onCommitted)
+        {
+            bool movedOld = false;
+            bool installedNew = false;
+            try
+            {
+                if (Directory.Exists(backup)) throw new IOException("Каталог резервной копии уже существует.");
+                if (Directory.Exists(installRoot)) { Directory.Move(installRoot, backup); movedOld = true; }
+                Directory.Move(stage, installRoot);
+                installedNew = true;
+                string installedExe = Path.Combine(installRoot, "GXBRIEL_ZAPRET.exe");
+                if (!firstLaunch(installedExe))
+                    throw new InvalidOperationException("Новая версия завершилась с ошибкой при первом запуске. Выполняю откат.");
+            }
+            catch
+            {
+                if (installedNew && Directory.Exists(installRoot)) Directory.Delete(installRoot, true);
+                if (movedOld && Directory.Exists(backup)) Directory.Move(backup, installRoot);
+                throw;
+            }
+
+            try { onCommitted(Path.Combine(installRoot, "GXBRIEL_ZAPRET.exe")); } catch { }
+            if (movedOld) { try { Directory.Delete(backup, true); } catch { } }
+        }
+    }
+
+    internal static class LiteSetupSelfTests
+    {
+        internal static int InstallRollback()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GXBRIEL_ZAPRET-LiteSetup-selftest-" + Guid.NewGuid().ToString("N"));
+            string install = Path.Combine(root, "Program Files", "GXBRIEL_ZAPRET");
+            string backup = Path.Combine(root, "Program Files", ".GXBRIEL_ZAPRET-backup");
+            string failedStage = Path.Combine(root, ".stage-failed");
+            string successfulStage = Path.Combine(root, ".stage-success");
+            try
+            {
+                Directory.CreateDirectory(install);
+                File.WriteAllText(Path.Combine(install, "version.txt"), "old");
+                Directory.CreateDirectory(failedStage);
+                File.WriteAllText(Path.Combine(failedStage, "GXBRIEL_ZAPRET.exe"), "new exe");
+                File.WriteAllText(Path.Combine(failedStage, "version.txt"), "new");
+
+                bool rolledBack = false;
+                try { LiteInstallTransaction.Commit(failedStage, install, backup, _ => false, _ => { }); }
+                catch (InvalidOperationException) { rolledBack = true; }
+                if (!rolledBack || !File.Exists(Path.Combine(install, "version.txt")) ||
+                    File.ReadAllText(Path.Combine(install, "version.txt")) != "old" || Directory.Exists(backup))
+                    return 2;
+
+                Directory.CreateDirectory(successfulStage);
+                File.WriteAllText(Path.Combine(successfulStage, "GXBRIEL_ZAPRET.exe"), "new exe");
+                File.WriteAllText(Path.Combine(successfulStage, "version.txt"), "new");
+                LiteInstallTransaction.Commit(successfulStage, install, backup, _ => true, _ => { });
+                if (!File.Exists(Path.Combine(install, "version.txt")) ||
+                    File.ReadAllText(Path.Combine(install, "version.txt")) != "new" || Directory.Exists(backup))
+                    return 3;
+
+                string failedUpgrade = Path.Combine(root, ".stage-failed-upgrade");
+                Directory.CreateDirectory(failedUpgrade);
+                File.WriteAllText(Path.Combine(failedUpgrade, "GXBRIEL_ZAPRET.exe"), "broken exe");
+                File.WriteAllText(Path.Combine(failedUpgrade, "version.txt"), "broken");
+                bool upgradeRolledBack = false;
+                try { LiteInstallTransaction.Commit(failedUpgrade, install, backup, _ => false, _ => { }); }
+                catch (InvalidOperationException) { upgradeRolledBack = true; }
+                if (!upgradeRolledBack || File.ReadAllText(Path.Combine(install, "version.txt")) != "new" || Directory.Exists(backup))
+                    return 4;
+                return 0;
+            }
+            catch { return 5; }
+            finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+        }
+
+        internal static int FaultInjection()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GXBRIEL_ZAPRET-LiteSetup-fault-test-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                int installCalls = 0;
+                bool elevated = Program.RunElevationFlow(false,
+                    () => Program.TryRelaunchElevated(() => throw new Win32Exception(1223)),
+                    () => installCalls++);
+                if (elevated || installCalls != 0) return 2;
+
+                string corruptArchive = Path.Combine(root, "corrupt.zip");
+                string destination = Path.Combine(root, "extract");
+                Directory.CreateDirectory(root);
+                File.WriteAllBytes(corruptArchive, new byte[] { 0x50, 0x4b, 0x03, 0x04, 0x00, 0x00 });
+                bool rejected = false;
+                try { Program.ExtractSafe(corruptArchive, destination); }
+                catch (InvalidDataException) { rejected = true; }
+                catch (IOException) { rejected = true; }
+                if (!rejected || Directory.Exists(destination) && Directory.GetFileSystemEntries(destination).Length != 0) return 3;
+                return 0;
+            }
+            catch { return 4; }
+            finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+        }
+
+        internal static int RuntimePreflight()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GXBRIEL_ZAPRET-LiteSetup-runtime-test-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                if (Program.HasDesktopRuntime(root)) return 2;
+                string shared = Path.Combine(root, "dotnet", "shared", "Microsoft.WindowsDesktop.App");
+                Directory.CreateDirectory(Path.Combine(shared, "9.0.0"));
+                if (Program.HasDesktopRuntime(root)) return 3;
+                Directory.CreateDirectory(Path.Combine(shared, "10.0.0"));
+                if (!Program.HasDesktopRuntime(root)) return 4;
+                int unnecessaryInstallCalls = 0;
+                Program.EnsureRuntimeAvailable(() => Program.HasDesktopRuntime(root), () => unnecessaryInstallCalls++);
+                if (unnecessaryInstallCalls != 0) return 5;
+                Directory.Delete(Path.Combine(shared, "10.0.0"));
+                int installCalls = 0;
+                Program.EnsureRuntimeAvailable(() => Program.HasDesktopRuntime(root), () =>
+                {
+                    installCalls++;
+                    Directory.CreateDirectory(Path.Combine(shared, "10.0.1"));
+                });
+                if (installCalls != 1 || !Program.HasDesktopRuntime(root)) return 6;
+                Directory.Delete(Path.Combine(shared, "10.0.1"));
+                bool offlineFailed = false;
+                try { Program.EnsureRuntimeAvailable(() => Program.HasDesktopRuntime(root), () => throw new WebException("offline")); }
+                catch (WebException) { offlineFailed = true; }
+                if (!offlineFailed || Program.HasDesktopRuntime(root)) return 7;
+                return 0;
+            }
+            catch { return 5; }
+            finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
         }
     }
 }
