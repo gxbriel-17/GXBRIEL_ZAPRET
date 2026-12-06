@@ -66,11 +66,18 @@
                 </ItemsControl>
             </ScrollViewer>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-                <Button x:Name="FixButton" Content="{loc:Loc 'Закрыть найденные обходы'}" Style="{StaticResource DangerButton}"
-                        Click="OnFix" Margin="0,0,8,0"/>
+            <StackPanel HorizontalAlignment="Right" Margin="0,18,0,0">
+                <WrapPanel HorizontalAlignment="Right">
+                    <Button x:Name="FixButton" Content="{loc:Loc 'Закрыть найденные обходы'}" Style="{StaticResource DangerButton}"
+                            Click="OnFix" Margin="0,0,8,8"/>
+                    <Button x:Name="NetworkSettingsButton" Content="{loc:Loc 'Открыть сетевые подключения'}" Style="{StaticResource GhostButton}"
+                            Click="OnOpenNetworkConnections" Margin="0,0,8,8"
+                            ToolTip="{loc:Loc 'Отключите VPN или туннельный адаптер вручную, затем повторите проверку'}"/>
+                    <Button x:Name="RescanButton" Content="{loc:Loc 'Проверить ещё раз'}" Style="{StaticResource GhostButton}"
+                            Click="OnRescan" Margin="0,0,0,8"/>
+                </WrapPanel>
                 <Button Content="{loc:Loc 'Понятно'}" Style="{StaticResource PrimaryButton}"
-                        Click="OnOk" IsDefault="True" IsCancel="True"/>
+                        Click="OnOk" IsDefault="True" IsCancel="True" HorizontalAlignment="Right"/>
             </StackPanel>
         </StackPanel>
     </Border>

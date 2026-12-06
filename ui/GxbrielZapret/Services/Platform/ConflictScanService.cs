@@ -210,7 +210,7 @@ public static class ConflictScanService
         {
             foreach (var name in VpnAdapters())
                 findings.Add(new EnvFinding(
-                    EnvSeverity.Warning, Loc.T("Активен VPN-адаптер: ") + name, AdapterDetail, AdapterAction));
+                    EnvSeverity.Warning, Loc.T("Активен VPN-адаптер: ") + name, AdapterDetail, AdapterAction, "adapter"));
         }
         catch { /* ignore adapter enumeration failures */ }
 
@@ -235,14 +235,14 @@ public static class ConflictScanService
                 Loc.T("Откройте «Настройки» → «Проверить обновления» и дождитесь окончания загрузки. Если она " +
                 "падает с ошибкой сети, дело в блокировке githubusercontent.com у вашего провайдера: " +
                 "приложение уже пробует обойти её через DoH, но надёжнее всего включить VPN на время " +
-                "одной этой загрузки, а потом выключить.")));
+                "одной этой загрузки, а потом выключить."), "engine:missing"));
         else if (!engineComplete)
             findings.Add(new EnvFinding(EnvSeverity.Warning,
                 Loc.T("Движок установлен не полностью"),
                 Loc.T("Сам winws2 на месте, но часть файлов отсутствует — обычно это набор фильтров WinDivert, " +
                 "который появился в более новых версиях. Стратегии, которые их используют, не запустятся."),
                 Loc.T("«Настройки» → «Проверить обновления». Недостающие файлы докачаются поверх текущей версии, " +
-                "переустанавливать и удалять ничего не нужно.")));
+                "переустанавливать и удалять ничего не нужно."), "engine:incomplete"));
 
         return findings;
     }
