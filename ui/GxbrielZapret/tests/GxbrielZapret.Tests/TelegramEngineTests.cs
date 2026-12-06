@@ -720,4 +720,19 @@ public class TelegramEngineTests
             await Task.Delay(10_000, cancellationToken);
         }
     }
+
+    [Fact]
+    public void RouteManager_LaneCooldown_IsolatesDcAndMediaLane()
+    {
+        var rm = new RouteManager();
+        string domain = rm.AllBaseDomains[0];
+
+        rm.RecordLaneFailure(domain, dc: 2, isMedia: true, isHttp429: true);
+        Assert.True(rm.IsLaneCooling(domain, dc: 2, isMedia: true));
+        Assert.False(rm.IsLaneCooling(domain, dc: 2, isMedia: false));
+        Assert.False(rm.IsLaneCooling(domain, dc: 4, isMedia: true));
+
+        rm.RecordLaneSuccess(domain, dc: 2, isMedia: true);
+        Assert.False(rm.IsLaneCooling(domain, dc: 2, isMedia: true));
+    }
 }
