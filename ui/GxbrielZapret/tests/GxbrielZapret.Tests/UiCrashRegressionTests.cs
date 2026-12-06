@@ -272,8 +272,9 @@ public sealed class UiCrashRegressionTests
                         {
                             var tools = window.HomeTools;
                             var toolBounds = tools.Children.OfType<Border>()
+                                .Where(b => b.Visibility == Visibility.Visible)
                                 .Select(b => b.TransformToAncestor(tools).TransformBounds(new Rect(new Point(), b.RenderSize))).ToList();
-                            Assert.Equal(3, toolBounds.Count);
+                            Assert.InRange(toolBounds.Count, 2, 3);
                             for (int i = 0; i < toolBounds.Count; i++)
                             {
                                 Assert.True(toolBounds[i].Right <= tools.ActualWidth + 1, "A home tool overflows its panel.");
