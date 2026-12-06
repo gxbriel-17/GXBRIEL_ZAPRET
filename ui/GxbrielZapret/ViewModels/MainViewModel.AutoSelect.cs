@@ -68,7 +68,7 @@ public sealed partial class MainViewModel
         }
     }
     public string AutoScanSkippedDescription =>
-        Loc.T("Стратегии не проверялись. Результат базовой проверки не позволяет надёжно определить, нужен ли обход. Проверьте подключение и повторите проверку.");
+        Loc.T("Ни одна стратегия не проверялась: проверка завершилась до начала сканирования. Причина указана выше. При необходимости проверьте соединение и повторите.");
 
     public string AutoPopupTitle => IsBlockcheckSession ? "blockcheck2 · " + (IsBlockcheckRunning ? Loc.T("Проверка DPI") : Loc.T("Результаты")) : IsAutoRunning
         ? Loc.T("Проверка стратегий")
