@@ -273,7 +273,12 @@
                             SelectionChanged="OnTabsSelectionChanged" Style="{StaticResource PlainTabControl}">
                     <!-- ===================== Главная ===================== -->
                     <TabItem Header="{loc:Loc 'Главная'}">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,20,24,20">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,20,24,12">
                             <StackPanel>
                                 <!-- ================= PRODUCT TITLE & NETWORK BADGE ================= -->
                                 <Grid Margin="0,0,0,20">
@@ -511,38 +516,7 @@
 
                                             <!-- Row 2: Hero CTA Button & Preset Pill -->
                                             <Grid Grid.Row="2" Margin="0,16,0,0">
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                </Grid.RowDefinitions>
-
-                                                <Button x:Name="HeroCtaButton" Grid.Row="0" Command="{Binding ToggleCommand}" Style="{StaticResource HeroActionButton}"
-                                                        Height="42" HorizontalAlignment="Stretch" TabIndex="1"
-                                                        AutomationProperties.Name="{Binding HeroButtonText}">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
-                                                              Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                                                            <Path.Style>
-                                                                <Style TargetType="Path">
-                                                                    <Setter Property="Data" Value="{StaticResource Icon.Play}"/>
-                                                                    <Setter Property="Fill" Value="White"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                                            <Setter Property="Data" Value="{StaticResource Icon.Stop}"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Path.Style>
-                                                        </Path>
-                                                        <Path Data="{StaticResource Icon.Loader}" Stroke="White" StrokeThickness="2" Width="13" Height="13" Stretch="Uniform"
-                                                              VerticalAlignment="Center" Margin="0,0,9,0"
-                                                              Style="{StaticResource SpinningIcon}"
-                                                              Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}}"/>
-                                                        <TextBlock Text="{Binding HeroButtonText}" FontFamily="{StaticResource DisplayFont}" FontSize="13.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                </Button>
-
-                                                <Border Grid.Row="1" CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                                                <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
                                                         Padding="12,6" Margin="0,8,0,0" VerticalAlignment="Center">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
@@ -1027,7 +1001,36 @@
                                     </Grid>
 </Border>
                             </StackPanel>
-                        </ScrollViewer>
+                            </ScrollViewer>
+                            <Border Grid.Row="1" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                                    BorderThickness="0,1,0,0" Padding="24,8,24,12">
+                                <Button x:Name="HeroCtaButton" Command="{Binding ToggleCommand}" Style="{StaticResource HeroActionButton}"
+                                        Height="42" HorizontalAlignment="Stretch" TabIndex="1"
+                                        AutomationProperties.Name="{Binding HeroButtonText}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
+                                              Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="{StaticResource Icon.Play}"/>
+                                                    <Setter Property="Fill" Value="White"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                            <Setter Property="Data" Value="{StaticResource Icon.Stop}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <Path Data="{StaticResource Icon.Loader}" Stroke="White" StrokeThickness="2" Width="13" Height="13" Stretch="Uniform"
+                                              VerticalAlignment="Center" Margin="0,0,9,0"
+                                              Style="{StaticResource SpinningIcon}"
+                                              Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}}"/>
+                                        <TextBlock Text="{Binding HeroButtonText}" FontFamily="{StaticResource DisplayFont}" FontSize="13.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Border>
+                        </Grid>
                     </TabItem>
 
                 <!-- ===================== Стратегии ===================== -->

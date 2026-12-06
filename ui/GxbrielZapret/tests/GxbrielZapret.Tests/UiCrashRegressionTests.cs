@@ -351,6 +351,9 @@ public sealed class UiCrashRegressionTests
                     var heroBtn = window.HeroCtaButton;
                     Assert.NotNull(heroBtn);
                     Assert.True(heroBtn.ActualHeight >= 36, $"Hero CTA collapsed at {size}");
+                    DependencyObject? ancestor = heroBtn;
+                    while ((ancestor = VisualTreeHelper.GetParent(ancestor)) is not null)
+                        Assert.IsNotType<ScrollViewer>(ancestor);
                     var bottomLeft = heroBtn.TransformToAncestor(rootElement).Transform(new Point(0, heroBtn.ActualHeight));
                     Assert.True(bottomLeft.Y <= size.Height,
                         $"HeroCtaButton bottom ({bottomLeft.Y:F1}) clipped below viewport {size.Height} at {size}");
