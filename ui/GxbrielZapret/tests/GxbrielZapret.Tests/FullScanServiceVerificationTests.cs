@@ -20,6 +20,17 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         new(new(video, "video evidence", video == true ? ApplicationFlowProbe.VideoSampleBytes : 0),
             new(gateway, "gateway evidence"));
 
+    [Theory]
+    [InlineData(BaselineCheckStatus.Inconclusive, false, false)]
+    [InlineData(BaselineCheckStatus.Inconclusive, true, true)]
+    [InlineData(BaselineCheckStatus.Unavailable, true, true)]
+    [InlineData(BaselineCheckStatus.NetworkOffline, true, false)]
+    [InlineData(BaselineCheckStatus.NotNeeded, true, false)]
+    [InlineData(BaselineCheckStatus.BypassNeeded, true, false)]
+    public void ManualBaselineOverrideNeverSkipsConfirmedOfflineOrNotNeeded(
+        BaselineCheckStatus baselineStatus, bool userRequested, bool expected) =>
+        Assert.Equal(expected, MainViewModel.MayProbeDespiteBaseline(baselineStatus, userRequested));
+
     [Fact]
     public async Task DiscordTransportFailureTriggersFailFastAndSkipsFlowMeasures()
     {
