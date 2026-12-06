@@ -1,75 +1,25 @@
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Services.Platform;
 
 namespace GxbrielZapret.Views;
 
-/// <summary>
-/// App-styled advisory listing what in the environment can stop the bypass from working
-/// (see <see cref="ConflictScanService"/>). Every row carries the fix, not just the diagnosis.
-/// Shown automatically at startup when conflicts are found, and on demand from
-/// Настройки → «Проверить окружение» — where it also renders the all-clear state.
-/// Purely informational — it never blocks the launch.
-/// </summary>
+/// <summary>Read-only environment scan with an explicit, per-process graceful close action.</summary>
 public partial class ConflictDialog : Window
 {
-    private IReadOnlyList<EnvFinding> _items;
+    private IReadOnlyList<EnvFinding> _items = Array.Empty<EnvFinding>();
 
     private ConflictDialog(IReadOnlyList<EnvFinding> items)
     {
         InitializeComponent();
-        _items = items;
-
-        if (items.Count == 0)
-        {
-            HeadText.Text = Loc.T("Всё в порядке");
-            SubText.Text = Loc.T("Проверка не нашла в системе ничего, что мешало бы обходу.");
-            items = new[]
-            {
-                new EnvFinding(EnvSeverity.Ok, Loc.T("Помех не найдено"),
-                    Loc.T("Конфликтующих программ и VPN-туннелей не видно, движок на месте. Если обход всё " +
-                    "равно не работает — причина в стратегии, а не в окружении: попробуйте «Подобрать " +
-                    "стратегию» на главной странице."),
-                    ""),
-            };
-        }
-        else
-        {
-            HeadText.Text = Loc.T("Проверка окружения");
-            SubText.Text = Loc.T("Вот что может помешать обходу. У каждого пункта — что это значит и что с этим делать.");
-        }
-
-        List.ItemsSource = items;
-        UpdateFixButton(items);
+        SetFindings(items);
     }
 
-    private void UpdateFixButton(IReadOnlyList<EnvFinding> items)
-    {
-        bool hasDpi = items.Any(i => string.Equals(i.FixKey, "dpi", StringComparison.OrdinalIgnoreCase));
-        bool hasVpn = items.Any(i => string.Equals(i.FixKey, "vpn", StringComparison.OrdinalIgnoreCase));
-        if (!hasDpi && !hasVpn)
-        {
-            FixButton.Visibility = Visibility.Collapsed;
-            return;
-        }
-        FixButton.Visibility = Visibility.Visible;
-        FixButton.Content = (hasDpi, hasVpn) switch
-        {
-            (true, true) => Loc.T("Закрыть обходы и VPN"),
-            (false, true) => Loc.T("Закрыть найденный VPN"),
-            _ => Loc.T("Закрыть найденные обходы")
-        };
-    }
-
-    /// <summary>
-    /// Harness hook: build the dialog WITHOUT showing it modally, so the screenshot harness can render
-    /// it (App.xaml.cs <c>--screenshot</c>). A styling bug in here is invisible in the tab screenshots,
-    /// which is exactly how the unreadable "Что делать" line shipped once — hence this.
-    /// </summary>
     internal static Window CreateForHarness(IReadOnlyList<EnvFinding> items) => new ConflictDialog(items);
 
-    /// <summary>Startup advisories are modeless so recovery can initialize without user input.</summary>
     public static void Show(IReadOnlyList<EnvFinding> items, bool modal = true)
     {
         var owner = Application.Current?.MainWindow;
@@ -80,44 +30,114 @@ public partial class ConflictDialog : Window
         else dlg.Show();
     }
 
-    private void OnOk(object sender, RoutedEventArgs e) => Close();
+    private void SetFindings(IReadOnlyList<EnvFinding> findings)
+    {
+        _items = findings;
+        if (findings.Count == 0)
+        {
+            HeadText.Text = Loc.T("Всё в порядке");
+            SubText.Text = Loc.T("Проверка не нашла в системе ничего, что мешало бы обходу.");
+            List.ItemsSource = new[]
+            {
+                new EnvFinding(EnvSeverity.Ok, Loc.T("Помех не найдено"),
+                    Loc.T("Конфликтующих программ и VPN-туннелей не видно, движок на месте. Если обход всё " +
+                    "равно не работает — причина в стратегии, а не в окружении: попробуйте «Подобрать " +
+                    "стратегию» на главной странице."), "")
+            };
+        }
+        else
+        {
+            HeadText.Text = findings.Any(f => f.Severity == EnvSeverity.Conflict)
+                ? Loc.T("Проверка окружения") : Loc.T("Есть замечания");
+            SubText.Text = Loc.T("Выберите один найденный процесс, чтобы запросить его обычное закрытие. Службы и драйверы не меняются.");
+            List.ItemsSource = findings;
+        }
+
+        List.SelectedItem = null;
+        FixButton.Content = Loc.T("Закрыть выбранную программу");
+        FixButton.IsEnabled = false;
+        FixButton.Visibility = findings.Any(i => i.FixKey == "dpi") ? Visibility.Visible : Visibility.Collapsed;
+        NetworkSettingsButton.Visibility = findings.Any(i => i.FixKey is "vpn" or "adapter")
+            ? Visibility.Visible : Visibility.Collapsed;
+        ServicesButton.Visibility = findings.Any(i => i.FixKey == "dpi-service")
+            ? Visibility.Visible : Visibility.Collapsed;
+        InstalledAppsButton.Visibility = findings.Any(i => i.FixKey.StartsWith("dpi", StringComparison.OrdinalIgnoreCase))
+            ? Visibility.Visible : Visibility.Collapsed;
+        RescanButton.Visibility = findings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RescanButton.Content = Loc.T("Проверить ещё раз");
+        RescanButton.IsEnabled = true;
+    }
+
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        FixButton.IsEnabled = List.SelectedItem is EnvFinding
+        {
+            FixKey: "dpi", ProcessId: not null, ExecutablePath: not null, ProcessStartTimeUtcTicks: not null
+        };
+    }
+
+    private List<EnvFinding> ScanCurrentConflicts()
+    {
+        var findings = ConflictScanService.ScanConflicts();
+        findings.AddRange(_items.Where(f => f.FixKey.StartsWith("engine:", StringComparison.OrdinalIgnoreCase)));
+        return findings;
+    }
+
+    private async void OnRescan(object sender, RoutedEventArgs e)
+    {
+        RescanButton.IsEnabled = false;
+        RescanButton.Content = Loc.T("Проверяем…");
+        SetFindings(await Task.Run(ScanCurrentConflicts));
+    }
+
+    private void OnOpenNetworkConnections(object sender, RoutedEventArgs e) =>
+        OpenSystemTool("control.exe", "ncpa.cpl", Loc.T("Сетевые подключения"));
+
+    private void OnOpenServices(object sender, RoutedEventArgs e) =>
+        OpenSystemTool("services.msc", "", Loc.T("Службы Windows"));
+
+    private void OnOpenInstalledApps(object sender, RoutedEventArgs e) =>
+        OpenSystemTool("ms-settings:appsfeatures", "", Loc.T("Установленные приложения Windows"));
+
+    private void OpenSystemTool(string fileName, string arguments, string title)
+    {
+        try { Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, Loc.T("Не удалось открыть: {0}", ex.Message), title,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private async void OnFix(object sender, RoutedEventArgs e)
     {
+        if (List.SelectedItem is not EnvFinding { FixKey: "dpi", ProcessId: int processId,
+                ExecutablePath: string executablePath, ProcessStartTimeUtcTicks: long startTicks } selected)
+            return;
+
+        string prompt = Loc.T("Программа запросит обычное закрытие только выбранного процесса. Если он не закроется сам, приложение не будет принудительно завершать его. Продолжить?") +
+            Environment.NewLine + Environment.NewLine + $"{selected.Title}{Environment.NewLine}PID: {processId}{Environment.NewLine}{executablePath}";
+        if (MessageBox.Show(this, prompt, Loc.T("Закрыть выбранную программу"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
         FixButton.IsEnabled = false;
         FixButton.Content = Loc.T("Закрываем…");
-        bool hasDpi = _items.Any(i => string.Equals(i.FixKey, "dpi", StringComparison.OrdinalIgnoreCase));
-        bool hasVpn = _items.Any(i => string.Equals(i.FixKey, "vpn", StringComparison.OrdinalIgnoreCase));
-        int stopped = await Task.Run(() =>
-            (hasDpi ? ConflictScanService.StopConflictingDpiTools() : 0) +
-            (hasVpn ? ConflictScanService.StopConflictingVpnApps() : 0));
-        var remaining = await Task.Run(ConflictScanService.ScanConflicts);
+        ConflictProcessCloseResult result = await Task.Run(() =>
+            ConflictScanService.TryCloseConflictingProcess(processId, executablePath, startTicks));
+        var remaining = await Task.Run(ScanCurrentConflicts);
+        SetFindings(remaining);
 
-        if (remaining.Any(i => i.FixKey is "dpi" or "vpn"))
+        SubText.Text = result switch
         {
-            _items = remaining;
-            HeadText.Text = Loc.T("Остались конфликты");
-            SubText.Text = stopped > 0
-                ? Loc.T("Часть процессов закрыта, но некоторые конфликты ещё активны. Возможно, их автозапуск сразу вернул процесс.")
-                : Loc.T("Не удалось закрыть найденные конфликты. Запустите приложение от имени администратора или закройте их через трей.");
-            List.ItemsSource = _items;
-            FixButton.Content = Loc.T("Повторить закрытие");
-            FixButton.IsEnabled = true;
-            return;
-        }
-
-        _items = Array.Empty<EnvFinding>();
-        HeadText.Text = Loc.T("Конфликты закрыты");
-        SubText.Text = stopped > 0
-            ? Loc.T("Конфликтующие обходы и VPN остановлены. Теперь можно включать GXBRIEL_ZAPRET.")
-            : Loc.T("Активных конфликтующих процессов больше не видно.");
-        List.ItemsSource = new[]
-        {
-            new EnvFinding(EnvSeverity.Ok, Loc.T("Помех не найдено"),
-                Loc.T("Конфликтующие DPI-обходы и VPN не обнаружены."), "")
+            ConflictProcessCloseResult.Closed => Loc.T("Процесс закрылся. Перепроверьте список; связанные службы или драйверы не менялись."),
+            ConflictProcessCloseResult.StillRunning => Loc.T("Процесс не закрылся обычным способом. Закройте программу через её окно или значок в трее и проверьте список снова."),
+            ConflictProcessCloseResult.ProcessChanged => Loc.T("Идентификатор процесса или путь к файлу изменился. Ничего не закрыто; проверьте список снова."),
+            _ => Loc.T("Не удалось запросить закрытие процесса. Закройте программу вручную и проверьте список снова.")
         };
-        FixButton.Visibility = Visibility.Collapsed;
     }
+
+    private void OnOk(object sender, RoutedEventArgs e) => Close();
 
     private void OnDrag(object sender, MouseButtonEventArgs e)
     {

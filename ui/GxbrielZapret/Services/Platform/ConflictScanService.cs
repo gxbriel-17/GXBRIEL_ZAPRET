@@ -23,20 +23,22 @@ public enum EnvSeverity
 /// why it matters, and <paramref name="Action"/> the concrete steps to fix it — the point is that the
 /// user can act on it without asking anyone. <paramref name="Action"/> is empty on the "all clear" card.
 /// </summary>
-public sealed record EnvFinding(EnvSeverity Severity, string Title, string Detail, string Action, string FixKey = "");
+public sealed record EnvFinding(
+    EnvSeverity Severity, string Title, string Detail, string Action, string FixKey = "",
+    int? ProcessId = null, string? ExecutablePath = null, long? ProcessStartTimeUtcTicks = null);
+public enum ConflictProcessCloseResult { Closed, StillRunning, ProcessChanged, Unavailable }
 
 /// <summary>
 /// Environment check for things that commonly stop the DPI-bypass engine from working:
-///   • another running DPI-bypass tool — they all grab the WinDivert driver, and two filters on the
-///     same packets conflict;
+///   • another running DPI-bypass tool — overlapping packet filters can interfere;
 ///   • an active VPN client or tunnel adapter — it re-routes traffic, so the desync never reaches the
 ///     provider and the bypass looks "broken";
 ///   • (manual check only) a missing or half-installed engine.
-/// Process-name + network-adapter based; needs no admin. Advisory only — it never blocks anything.
+/// Process-name + network-adapter based. The scan is read-only and never stops processes or services.
 /// </summary>
 public static class ConflictScanService
 {
-    // Other DPI-bypass tools — the hard conflict (shared WinDivert driver). Process names, lowercase.
+    // Process names are only clues, not proof of vendor identity.
     private static readonly (string proc, string label)[] DpiTools =
     {
         ("winws",        Loc.T("zapret (winws) — другой обход блокировок")),
@@ -104,9 +106,9 @@ public static class ConflictScanService
 
     // Explanations live here so every finding of the same kind reads identically.
     private static readonly string DpiToolDetail =
-        Loc.T("Эта программа уже держит драйвер WinDivert. Два обхода не могут править одни и те же пакеты: " +
-        "движок либо не запустится совсем, либо будет срабатывать через раз — и стратегия, которая на " +
-        "самом деле рабочая, покажется нерабочей.");
+        Loc.T("Найден запущенный процесс с именем, которое используют некоторые DPI-обходы. Конфликт возможен, " +
+        "если его фильтр WinDivert пересекается с фильтром GXBRIEL_ZAPRET; по одному имени нельзя подтвердить " +
+        "производителя программы.");
     private static readonly string DpiToolAction =
         Loc.T("Закройте её полностью — не только окно, но и значок рядом с часами (правой кнопкой → выход). " +
         "Если она прописана в автозапуске, отключите его, иначе она вернётся после перезагрузки. " +
@@ -143,11 +145,7 @@ public static class ConflictScanService
 
         try
         {
-            string installedWinws = Path.GetFullPath(AppPaths.WinwsExe);
-            string systemRuntimeDir = Path.GetFullPath(AppPaths.SystemRuntimeDir);
-            string appDataRoot = Path.GetFullPath(AppPaths.Root);
-
-            var runningDpi = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var runningDpi = new List<EnvFinding>();
             var runningVpn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var runningAntiCheat = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -156,24 +154,24 @@ public static class ConflictScanService
                 try
                 {
                     string name = p.ProcessName.ToLowerInvariant();
-                    if (name is "winws" or "winws2")
-                    {
-                        string? path = null;
-                        try { path = p.MainModule?.FileName; } catch { }
-                        if (!string.IsNullOrWhiteSpace(path))
-                        {
-                            string full = Path.GetFullPath(path);
-                            if (string.Equals(full, installedWinws, StringComparison.OrdinalIgnoreCase) ||
-                                full.StartsWith(systemRuntimeDir, StringComparison.OrdinalIgnoreCase) ||
-                                full.StartsWith(appDataRoot, StringComparison.OrdinalIgnoreCase))
-                            {
-                                continue; // Our own engine — not a conflict
-                            }
-                        }
-                    }
+                    string? executablePath = null;
+                    try { executablePath = p.MainModule?.FileName; } catch { }
+                    if ((name is "winws" or "winws2") && IsOwnEnginePath(executablePath))
+                        continue; // Our own engine — not a conflict
 
-                    if (DpiToolLabels.ContainsKey(name))
-                        runningDpi.Add(name);
+                    if (DpiToolLabels.TryGetValue(name, out string? dpiLabel))
+                    {
+                        bool pathAvailable = !string.IsNullOrWhiteSpace(executablePath);
+                        long? startTimeUtcTicks = null;
+                        try { startTimeUtcTicks = p.StartTime.ToUniversalTime().Ticks; } catch { }
+                        string title = $"{dpiLabel} · PID {p.Id}";
+                        string detail = pathAvailable
+                            ? DpiToolDetail + Environment.NewLine + Loc.T("Файл: {0}", executablePath!)
+                            : DpiToolDetail + Environment.NewLine + Loc.T("Путь к файлу недоступен; закрытие из приложения отключено.");
+                        runningDpi.Add(new EnvFinding(EnvSeverity.Warning, title, detail, DpiToolAction,
+                            pathAvailable && startTimeUtcTicks is not null ? "dpi" : "dpi-unverified",
+                            p.Id, executablePath, startTimeUtcTicks));
+                    }
 
                     if (VpnAppLabels.ContainsKey(name))
                         runningVpn.Add(name);
@@ -185,14 +183,13 @@ public static class ConflictScanService
                 finally { p.Dispose(); }
             }
 
-            foreach (var (proc, label) in DpiTools)
-                if (runningDpi.Contains(proc))
-                    findings.Add(new EnvFinding(EnvSeverity.Conflict, label, DpiToolDetail, DpiToolAction, "dpi"));
+            findings.AddRange(runningDpi);
 
             foreach (var (svcName, svcLabel) in GetRunningConflictingDpiServices())
-                findings.Add(new EnvFinding(EnvSeverity.Conflict,
+                findings.Add(new EnvFinding(EnvSeverity.Warning,
                     Loc.T("Служба Windows: {0} ({1})", svcLabel, svcName),
-                    DpiToolDetail, DpiToolAction, "dpi"));
+                    DpiToolDetail + " " + Loc.T("Проверьте службу вручную в оснастке Windows Services."),
+                    Loc.T("Службу и драйверы автоматически не останавливаем и не удаляем."), "dpi-service"));
 
             var seenVpn = new HashSet<string>();
             foreach (var (proc, label) in VpnApps)
@@ -210,7 +207,7 @@ public static class ConflictScanService
         {
             foreach (var name in VpnAdapters())
                 findings.Add(new EnvFinding(
-                    EnvSeverity.Warning, Loc.T("Активен VPN-адаптер: ") + name, AdapterDetail, AdapterAction));
+                    EnvSeverity.Warning, Loc.T("Активен VPN-адаптер: ") + name, AdapterDetail, AdapterAction, "adapter"));
         }
         catch { /* ignore adapter enumeration failures */ }
 
@@ -235,14 +232,14 @@ public static class ConflictScanService
                 Loc.T("Откройте «Настройки» → «Проверить обновления» и дождитесь окончания загрузки. Если она " +
                 "падает с ошибкой сети, дело в блокировке githubusercontent.com у вашего провайдера: " +
                 "приложение уже пробует обойти её через DoH, но надёжнее всего включить VPN на время " +
-                "одной этой загрузки, а потом выключить.")));
+                "одной этой загрузки, а потом выключить."), "engine:missing"));
         else if (!engineComplete)
             findings.Add(new EnvFinding(EnvSeverity.Warning,
                 Loc.T("Движок установлен не полностью"),
                 Loc.T("Сам winws2 на месте, но часть файлов отсутствует — обычно это набор фильтров WinDivert, " +
                 "который появился в более новых версиях. Стратегии, которые их используют, не запустятся."),
                 Loc.T("«Настройки» → «Проверить обновления». Недостающие файлы докачаются поверх текущей версии, " +
-                "переустанавливать и удалять ничего не нужно.")));
+                "переустанавливать и удалять ничего не нужно."), "engine:incomplete"));
 
         return findings;
     }
@@ -293,9 +290,6 @@ public static class ConflictScanService
         ("winws2",     "zapret2 (winws2)"),
     };
 
-    public static int StopConflictingDpiTools() =>
-        StopConflictingDpiServices() + StopProcesses(DpiTools, skipOwnEngine: true);
-
     internal static bool IsOwnEnginePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
@@ -309,10 +303,16 @@ public static class ConflictScanService
             string systemRuntimeDir = Path.GetFullPath(AppPaths.SystemRuntimeDir);
             string appDataRoot = Path.GetFullPath(AppPaths.Root);
             return string.Equals(full, installedWinws, StringComparison.OrdinalIgnoreCase) ||
-                   full.StartsWith(systemRuntimeDir, StringComparison.OrdinalIgnoreCase) ||
-                   full.StartsWith(appDataRoot, StringComparison.OrdinalIgnoreCase);
+                   IsWithinDirectory(full, systemRuntimeDir) || IsWithinDirectory(full, appDataRoot);
         }
         catch { return false; }
+    }
+
+
+    private static bool IsWithinDirectory(string filePath, string directoryPath)
+    {
+        string prefix = Path.TrimEndingDirectorySeparator(directoryPath) + Path.DirectorySeparatorChar;
+        return filePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<(string svc, string label)> GetRunningConflictingDpiServices()
@@ -322,17 +322,6 @@ public static class ConflictScanService
             if (IsServiceOwnEngine(svc)) continue;
             if (IsServiceRunning(svc)) yield return (svc, label);
         }
-    }
-
-    private static int StopConflictingDpiServices()
-    {
-        int stopped = 0;
-        foreach (var (svc, _) in DpiServices)
-        {
-            if (IsServiceOwnEngine(svc) || !IsServiceRunning(svc)) continue;
-            if (RunSc($"stop \"{svc}\"", 4000)) stopped++;
-        }
-        return stopped;
     }
 
     private static bool IsServiceOwnEngine(string serviceName)
@@ -361,86 +350,31 @@ public static class ConflictScanService
         catch { return false; }
     }
 
-    private static bool RunSc(string args, int timeoutMs)
+    /// <summary>Ask one reviewed user-mode process to close; never force-kill or stop services/drivers.</summary>
+    public static ConflictProcessCloseResult TryCloseConflictingProcess(
+        int processId, string expectedPath, long expectedStartTimeUtcTicks)
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("sc.exe", args)
-            {
-                UseShellExecute = false, CreateNoWindow = true
-            });
-            if (p is null) return false;
-            p.WaitForExit(timeoutMs);
-            return p.ExitCode == 0;
+            using var process = Process.GetProcessById(processId);
+            if (!DpiToolLabels.ContainsKey(process.ProcessName)) return ConflictProcessCloseResult.ProcessChanged;
+            string? actualPath = process.MainModule?.FileName;
+            if (string.IsNullOrWhiteSpace(actualPath) || string.IsNullOrWhiteSpace(expectedPath) ||
+                !PathsMatch(actualPath, expectedPath) || IsOwnEnginePath(actualPath) ||
+                process.StartTime.ToUniversalTime().Ticks != expectedStartTimeUtcTicks)
+                return ConflictProcessCloseResult.ProcessChanged;
+            if (process.HasExited) return ConflictProcessCloseResult.Closed;
+            if (!process.CloseMainWindow()) return ConflictProcessCloseResult.StillRunning;
+            return process.WaitForExit(3000) ? ConflictProcessCloseResult.Closed : ConflictProcessCloseResult.StillRunning;
         }
+        catch (ArgumentException) { return ConflictProcessCloseResult.Closed; }
+        catch { return ConflictProcessCloseResult.Unavailable; }
+    }
+
+    private static bool PathsMatch(string first, string second)
+    {
+        try { return string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), StringComparison.OrdinalIgnoreCase); }
         catch { return false; }
     }
 
-    /// <summary>
-    /// Explicit user-directed action to close conflicting user-mode VPN client processes.
-    /// </summary>
-    public static int StopConflictingVpnApps() => StopProcesses(VpnApps, skipOwnEngine: false);
-
-    private static int StopProcesses(IEnumerable<(string proc, string label)> targets, bool skipOwnEngine)
-    {
-        int stopped = 0;
-        foreach (var (procName, _) in targets)
-        {
-            foreach (var p in Process.GetProcessesByName(procName))
-            {
-                try
-                {
-                    if (skipOwnEngine && IsOwnEngineProcess(p))
-                        continue;
-
-                    p.Kill(entireProcessTree: true);
-                    p.WaitForExit(3000);
-                    stopped++;
-                }
-                catch { }
-                finally { try { p.Dispose(); } catch { } }
-            }
-        }
-        return stopped;
-    }
-
-    /// <summary>
-    /// Explicit user-directed action to terminate a conflicting process.
-    /// </summary>
-    public static bool TryKillConflictingProcess(string procName)
-    {
-        try
-        {
-            foreach (var p in Process.GetProcessesByName(procName))
-            {
-                try
-                {
-                    if (IsOwnEngineProcess(p))
-                        continue;
-
-                    p.Kill(entireProcessTree: true);
-                    p.WaitForExit(1000);
-                }
-                finally { try { p.Dispose(); } catch { } }
-            }
-            return true;
-        }
-        catch { return false; }
-    }
-
-    private static bool IsOwnEngineProcess(Process p)
-    {
-        string name = p.ProcessName;
-        if (!name.Equals("winws", StringComparison.OrdinalIgnoreCase) &&
-            !name.Equals("winws2", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        try
-        {
-            return IsOwnEnginePath(p.MainModule?.FileName);
-        }
-        catch { return false; }
-    }
 }
