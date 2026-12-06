@@ -56,7 +56,7 @@ public static class AntigravityProxyManager
     {
         string url = $"{expectedScheme}://{host}:{port}";
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromMilliseconds(350));
+        deadline.CancelAfter(TimeSpan.FromMilliseconds(1000));
         using var client = new TcpClient();
         try
         {
