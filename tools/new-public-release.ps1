@@ -1,12 +1,16 @@
-param([string]$OutputDirectory = '', [string]$SigningKeyPath = '', [string]$SourcesArchive = '')
+param([string]$OutputDirectory = '', [string]$SigningKeyPath = '', [string]$SourcesArchive = '', [string]$ReleaseRepository = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'artifacts/public-release/release' }
 [xml]$project = Get-Content -LiteralPath (Join-Path $root 'ui/GxbrielZapret/GxbrielZapret.csproj')
 $version = [string]($project.Project.PropertyGroup | Where-Object Version | Select-Object -First 1).Version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Версия должна иметь формат X.Y.Z.' }
+if (-not $ReleaseRepository) { $ReleaseRepository = $env:PUBLIC_RELEASE_REPO }
+if (-not $ReleaseRepository) { $ReleaseRepository = 'gxbriel-17/GXBRIEL_ZAPRET' }
+if ($ReleaseRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Канал выпуска должен быть указан как owner/repository.' }
+if ($ReleaseRepository -ne 'gxbriel-17/GXBRIEL_ZAPRET' -and -not $env:PUBLIC_RELEASE_TOKEN) { throw 'Для публичного канала нужны PUBLIC_RELEASE_REPO и PUBLIC_RELEASE_TOKEN, иначе клиент получил бы неработающую ссылку.' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-dotnet publish (Join-Path $root 'ui/GxbrielZapret/GxbrielZapret.csproj') -c Release -r win-x64 --self-contained true -p:ContinuousIntegrationBuild=true -p:DebugType=None -o $OutputDirectory
+dotnet publish (Join-Path $root 'ui/GxbrielZapret/GxbrielZapret.csproj') -c Release -r win-x64 --self-contained true -p:IncludeBlockcheck2Payload=false "-p:ReleaseRepository=$ReleaseRepository" -p:ContinuousIntegrationBuild=true -p:DebugType=None -o $OutputDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Сборка выпуска завершилась ошибкой.' }
 $exe = Join-Path $OutputDirectory 'GXBRIEL_ZAPRET.exe'
 $bytes = [Text.UTF8Encoding]::new($false).GetBytes(([ordered]@{
@@ -34,7 +38,7 @@ $litePublish = Join-Path $OutputDirectory 'lite-publish'
 New-Item -ItemType Directory -Path $litePublish -Force | Out-Null
 dotnet publish (Join-Path $root 'ui/GxbrielZapret/GxbrielZapret.csproj') -c Release -r win-x64 --self-contained false `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false `
-    -p:ContinuousIntegrationBuild=true -p:DebugType=None -o $litePublish
+    -p:IncludeBlockcheck2Payload=false "-p:ReleaseRepository=$ReleaseRepository" -p:ContinuousIntegrationBuild=true -p:DebugType=None -o $litePublish
 if ($LASTEXITCODE -ne 0) { throw 'Сборка framework-dependent Lite завершилась ошибкой.' }
 $litePayload = Join-Path $OutputDirectory 'lite-payload'
 New-Item -ItemType Directory -Path $litePayload -Force | Out-Null
@@ -57,6 +61,24 @@ $rsa = [Security.Cryptography.RSA]::Create()
 try {
     $rsa.ImportFromPem($key)
     [IO.File]::WriteAllBytes((Join-Path $OutputDirectory 'lite-package.sig'),$rsa.SignData($liteManifestBytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1))
+} finally { $rsa.Dispose(); $key = $null }
+
+$blockcheckArchive = Join-Path $OutputDirectory 'blockcheck2-runtime.zip'
+Copy-Item -LiteralPath (Join-Path $root 'ui/GxbrielZapret/engine/blockcheck2-runtime.zip') -Destination $blockcheckArchive -Force
+$blockcheckManifest = [ordered]@{
+    Version=$version; FileName='blockcheck2-runtime.zip'
+    Url="https://github.com/$ReleaseRepository/releases/download/v$version/blockcheck2-runtime.zip"
+    Sha256=(Get-FileHash -LiteralPath $blockcheckArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+    Size=(Get-Item -LiteralPath $blockcheckArchive).Length
+}
+$blockcheckManifestBytes = [Text.UTF8Encoding]::new($false).GetBytes(($blockcheckManifest | ConvertTo-Json -Compress))
+[IO.File]::WriteAllBytes((Join-Path $OutputDirectory 'blockcheck2-package.json'),$blockcheckManifestBytes)
+$key = if ($SigningKeyPath) { [IO.File]::ReadAllText($SigningKeyPath) } else { $env:RELEASE_SIGNING_KEY }
+if (-not $key) { throw 'Не задан закрытый ключ подписи пакета Blockcheck2.' }
+$rsa = [Security.Cryptography.RSA]::Create()
+try {
+    $rsa.ImportFromPem($key)
+    [IO.File]::WriteAllBytes((Join-Path $OutputDirectory 'blockcheck2-package.sig'),$rsa.SignData($blockcheckManifestBytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1))
 } finally { $rsa.Dispose(); $key = $null }
 $setupOutput = Join-Path $OutputDirectory 'lite-setup'
 dotnet publish (Join-Path $root 'installer/LiteSetup/LiteSetup.csproj') -c Release -p:LiteAppVersion=$version -o $setupOutput

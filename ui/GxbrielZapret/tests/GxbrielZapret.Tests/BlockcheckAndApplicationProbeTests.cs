@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Network;
 using GxbrielZapret.Services.Strategies;
@@ -187,6 +189,157 @@ public sealed class BlockcheckAndApplicationProbeTests
         {
             try { Directory.Delete(tempRoot, true); } catch { }
         }
+    }
+
+    [Fact]
+    public async Task Blockcheck2PackageService_DownloadsOnlySignedVersionPinnedArchive()
+    {
+        string version = UpdaterService.AppVersion;
+        string repository = "gxbriel-17/GXBRIEL_ZAPRET";
+        byte[] archive = CreateBlockcheckArchive();
+        using var signer = RSA.Create(2048);
+        byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new Blockcheck2PackageManifest(
+            version, Blockcheck2PackageService.ArchiveFileName,
+            Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.ArchiveFileName).AbsoluteUri,
+            Convert.ToHexString(SHA256.HashData(archive)), archive.Length));
+        byte[] signature = signer.SignData(manifestBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        string publicKey = signer.ExportSubjectPublicKeyInfoPem();
+        string manifestUrl = Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.ManifestFileName).AbsoluteUri;
+        string signatureUrl = Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.SignatureFileName).AbsoluteUri;
+        string archiveUrl = Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.ArchiveFileName).AbsoluteUri;
+        string releaseApi = $"https://api.github.com/repos/{repository}/releases/tags/v{version}";
+        using var client = Client(request => request.RequestUri!.AbsoluteUri switch
+        {
+            var url when url == releaseApi => Response("{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false}"),
+            var url when url == manifestUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+            var url when url == signatureUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(signature) },
+            var url when url == archiveUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        });
+        string target = Path.Combine(Path.GetTempPath(), "bc2_signed_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await Blockcheck2PackageService.InstallLatestAsync(client, repository, version, publicKey, target, CancellationToken.None);
+            Assert.Equal("#!/bin/sh\necho ok\n", File.ReadAllText(Path.Combine(target, "blockcheck2.sh")));
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(archive)), File.ReadAllText(Path.Combine(target, "payload.sha256")));
+        }
+        finally { try { Directory.Delete(target, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task Blockcheck2PackageService_RejectsBadSignatureTamperedPartialAndBlockedDownloads()
+    {
+        string version = UpdaterService.AppVersion;
+        string repository = "gxbriel-17/GXBRIEL_ZAPRET";
+        byte[] archive = CreateBlockcheckArchive();
+        using var signer = RSA.Create(2048);
+        byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new Blockcheck2PackageManifest(
+            version, Blockcheck2PackageService.ArchiveFileName,
+            Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.ArchiveFileName).AbsoluteUri,
+            Convert.ToHexString(SHA256.HashData(archive)), archive.Length + 1));
+        byte[] signature = signer.SignData(manifestBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        string publicKey = signer.ExportSubjectPublicKeyInfoPem();
+        string manifestUrl = Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.ManifestFileName).AbsoluteUri;
+        string signatureUrl = Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.SignatureFileName).AbsoluteUri;
+        string archiveUrl = Blockcheck2PackageService.AssetUri(repository, "v" + version, Blockcheck2PackageService.ArchiveFileName).AbsoluteUri;
+        string releaseApi = $"https://api.github.com/repos/{repository}/releases/tags/v{version}";
+
+        var tamperedSignature = signature.ToArray();
+        tamperedSignature[0] ^= 0xff;
+        Assert.Throws<InvalidDataException>(() => Blockcheck2PackageService.VerifyManifest(manifestBytes, tamperedSignature, publicKey, repository, version));
+
+        string tamperedTarget = Path.Combine(Path.GetTempPath(), "bc2_tampered_" + Guid.NewGuid().ToString("N"));
+        byte[] tamperedArchive = archive.ToArray();
+        tamperedArchive[^1] ^= 0xff;
+        using (var tamperedClient = Client(request => request.RequestUri!.AbsoluteUri switch
+        {
+            var url when url == releaseApi => Response("{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false}"),
+            var url when url == manifestUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+            var url when url == signatureUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(signature) },
+            var url when url == archiveUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(tamperedArchive) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        }))
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => Blockcheck2PackageService.InstallLatestAsync(tamperedClient, repository, version, publicKey, tamperedTarget, CancellationToken.None));
+            Assert.False(Directory.Exists(tamperedTarget));
+        }
+
+        string partialTarget = Path.Combine(Path.GetTempPath(), "bc2_partial_" + Guid.NewGuid().ToString("N"));
+        using (var partialClient = Client(request => request.RequestUri!.AbsoluteUri switch
+        {
+            var url when url == releaseApi => Response("{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false}"),
+            var url when url == manifestUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+            var url when url == signatureUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(signature) },
+            var url when url == archiveUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        }))
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => Blockcheck2PackageService.InstallLatestAsync(partialClient, repository, version, publicKey, partialTarget, CancellationToken.None));
+            Assert.False(Directory.Exists(partialTarget));
+        }
+
+        using (var blockedClient = Client(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)))
+        {
+            string blockedTarget = Path.Combine(Path.GetTempPath(), "bc2_blocked_" + Guid.NewGuid().ToString("N"));
+            await Assert.ThrowsAsync<HttpRequestException>(() => Blockcheck2PackageService.InstallLatestAsync(blockedClient, repository, version, publicKey, blockedTarget, CancellationToken.None));
+            Assert.False(Directory.Exists(blockedTarget));
+        }
+
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        using var offlineClient = Client(_ => throw new HttpRequestException("offline"));
+        string canceledTarget = Path.Combine(Path.GetTempPath(), "bc2_cancelled_" + Guid.NewGuid().ToString("N"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Blockcheck2PackageService.InstallLatestAsync(offlineClient, repository, version, publicKey, canceledTarget, cancel.Token));
+        Assert.False(Directory.Exists(canceledTarget));
+    }
+
+    [Fact]
+    public void Blockcheck2Runtime_CachedOfflinePackIsReusedAndQuarantinedFilesAreDetected()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "bc2_cache_" + Guid.NewGuid().ToString("N"));
+        string[] required =
+        {
+            "blockcheck2.sh", "config.default", "common/base.sh", "blockcheck2.d/standard/10-http-basic.sh",
+            "cygwin/bin/bash.exe", "cygwin/bin/cygwin1.dll", "cygwin/bin/curl.exe", "cygwin/bin/gawk.exe",
+            "cygwin/bin/grep.exe", "cygwin/bin/sed.exe", "cygwin/usr/local/bin/curl.exe"
+        };
+        try
+        {
+            foreach (string path in required)
+            {
+                string file = Path.Combine(root, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "cached");
+            }
+            File.WriteAllText(Path.Combine(root, "payload.sha256"), new string('a', 64));
+            Assert.True(Blockcheck2Runtime.IsCachedInstalledAt(root));
+            Assert.False(Blockcheck2Runtime.NeedsOnDemandDownload(hasBundledPayload: false, cached: true));
+            Assert.False(Blockcheck2Runtime.NeedsOnDemandDownload(hasBundledPayload: true, cached: false));
+
+            File.Delete(Path.Combine(root, "cygwin/bin/grep.exe"));
+            Assert.False(Blockcheck2Runtime.IsCachedInstalledAt(root));
+            Assert.True(Blockcheck2Runtime.NeedsOnDemandDownload(hasBundledPayload: false, cached: false));
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+#if VERIFY_BLOCKCHECK2_RELEASE_PACKAGE
+    [Fact]
+    public void Blockcheck2ReleasePackage_KeepsCoreOfflineAndExcludesOptionalPayload()
+    {
+        var application = typeof(Blockcheck2Runtime).Assembly;
+        Assert.NotNull(application.GetManifestResourceInfo("GXBRIEL_ZAPRET.engine.zapret2-runtime.zip"));
+        Assert.Null(application.GetManifestResourceInfo("GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip"));
+    }
+#endif
+
+    private static byte[] CreateBlockcheckArchive()
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (var writer = new StreamWriter(zip.CreateEntry("blockcheck2.sh").Open()))
+            writer.Write("#!/bin/sh\necho ok\n");
+        return buffer.ToArray();
     }
 
     private const string Page = "<html><ytd-app></ytd-app><script>var ytInitialData = {};</script><script src='/s/desktop/123/jsbin/desktop_polymer.vflset/desktop_polymer.js'></script></html>";

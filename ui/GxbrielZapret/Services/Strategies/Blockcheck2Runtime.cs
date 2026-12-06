@@ -1,7 +1,10 @@
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using GxbrielZapret.Services.Engine;
 using GxbrielZapret.Services.Infrastructure;
 
@@ -17,17 +20,24 @@ public static class Blockcheck2Runtime
     public static bool HasBundledPayload() =>
         Assembly.GetExecutingAssembly().GetManifestResourceInfo(EmbeddedResourceName) is not null;
 
-    public static bool IsCachedInstalled()
+    public static bool IsCachedInstalled() => IsCachedInstalledAt(Path.Combine(AppPaths.EngineDir, "blockcheck2"));
+
+    internal static bool IsCachedInstalledAt(string root)
     {
-        string root = Path.Combine(AppPaths.EngineDir, "blockcheck2");
         string marker = Path.Combine(root, "payload.sha256");
-        string bash = Path.Combine(root, "cygwin", "bin", "bash.exe");
-        string script = Path.Combine(root, "blockcheck2.sh");
-        return File.Exists(marker) && !string.IsNullOrWhiteSpace(File.ReadAllText(marker)) &&
-               File.Exists(bash) && File.Exists(script);
+        if (!File.Exists(marker) || !Regex.IsMatch(File.ReadAllText(marker).Trim(), "^[a-fA-F0-9]{64}$", RegexOptions.CultureInvariant)) return false;
+        string[] required =
+        {
+            "blockcheck2.sh", "config.default", "common/base.sh", "blockcheck2.d/standard/10-http-basic.sh",
+            "cygwin/bin/bash.exe", "cygwin/bin/cygwin1.dll", "cygwin/bin/curl.exe", "cygwin/bin/gawk.exe",
+            "cygwin/bin/grep.exe", "cygwin/bin/sed.exe", "cygwin/usr/local/bin/curl.exe"
+        };
+        return required.All(path => File.Exists(Path.Combine(root, path)));
     }
 
-    public static Blockcheck2Environment EnsureInstalled()
+    internal static bool NeedsOnDemandDownload(bool hasBundledPayload, bool cached) => !hasBundledPayload && !cached;
+
+    public static Blockcheck2Environment EnsureInstalled(CancellationToken cancellationToken = default, IProgress<string>? progress = null)
     {
         lock (InstallLock)
         {
@@ -40,8 +50,21 @@ public static class Blockcheck2Runtime
             using var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedResourceName);
             if (payload is null)
             {
-                if (!IsCachedInstalled())
-                    throw new FileNotFoundException("Расширенный пакет blockcheck2 отсутствует в облегчённой сборке и не кэширован на диске.");
+                if (NeedsOnDemandDownload(hasBundledPayload: false, cached: IsCachedInstalled()))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    using var keyStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("GXBRIEL_ZAPRET.release-public-key.pem")
+                        ?? throw new CryptographicException("В приложении отсутствует открытый ключ канала выпуска.");
+                    using var keyReader = new StreamReader(keyStream, Encoding.UTF8);
+                    var updater = new UpdaterService();
+                    IProgress<double>? downloadProgress = progress is null ? null : new Progress<double>(value =>
+                    {
+                        try { progress.Report($"Загрузка расширенного Blockcheck2: {value:F0}%"); } catch { }
+                    });
+                    Blockcheck2PackageService.InstallLatestAsync(updater.ReleaseHttp,
+                        Blockcheck2PackageService.ReleaseRepository, UpdaterService.AppVersion,
+                        keyReader.ReadToEnd(), root, cancellationToken, downloadProgress).GetAwaiter().GetResult();
+                }
             }
             else
             {
