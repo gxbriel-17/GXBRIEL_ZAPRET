@@ -170,15 +170,17 @@ public sealed class UiCrashRegressionTests
                 Assert.Contains("128 КБ", vm.LastApplicationFlowSummary);
                 vm.SelectedTabIndex = 0;
                 Render((FrameworkElement)window.Content, new Size(1280, 720), output is null ? null : Path.Combine(output, "network-profile-home-1280x720.png"));
-                vm.OpenServiceSelection(onboarding: true);
-                Assert.True(vm.SelectYouTube);
-                Assert.True(vm.SelectDiscord);
-                Assert.False(vm.SelectTelegram);
-                Assert.False(vm.SelectLeagueOfLegends);
-                Assert.False(vm.SelectFortnite);
+                // PR #43 uses the persisted SelectedServices API, not the superseded
+                // OpenServiceSelection/SelectYouTube draft API from PR #41.
+                vm.IsServiceChooserOpen = true;
+                Assert.True(vm.ServiceYouTubeSelected);
+                Assert.True(vm.ServiceDiscordSelected);
+                Assert.False(vm.ServiceTelegramSelected);
+                Assert.False(vm.ServiceLeagueSelected);
+                Assert.False(vm.ServiceFortniteSelected);
                 foreach (var size in new[] { new Size(880, 580), new Size(1280, 720), new Size(1920, 1080) })
                     Render((FrameworkElement)window.Content, size, output is null ? null : Path.Combine(output, $"service-selection-{size.Width}x{size.Height}.png"));
-                vm.CloseServiceSelection();
+                vm.IsServiceChooserOpen = false;
                 vm.Presets.Remove(boundProfile);
                 vm.SelectedPreset = vm.Presets[0];
                 var patcher = new AntigravityStatusResult { Summary = "Файлы проверены. Ответ модели не проверен." };
