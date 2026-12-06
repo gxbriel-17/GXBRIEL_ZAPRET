@@ -326,6 +326,36 @@ public sealed class UiCrashRegressionTests
                 Assert.True(check.IsVisible);
                 check.DataContext = null;
                 check.Close();
+
+                // Verify Telegram never shows green Ok when stopped or merely listening locally
+                Assert.NotEqual(DiagStatus.Ok, vm.TelegramReachabilityStatus);
+                Assert.NotEqual("OK", vm.TelegramReachabilityText);
+                var tgProxy = (GxbrielZapret.Services.Telegram.TelegramProxyService)
+                    typeof(MainViewModel).GetField("_tgProxy",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(vm)!;
+                tgProxy.Configure(19453, "0123456789abcdef0123456789abcdef");
+                if (tgProxy.Start())
+                {
+                    vm.RefreshTelegramProxyStatus();
+                    Assert.Equal(DiagStatus.Running, vm.TelegramReachabilityStatus);
+                    Assert.NotEqual(DiagStatus.Ok, vm.TelegramReachabilityStatus);
+                    tgProxy.Stop();
+                }
+
+                // Viewports matching 820x540 (100%), 1366x768 @ 125% (1092x614 DIP), and 1920x1080 @ 200% (960x540 DIP)
+                vm.SelectedTabIndex = 0;
+                foreach (var size in new[] { new Size(820, 540), new Size(1092, 614), new Size(960, 540) })
+                {
+                    var rootElement = (FrameworkElement)window.Content;
+                    Render(rootElement, size);
+                    var heroBtn = window.HeroCtaButton;
+                    Assert.NotNull(heroBtn);
+                    Assert.True(heroBtn.ActualHeight >= 36, $"Hero CTA collapsed at {size}");
+                    var bottomLeft = heroBtn.TransformToAncestor(rootElement).Transform(new Point(0, heroBtn.ActualHeight));
+                    Assert.True(bottomLeft.Y <= size.Height,
+                        $"HeroCtaButton bottom ({bottomLeft.Y:F1}) clipped below viewport {size.Height} at {size}");
+                }
+
                 vm.Shutdown();
             }
             catch (Exception ex) { failure = ex; }

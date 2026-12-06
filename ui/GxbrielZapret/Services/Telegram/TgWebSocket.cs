@@ -131,13 +131,25 @@ internal sealed class TgWebSocket : IDisposable
     internal static async Task<(int status, bool ok, string? error)> ReadUpgradeResponseAsync(
         Stream stream, string wsKey, TimeSpan timeout, CancellationToken ct)
     {
+        using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadlineCts.CancelAfter(timeout);
+        var token = deadlineCts.Token;
+
         var sb = new StringBuilder();
         var one = new byte[1];
         int status = 0;
         bool firstLineDone = false;
         while (true)
         {
-            int n = await stream.ReadAsync(one, ct).AsTask().WaitAsync(timeout, ct);
+            int n;
+            try
+            {
+                n = await stream.ReadAsync(one, token).AsTask().WaitAsync(token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                return (0, false, "Таймаут HTTP Upgrade");
+            }
             if (n == 0) return (0, false, "Неожиданный конец потока до завершения HTTP заголовков");
             sb.Append((char)one[0]);
             int len = sb.Length;
@@ -370,9 +382,16 @@ internal sealed class TgWebSocket : IDisposable
     {
         if (_closed) return;
         _closed = true;
-        try { await WriteLockedAsync(BuildFrame(OpClose, Array.Empty<byte>()), CancellationToken.None); }
-        catch { /* best effort */ }
-        Dispose();
+        try
+        {
+            using var closeCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await WriteLockedAsync(BuildFrame(OpClose, Array.Empty<byte>()), closeCts.Token).WaitAsync(closeCts.Token);
+        }
+        catch { /* best effort on dead stream */ }
+        finally
+        {
+            Dispose();
+        }
     }
 
     public void Dispose()

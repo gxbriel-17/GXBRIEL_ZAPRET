@@ -650,4 +650,74 @@ public class TelegramEngineTests
         int directIdx = candidates.FindIndex(c => c.IsDirect);
         Assert.True(cooledIdx > directIdx, "Cooled front must be deferred behind active routes and direct fallback.");
     }
+
+    [Fact]
+    public async Task TgWebSocket_SlowlorisUpgrade_TimesOutUnderSingleDeadline()
+    {
+        using var slowStream = new SlowOneByteStream();
+        var (status, ok, error) = await TgWebSocket.ReadUpgradeResponseAsync(
+            slowStream, "dGhlIHNhbXBsZSBub25jZQ==", TimeSpan.FromMilliseconds(220), CancellationToken.None);
+
+        Assert.False(ok);
+        Assert.Equal(0, status);
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public async Task TgWebSocket_CloseAsync_CompletesQuicklyOnStalledWriteStream()
+    {
+        using var stalled = new SlowOneByteStream();
+        using var ws = TgWebSocket.OverStream(stalled);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await ws.CloseAsync();
+        sw.Stop();
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(4), $"CloseAsync took too long: {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task TelegramProxyService_SilentHandshake_TimesOutAndReleasesConnectionSlot()
+    {
+        using var svc = new TelegramProxyService { HandshakeTimeoutMs = 200 };
+        svc.Configure(19449, "0123456789abcdef0123456789abcdef");
+        if (!svc.Start()) return;
+
+        using (var silentClient = new System.Net.Sockets.TcpClient())
+        {
+            await silentClient.ConnectAsync("127.0.0.1", svc.Port);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (DateTime.UtcNow < deadline && svc.ActiveClientConnections > 0)
+            {
+                await Task.Delay(50);
+            }
+            Assert.Equal(0, svc.ActiveClientConnections);
+        }
+        svc.Stop();
+    }
+
+    private sealed class SlowOneByteStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set { } }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => 0;
+        public override long Seek(long offset, SeekOrigin origin) => 0;
+        public override void SetLength(long value) { }
+        public override void Write(byte[] buffer, int offset, int count) { }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(80, cancellationToken);
+            if (buffer.Length == 0) return 0;
+            buffer.Span[0] = (byte)'H';
+            return 1;
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(10_000, cancellationToken);
+        }
+    }
 }

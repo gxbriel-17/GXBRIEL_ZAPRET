@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using GxbrielZapret.Localization;
+using GxbrielZapret.Models;
 using GxbrielZapret.Services.Telegram;
 
 namespace GxbrielZapret.ViewModels;
@@ -152,7 +153,9 @@ public sealed partial class MainViewModel
             }
             else
             {
-                TelegramProxyStatus = Loc.T("Прокси запущен локально. Ожидание трафика или проверки Telegram…");
+                TelegramProxyStatus = TelegramProxyService.IsTelegramDesktopRunning()
+                    ? Loc.T("Прокси запущен локально. Telegram открыт — нажмите «Открыть в Telegram» при первой настройке или отправьте сообщение.")
+                    : Loc.T("Прокси запущен локально. Ожидание трафика или проверки Telegram…");
             }
         }
 
@@ -167,7 +170,94 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(TelegramProxyLink));
         OnPropertyChanged(nameof(TelegramProxyLatencyText));
         OnPropertyChanged(nameof(TelegramProxyLaneSummary));
+        OnPropertyChanged(nameof(TelegramReachabilityStatus));
+        OnPropertyChanged(nameof(TelegramReachabilityText));
+        OnPropertyChanged(nameof(TelegramChatStatus));
+        OnPropertyChanged(nameof(TelegramChatChannelText));
+        OnPropertyChanged(nameof(TelegramMediaStatus));
+        OnPropertyChanged(nameof(TelegramMediaChannelText));
     }
+
+    private (bool hasFreshTraffic, bool allDead) EvaluateTelegramHealth()
+    {
+        if (!_tgProxy.IsRunning) return (false, false);
+        var routes = _tgProxy.Routes.GetAllRoutes();
+        var verifiedWindow = TimeSpan.FromMinutes(15);
+        bool hasFreshVerifiedTraffic = _tgProxy.HealthState == TelegramProxyHealthState.BridgeVerified &&
+            routes.Any(r => r.IsVerified && r.State == RouteState.Healthy &&
+                r.LastSuccessUtc != DateTime.MinValue && (DateTime.UtcNow - r.LastSuccessUtc) < verifiedWindow);
+        bool allDead = routes.Count > 0 && routes.All(r => r.State == RouteState.Dead || r.IsCooling);
+        return (hasFreshVerifiedTraffic, allDead);
+    }
+
+    public DiagStatus TelegramReachabilityStatus
+    {
+        get
+        {
+            if (!_tgProxy.IsRunning)
+                return string.IsNullOrEmpty(_tgProxy.StartError) ? DiagStatus.Pending : DiagStatus.Fail;
+            var (hasFresh, allDead) = EvaluateTelegramHealth();
+            if (allDead) return DiagStatus.Fail;
+            if (hasFresh) return DiagStatus.Ok;
+            return DiagStatus.Running;
+        }
+    }
+
+    public string TelegramReachabilityText => TelegramReachabilityStatus switch
+    {
+        DiagStatus.Ok => Loc.T("Подтверждён"),
+        DiagStatus.Fail => Loc.T("Ошибка"),
+        DiagStatus.Running => Loc.T("Ожидание"),
+        _ => Loc.T("Выключен")
+    };
+
+    public DiagStatus TelegramChatStatus
+    {
+        get
+        {
+            if (!_tgProxy.IsRunning) return string.IsNullOrEmpty(_tgProxy.StartError) ? DiagStatus.Pending : DiagStatus.Fail;
+            if (_lastTelegramReport is { Steps.Count: > 0 })
+            {
+                var chatSteps = _lastTelegramReport.Steps.Where(s => s.Lane == "chat").ToList();
+                if (chatSteps.Count > 0)
+                    return chatSteps.Any(s => s.MtProtoResPqOk) ? DiagStatus.Ok : DiagStatus.Fail;
+            }
+            var (hasFresh, allDead) = EvaluateTelegramHealth();
+            return allDead ? DiagStatus.Fail : hasFresh ? DiagStatus.Ok : DiagStatus.Running;
+        }
+    }
+
+    public string TelegramChatChannelText => TelegramChatStatus switch
+    {
+        DiagStatus.Ok => Loc.T("Работает"),
+        DiagStatus.Fail => Loc.T("Нет пути"),
+        DiagStatus.Running => Loc.T("Ожидание"),
+        _ => Loc.T("Остановлен")
+    };
+
+    public DiagStatus TelegramMediaStatus
+    {
+        get
+        {
+            if (!_tgProxy.IsRunning) return string.IsNullOrEmpty(_tgProxy.StartError) ? DiagStatus.Pending : DiagStatus.Fail;
+            if (_lastTelegramReport is { Steps.Count: > 0 })
+            {
+                var mediaSteps = _lastTelegramReport.Steps.Where(s => s.Lane == "media").ToList();
+                if (mediaSteps.Count > 0)
+                    return mediaSteps.Any(s => s.MtProtoResPqOk) ? DiagStatus.Ok : DiagStatus.Fail;
+            }
+            var (hasFresh, allDead) = EvaluateTelegramHealth();
+            return allDead ? DiagStatus.Fail : hasFresh ? DiagStatus.Ok : DiagStatus.Running;
+        }
+    }
+
+    public string TelegramMediaChannelText => TelegramMediaStatus switch
+    {
+        DiagStatus.Ok => Loc.T("Работает"),
+        DiagStatus.Fail => Loc.T("Нет пути"),
+        DiagStatus.Running => Loc.T("Ожидание"),
+        _ => Loc.T("Остановлен")
+    };
 
     public string TelegramProxyLatencyText
     {
@@ -183,8 +273,8 @@ public sealed partial class MainViewModel
     }
 
     public string TelegramProxyLaneSummary => _tgProxy.IsRunning
-        ? Loc.T("Сообщения: Прямой / WSS · Медиа: WSS")
-        : Loc.T("MTProto-over-WSS туннель готов к запуску");
+        ? Loc.T("Чаты и медиа через WSS · звонки MTProto не поддерживает (ограничение Telegram)")
+        : Loc.T("MTProto-over-WSS туннель (чаты и медиа; звонки не поддерживаются Telegram)");
 
     private void OnTelegramProxyStateChanged()
     {
@@ -244,6 +334,7 @@ public sealed partial class MainViewModel
     /// <summary>Label for the Telegram self-test button.</summary>
     public string CheckTelegramProxyButtonText => _isCheckingTgProxy ? Loc.T("Проверяю…") : Loc.T("Проверить соединение");
 
+    private TelegramDiagnosticsReport? _lastTelegramReport;
     private string? _lastTelegramDiagnostics;
     public string? LastTelegramDiagnostics
     {
@@ -276,6 +367,7 @@ public sealed partial class MainViewModel
         try
         {
             var report = await _tgProxy.DetailedDiagnosticCheckAsync();
+            _lastTelegramReport = report;
             LastTelegramDiagnostics = report.ToSafeDiagnosticText();
             TelegramProxyStatus = report.Summary;
             _tgProxy.RaiseLogLine(Loc.T("[tg-proxy] Результаты проверки:\n{0}", LastTelegramDiagnostics));
@@ -287,6 +379,12 @@ public sealed partial class MainViewModel
         finally
         {
             IsCheckingTelegramProxy = false;
+            OnPropertyChanged(nameof(TelegramReachabilityStatus));
+            OnPropertyChanged(nameof(TelegramReachabilityText));
+            OnPropertyChanged(nameof(TelegramChatStatus));
+            OnPropertyChanged(nameof(TelegramChatChannelText));
+            OnPropertyChanged(nameof(TelegramMediaStatus));
+            OnPropertyChanged(nameof(TelegramMediaChannelText));
         }
     }
 

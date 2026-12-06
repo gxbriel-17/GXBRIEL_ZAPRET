@@ -426,24 +426,12 @@
                                                             <TextBlock Text="{Binding YouTubeReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                                                         </StackPanel>
                                                     </Border>
-                                                    <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5">
+                                                    <Border CornerRadius="8" Background="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
+                                                            ToolTip="{Binding TelegramProxyStatus}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Path Data="{StaticResource Icon.Telegram}" Fill="{StaticResource Brand.Telegram}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                                             <TextBlock Text="Telegram" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                            <TextBlock FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="5,0,0,0">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Text" Value="{loc:Loc 'Не проверено'}"/>
-                                                                        <Setter Property="Foreground" Value="{StaticResource Muted2Brush}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                                <Setter Property="Text" Value="OK"/>
-                                                                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding TelegramReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                                                         </StackPanel>
                                                     </Border>
                                                     <Border CornerRadius="8" Background="{Binding LeagueReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
@@ -528,8 +516,9 @@
                                                     <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
 
-                                                <Button Grid.Row="0" Command="{Binding ToggleCommand}" Style="{StaticResource HeroActionButton}"
-                                                        Height="42" HorizontalAlignment="Stretch" TabIndex="1">
+                                                <Button x:Name="HeroCtaButton" Grid.Row="0" Command="{Binding ToggleCommand}" Style="{StaticResource HeroActionButton}"
+                                                        Height="42" HorizontalAlignment="Stretch" TabIndex="1"
+                                                        AutomationProperties.Name="{Binding HeroButtonText}">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
                                                               Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
@@ -607,18 +596,8 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0">
-                                                    <Ellipse.Style>
-                                                        <Style TargetType="Ellipse">
-                                                            <Setter Property="Fill" Value="{StaticResource NeutralBrush}"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                    <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Ellipse.Style>
-                                                </Ellipse>
+                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                         Fill="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding TelegramProxyStatus}" Style="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap"/>
                                             </Grid>
 
@@ -633,63 +612,19 @@
                                                     <StackPanel Grid.Column="0">
                                                         <TextBlock Text="{loc:Loc 'Сообщения'}" Style="{StaticResource Muted}" FontSize="9.5"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                                <Ellipse.Style>
-                                                                    <Style TargetType="Ellipse">
-                                                                        <Setter Property="Fill" Value="{StaticResource NeutralBrush}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Ellipse.Style>
-                                                            </Ellipse>
-                                                            <TextBlock FontSize="11" FontWeight="Medium">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Text" Value="{loc:Loc 'Остановлен'}"/>
-                                                                        <Setter Property="Foreground" Value="{StaticResource FgMutedBrush}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                                <Setter Property="Text" Value="{loc:Loc 'Активен'}"/>
-                                                                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
+                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center" Margin="0,0,5,0"
+                                                                     Fill="{Binding TelegramChatStatus, Converter={StaticResource DiagBrush}}"/>
+                                                            <TextBlock Text="{Binding TelegramChatChannelText}" FontSize="11" FontWeight="Medium"
+                                                                       Foreground="{Binding TelegramChatStatus, Converter={StaticResource DiagBrush}}"/>
                                                         </StackPanel>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1">
                                                         <TextBlock Text="{loc:Loc 'Медиа'}" Style="{StaticResource Muted}" FontSize="9.5"/>
                                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                                <Ellipse.Style>
-                                                                    <Style TargetType="Ellipse">
-                                                                        <Setter Property="Fill" Value="{StaticResource NeutralBrush}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Ellipse.Style>
-                                                            </Ellipse>
-                                                            <TextBlock FontSize="11" FontWeight="Medium">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Text" Value="{loc:Loc 'Остановлен'}"/>
-                                                                        <Setter Property="Foreground" Value="{StaticResource FgMutedBrush}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                                <Setter Property="Text" Value="{loc:Loc 'Активен'}"/>
-                                                                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
+                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center" Margin="0,0,5,0"
+                                                                     Fill="{Binding TelegramMediaStatus, Converter={StaticResource DiagBrush}}"/>
+                                                            <TextBlock Text="{Binding TelegramMediaChannelText}" FontSize="11" FontWeight="Medium"
+                                                                       Foreground="{Binding TelegramMediaStatus, Converter={StaticResource DiagBrush}}"/>
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Grid>

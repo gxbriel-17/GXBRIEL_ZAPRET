@@ -43,6 +43,16 @@ public sealed class TelegramProxyService : IDisposable
     // backstop (frees a stuck half-open socket); the client reconnects on demand.
     private const int IdlePollMs = 30_000;
     private const int IdleTimeoutMs = 360_000;
+    private const int MaxConcurrentConnections = 64;
+    internal int HandshakeTimeoutMs { get; set; } = 5_000;
+    private int _activeClientConnections;
+    internal int ActiveClientConnections => Volatile.Read(ref _activeClientConnections);
+
+    public static bool IsTelegramDesktopRunning()
+    {
+        try { return System.Diagnostics.Process.GetProcessesByName("Telegram").Length > 0; }
+        catch { return false; }
+    }
 
     // If the client has sent its handshake but Telegram answers nothing within this window, the front
     // upgraded to WS 101 but doesn't actually relay — tear the bridge down so the caller can blacklist
@@ -266,7 +276,27 @@ public sealed class TelegramProxyService : IDisposable
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
             catch (SocketException) { break; }
-            _ = HandleClientAsync(client, ct);
+
+            if (Interlocked.Increment(ref _activeClientConnections) > MaxConcurrentConnections)
+            {
+                Interlocked.Decrement(ref _activeClientConnections);
+                try { client.Dispose(); } catch { }
+                continue;
+            }
+
+            _ = HandleClientWithAccountingAsync(client, ct);
+        }
+    }
+
+    private async Task HandleClientWithAccountingAsync(TcpClient client, CancellationToken ct)
+    {
+        try
+        {
+            await HandleClientAsync(client, ct);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeClientConnections);
         }
     }
 
@@ -279,7 +309,12 @@ public sealed class TelegramProxyService : IDisposable
             client.NoDelay = true;
             var stream = client.GetStream();
 
-            byte[] handshake = await ReadExactAsync(stream, TgProxyProto.HandshakeLen, ct);
+            byte[] handshake;
+            using (var hsCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                hsCts.CancelAfter(HandshakeTimeoutMs);
+                handshake = await ReadExactAsync(stream, TgProxyProto.HandshakeLen, hsCts.Token);
+            }
             var decoded = TgProxyProto.TryHandshake(handshake, _secret);
             if (decoded is null)
             {
