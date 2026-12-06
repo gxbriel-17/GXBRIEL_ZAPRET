@@ -231,20 +231,34 @@ public sealed class RiotDiagnosticsService
         return ActiveGameProcessNames.Any(name => string.Equals(name, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static bool IsActiveGameMatchRunning()
+    public static bool IsActiveGameMatchRunning() =>
+        IsActiveGameMatchRunning(name =>
+        {
+            // Process.GetProcessesByName returns disposable Process handles. The
+            // watchdog checks repeatedly, so do not retain them across polls.
+            var matches = System.Diagnostics.Process.GetProcessesByName(name);
+            try { return matches.Length > 0; }
+            finally
+            {
+                foreach (var process in matches) process.Dispose();
+            }
+        });
+
+    // A failed process enumeration must *not* be interpreted as "no match".
+    // Protect the user's ongoing LoL/Valorant/Fortnite match if Windows refuses
+    // process enumeration or transiently fails during a Watchdog tick.
+    internal static bool IsActiveGameMatchRunning(Func<string, bool> isProcessRunning)
     {
+        ArgumentNullException.ThrowIfNull(isProcessRunning);
         try
         {
             foreach (string name in ActiveGameProcessNames)
-            {
-                if (System.Diagnostics.Process.GetProcessesByName(name).Length > 0)
-                    return true;
-            }
+                if (isProcessRunning(name)) return true;
             return false;
         }
         catch
         {
-            return false;
+            return true;
         }
     }
 
