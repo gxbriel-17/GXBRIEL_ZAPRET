@@ -349,7 +349,7 @@ public sealed class RouteManager
 
         if (winner.ok && winner.route != null)
         {
-            RecordSuccess(dc, isMedia, winner.route.Key, winner.latency, winner.latency + 50, 0, 0);
+            RecordSuccess(dc, isMedia, winner.route.Key, winner.latency, 0, 0, 0);
             return winner.route;
         }
 
@@ -362,6 +362,15 @@ public sealed class RouteManager
 
         lock (route)
         {
+            // Reachability probes are useful for latency, but are not relay sessions.
+            // Do not clear failures or re-verify historical traffic on a zero-byte probe.
+            if (bytesIn <= 0)
+            {
+                if (latencyMs > 0)
+                    route.LatencyMs = route.LatencyMs <= 0 ? latencyMs : (long)(route.LatencyMs * 0.7 + latencyMs * 0.3);
+                route.RefreshState();
+                return;
+            }
             route.ConsecutiveSuccesses++;
             route.ConsecutiveFailures = 0;
             route.LastSuccessUtc = DateTime.UtcNow;
@@ -389,6 +398,12 @@ public sealed class RouteManager
     public void RecordSuccess(int dc, bool isMedia, string routeKey, long latencyMs, long ttfbMs, long bytesIn, long bytesOut)
     {
         var health = _routeLaneHealth.GetOrAdd(ScopedLaneKey(dc, isMedia, routeKey), _ => new RouteLaneHealth());
+        if (bytesIn <= 0)
+        {
+            // Keep the observed DC/lane in the map without changing relay health.
+            RecordSuccess(routeKey, latencyMs, ttfbMs, bytesIn, bytesOut);
+            return;
+        }
         lock (health)
         {
             health.ConsecutiveSuccesses++;
