@@ -139,7 +139,7 @@ public sealed class ServiceHealthMonitor : IDisposable
         NotifyState();
     }
 
-    public async Task<ServiceHealthSnapshot> ProbeAllAsync(CancellationToken ct)
+    public async Task<ServiceHealthSnapshot> ProbeAllAsync(CancellationToken ct, AutoScope scope = AutoScope.Both)
     {
         long generation;
         CancellationTokenSource linked;
@@ -159,15 +159,17 @@ public sealed class ServiceHealthMonitor : IDisposable
             lock (_stateLock)
             {
                 if (_disposed || generation != _generation) return GetSnapshot();
-                DiscordState = ServiceHealthState.Checking;
-                YouTubeState = ServiceHealthState.Checking;
+                if (scope is AutoScope.Both or AutoScope.Discord) DiscordState = ServiceHealthState.Checking;
+                if (scope is AutoScope.Both or AutoScope.YouTube) YouTubeState = ServiceHealthState.Checking;
                 _revision++;
             }
             NotifyState();
 
             // Run Discord and YouTube probes
-            var dcTask = RunProbeSafelyAsync(_discordProbe, probeCts.Token);
-            var ytTask = RunProbeSafelyAsync(_youtubeProbe, probeCts.Token);
+            var checkDiscord = scope is AutoScope.Both or AutoScope.Discord;
+            var checkYouTube = scope is AutoScope.Both or AutoScope.YouTube;
+            var dcTask = checkDiscord ? RunProbeSafelyAsync(_discordProbe, probeCts.Token) : Task.FromResult<(bool? ok, string details)>((null, "not selected"));
+            var ytTask = checkYouTube ? RunProbeSafelyAsync(_youtubeProbe, probeCts.Token) : Task.FromResult<(bool? ok, string details)>((null, "not selected"));
 
             await Task.WhenAll(dcTask, ytTask).ConfigureAwait(false);
 
@@ -178,10 +180,16 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 if (_disposed || generation != _generation) return GetSnapshot();
                 probeCts.Token.ThrowIfCancellationRequested();
-                DiscordState = dcOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
-                DiscordDetails = dcText;
-                YouTubeState = ytOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
-                YouTubeDetails = ytText;
+                if (checkDiscord)
+                {
+                    DiscordState = dcOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
+                    DiscordDetails = dcText;
+                }
+                if (checkYouTube)
+                {
+                    YouTubeState = ytOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
+                    YouTubeDetails = ytText;
+                }
                 _timestamp = DateTime.UtcNow;
                 _revision++;
             }
@@ -196,9 +204,16 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 if (!_disposed && generation == _generation && acquired)
                 {
-                    DiscordState = ServiceHealthState.NotChecked;
-                    YouTubeState = ServiceHealthState.NotChecked;
-                    DiscordDetails = YouTubeDetails = Loc.T("Проверка отменена");
+                    if (scope is AutoScope.Both or AutoScope.Discord)
+                    {
+                        DiscordState = ServiceHealthState.NotChecked;
+                        DiscordDetails = Loc.T("Проверка отменена");
+                    }
+                    if (scope is AutoScope.Both or AutoScope.YouTube)
+                    {
+                        YouTubeState = ServiceHealthState.NotChecked;
+                        YouTubeDetails = Loc.T("Проверка отменена");
+                    }
                     _timestamp = default;
                     _revision++;
                 }
@@ -214,9 +229,16 @@ public sealed class ServiceHealthMonitor : IDisposable
             {
                 if (!_disposed && generation == _generation)
                 {
-                    DiscordState = ServiceHealthState.Inconclusive;
-                    YouTubeState = ServiceHealthState.Inconclusive;
-                    DiscordDetails = YouTubeDetails = ex.Message;
+                    if (scope is AutoScope.Both or AutoScope.Discord)
+                    {
+                        DiscordState = ServiceHealthState.Inconclusive;
+                        DiscordDetails = ex.Message;
+                    }
+                    if (scope is AutoScope.Both or AutoScope.YouTube)
+                    {
+                        YouTubeState = ServiceHealthState.Inconclusive;
+                        YouTubeDetails = ex.Message;
+                    }
                     _timestamp = DateTime.UtcNow;
                     _revision++;
                 }
@@ -291,7 +313,7 @@ public sealed class ServiceHealthMonitor : IDisposable
 
     internal async Task RunWatchdogCycleAsync(AutoScope scope, CancellationToken ct, TimeSpan? retryDelay = null)
     {
-        var snapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
+        var snapshot = await ProbeAllAsync(ct, scope).ConfigureAwait(false);
         if (!snapshot.IsConclusiveFor(scope))
         {
             _consecutiveFailures = 0;
@@ -305,7 +327,7 @@ public sealed class ServiceHealthMonitor : IDisposable
         }
 
         await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(RetryDelaySec), ct).ConfigureAwait(false);
-        var retrySnapshot = await ProbeAllAsync(ct).ConfigureAwait(false);
+        var retrySnapshot = await ProbeAllAsync(ct, scope).ConfigureAwait(false);
         if (!retrySnapshot.IsConclusiveFor(scope))
         {
             _consecutiveFailures = 0;

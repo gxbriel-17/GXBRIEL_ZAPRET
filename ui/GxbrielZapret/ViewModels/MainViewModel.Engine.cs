@@ -1,5 +1,6 @@
 using System.Windows;
 using GxbrielZapret.Localization;
+using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Platform;
@@ -147,7 +148,21 @@ public sealed partial class MainViewModel
     public bool CanStart => State == EngineState.Stopped && !IsRecoveringEngine && !IsInitializing && !IsDownloadingEngine && !IsAutoSelecting && !IsTestingSelectedPreset && _updater.IsEngineInstalled;
     public bool CanStop => State == EngineState.Running || IsRecoveringEngine;
 
-    public string HeroButtonText => IsAutoSelecting
+    public string HeroButtonText => IsSimpleMode && IsServiceChooserOpen
+        ? Loc.T("Настройте сервисы")
+        : IsSimpleMode && !HasSelectedServices
+        ? Loc.T("Выберите сервисы")
+        : IsSimpleMode && Settings.SelectedServices.Includes(GxbrielZapret.Models.SelectedServices.Telegram)
+            && Settings.SelectedServices.ToAutoScope() is not null && IsRunning != IsTelegramProxyRunning
+        ? Loc.T("Включить выбранные")
+        : IsSimpleMode && Settings.SelectedServices.Includes(GxbrielZapret.Models.SelectedServices.Telegram)
+            && Settings.SelectedServices.ToAutoScope() is not null && IsRunning && IsTelegramProxyRunning
+        ? Loc.T("Выключить выбранные")
+        : IsSimpleMode && !Settings.SelectedServices.Includes(GxbrielZapret.Models.SelectedServices.YouTube) && !Settings.SelectedServices.Includes(GxbrielZapret.Models.SelectedServices.Discord)
+        ? Settings.SelectedServices.Includes(GxbrielZapret.Models.SelectedServices.Telegram)
+            ? (IsTelegramProxyRunning ? Loc.T("Выключить Telegram") : Loc.T("Включить Telegram"))
+            : Loc.T("Проверить сервисы")
+        : IsAutoSelecting
         ? Loc.T("Отменить подбор")
         : IsRecoveringEngine && State == EngineState.Stopped
         ? Loc.T("Отменить восстановление") : State switch
@@ -270,11 +285,11 @@ public sealed partial class MainViewModel
                     throw new InvalidOperationException("Движок сообщил о запуске, но его процесс не найден.");
                 RunningPreset = preset;
                 if (Settings.AutoHeal)
-                    _healthMonitor.StartWatchdog(SelectedAutoScope);
+                    _healthMonitor.StartWatchdog(ActiveAutoScope);
                 else
                     _healthMonitor.StopWatchdog();
 
-                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None, ActiveAutoScope);
                 Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Обход включён: «{0}»", Loc.T(preset.Name)));
             }
             else
@@ -528,8 +543,8 @@ public sealed partial class MainViewModel
             {
                 UpdateMonitor();
                 if (Settings.AutoHeal)
-                    _healthMonitor.StartWatchdog(SelectedAutoScope);
-                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+                    _healthMonitor.StartWatchdog(ActiveAutoScope);
+                _ = _healthMonitor.ProbeAllAsync(CancellationToken.None, ActiveAutoScope);
             }
             else
             {

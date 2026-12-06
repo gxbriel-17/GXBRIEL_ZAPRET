@@ -25,11 +25,189 @@ public sealed partial class MainViewModel
                 SelectedTabIndex = 0;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsAdvancedMode));
+            OnPropertyChanged(nameof(ShowServiceChooser));
+            OnPropertyChanged(nameof(ShowServiceSetupButton));
+            OnPropertyChanged(nameof(ShowNoSelectedServices));
+            OnPropertyChanged(nameof(ActiveAutoScope));
+            OnPropertyChanged(nameof(ActiveProbeTargets));
+            OnPropertyChanged(nameof(ScopeTitle));
+            OnPropertyChanged(nameof(HeroButtonText));
+            OnPropertyChanged(nameof(HeroSubtitleText));
+            if (IsRunning) UpdateMonitor();
             HomeToggleCommand.RaiseCanExecuteChanged();
         }
     }
 
     public bool IsAdvancedMode => !IsSimpleMode;
+
+    private bool _isServiceChooserOpen;
+    public bool IsServiceChooserOpen
+    {
+        get => _isServiceChooserOpen;
+        set
+        {
+            if (SetField(ref _isServiceChooserOpen, value))
+            {
+                OnPropertyChanged(nameof(ShowServiceChooser));
+                OnPropertyChanged(nameof(ShowServiceSetupButton));
+                OnPropertyChanged(nameof(ShowNoSelectedServices));
+                OnPropertyChanged(nameof(HeroButtonText));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public SelectedServices SelectedServices => Settings.SelectedServices;
+    public bool ShowServiceChooser => IsSimpleMode && (!Settings.ServiceSelectionCompleted || IsServiceChooserOpen);
+    public bool ShowServiceSetupButton => IsSimpleMode && Settings.ServiceSelectionCompleted && !IsServiceChooserOpen;
+    public bool HasSelectedServices => Settings.SelectedServices != SelectedServices.None;
+    public bool ShowNoSelectedServices => IsSimpleMode && !HasSelectedServices && !ShowServiceChooser;
+    public bool ShowWebServiceContent => Settings.SelectedServices.ToAutoScope() is not null;
+    public bool ShowYouTubeStatus => Settings.SelectedServices.Includes(SelectedServices.YouTube);
+    public bool ShowDiscordStatus => Settings.SelectedServices.Includes(SelectedServices.Discord);
+    public bool ShowTelegramCard => Settings.SelectedServices.Includes(SelectedServices.Telegram);
+    public bool ShowLeagueStatus => Settings.SelectedServices.Includes(SelectedServices.LeagueOfLegends);
+    public bool ShowFortniteStatus => Settings.SelectedServices.Includes(SelectedServices.Fortnite);
+
+    public string SelectedServicesTitle
+    {
+        get
+        {
+            var names = new List<string>();
+            var selected = Settings.SelectedServices;
+            if (selected.Includes(SelectedServices.YouTube)) names.Add("YouTube");
+            if (selected.Includes(SelectedServices.Discord)) names.Add("Discord");
+            if (selected.Includes(SelectedServices.Telegram)) names.Add("Telegram");
+            if (selected.Includes(SelectedServices.LeagueOfLegends)) names.Add("League of Legends");
+            if (selected.Includes(SelectedServices.Fortnite)) names.Add("Fortnite");
+            return names.Count == 0 ? Loc.T("Сервисы не выбраны") : string.Join(" + ", names);
+        }
+    }
+
+    /// <summary>The web-service scope used by Simple mode; Advanced keeps its explicit scope.</summary>
+    public AutoScope ActiveAutoScope =>
+        IsSimpleMode ? Settings.SelectedServices.ToAutoScope() ?? SelectedAutoScope : SelectedAutoScope;
+
+    public bool ServiceYouTubeSelected
+    {
+        get => ShowYouTubeStatus;
+        set => SetServiceSelected(SelectedServices.YouTube, value);
+    }
+
+    public bool ServiceDiscordSelected
+    {
+        get => ShowDiscordStatus;
+        set => SetServiceSelected(SelectedServices.Discord, value);
+    }
+
+    public bool ServiceTelegramSelected
+    {
+        get => ShowTelegramCard;
+        set => SetServiceSelected(SelectedServices.Telegram, value);
+    }
+
+    public bool ServiceLeagueSelected
+    {
+        get => ShowLeagueStatus;
+        set => SetServiceSelected(SelectedServices.LeagueOfLegends, value);
+    }
+
+    public bool ServiceFortniteSelected
+    {
+        get => ShowFortniteStatus;
+        set => SetServiceSelected(SelectedServices.Fortnite, value);
+    }
+
+    private void SetServiceSelected(SelectedServices service, bool selected)
+    {
+        SelectedServices next = selected
+            ? Settings.SelectedServices | service
+            : Settings.SelectedServices & ~service;
+        if (next == Settings.SelectedServices) return;
+
+        // A scope change invalidates every in-flight candidate's evidence. Cancel only the scan;
+        // never stop/restart the running engine or Telegram proxy as a visibility side effect.
+        if (IsAutoSelecting || IsTestingSelectedPreset)
+            _autoCts?.Cancel();
+
+        Settings.SelectedServices = next;
+        _settingsSvc.Save();
+        OnPropertyChanged(nameof(SelectedServices));
+        OnPropertyChanged(nameof(SelectedServicesTitle));
+        OnPropertyChanged(nameof(HasSelectedServices));
+        OnPropertyChanged(nameof(ShowNoSelectedServices));
+        OnPropertyChanged(nameof(ShowWebServiceContent));
+        OnPropertyChanged(nameof(ShowYouTubeStatus));
+        OnPropertyChanged(nameof(ShowDiscordStatus));
+        OnPropertyChanged(nameof(ShowTelegramCard));
+        OnPropertyChanged(nameof(ShowLeagueStatus));
+        OnPropertyChanged(nameof(ShowFortniteStatus));
+        OnPropertyChanged(nameof(ServiceYouTubeSelected));
+        OnPropertyChanged(nameof(ServiceDiscordSelected));
+        OnPropertyChanged(nameof(ServiceTelegramSelected));
+        OnPropertyChanged(nameof(ServiceLeagueSelected));
+        OnPropertyChanged(nameof(ServiceFortniteSelected));
+        OnPropertyChanged(nameof(ActiveAutoScope));
+        OnPropertyChanged(nameof(ActiveProbeTargets));
+        OnPropertyChanged(nameof(ScopeTitle));
+        if (IsSimpleMode) ResetAutoTargetsForScope();
+        OnPropertyChanged(nameof(WorkPresetCount));
+        OnPropertyChanged(nameof(UntestedPresetCount));
+        OnPropertyChanged(nameof(CanonicalPresetCount));
+        OnPropertyChanged(nameof(ProfilePoolSummary));
+        OnPropertyChanged(nameof(RecommendedPreset));
+        OnPropertyChanged(nameof(HeroButtonText));
+        OnPropertyChanged(nameof(HeroSubtitleText));
+        if (IsRunning) UpdateMonitor();
+        ApplyPresetsFilter();
+        RaiseCommandStates();
+    }
+
+    private void SkipServiceSelection()
+    {
+        if (!Settings.ServiceSelectionCompleted)
+        {
+            Settings.SelectedServices = SelectedServicesExt.Default;
+            OnPropertyChanged(nameof(SelectedServices));
+            OnPropertyChanged(nameof(SelectedServicesTitle));
+            OnPropertyChanged(nameof(HasSelectedServices));
+            OnPropertyChanged(nameof(ShowWebServiceContent));
+            OnPropertyChanged(nameof(ShowYouTubeStatus));
+            OnPropertyChanged(nameof(ShowDiscordStatus));
+            OnPropertyChanged(nameof(ShowTelegramCard));
+            OnPropertyChanged(nameof(ShowLeagueStatus));
+            OnPropertyChanged(nameof(ShowFortniteStatus));
+            OnPropertyChanged(nameof(ServiceYouTubeSelected));
+            OnPropertyChanged(nameof(ServiceDiscordSelected));
+            OnPropertyChanged(nameof(ServiceTelegramSelected));
+            OnPropertyChanged(nameof(ServiceLeagueSelected));
+            OnPropertyChanged(nameof(ServiceFortniteSelected));
+        }
+        if (IsSimpleMode && IsRunning) UpdateMonitor();
+        OnPropertyChanged(nameof(ActiveAutoScope));
+        OnPropertyChanged(nameof(ActiveProbeTargets));
+        OnPropertyChanged(nameof(ScopeTitle));
+        OnPropertyChanged(nameof(WorkPresetCount));
+        OnPropertyChanged(nameof(UntestedPresetCount));
+        OnPropertyChanged(nameof(CanonicalPresetCount));
+        OnPropertyChanged(nameof(ProfilePoolSummary));
+        OnPropertyChanged(nameof(RecommendedPreset));
+        ApplyPresetsFilter();
+        RaiseCommandStates();
+        CompleteServiceSelection();
+    }
+
+    private void CompleteServiceSelection()
+    {
+        Settings.ServiceSelectionCompleted = true;
+        _settingsSvc.Save();
+        IsServiceChooserOpen = false;
+        OnPropertyChanged(nameof(ShowServiceChooser));
+        OnPropertyChanged(nameof(ShowServiceSetupButton));
+        OnPropertyChanged(nameof(ShowNoSelectedServices));
+        OnPropertyChanged(nameof(HeroButtonText));
+        RaiseCommandStates();
+    }
 
     // ---- top-tab navigation (redesign) ------------------------------------
     // Bound to the TabControl; lets the Home gear jump to Настройки and lets
@@ -93,8 +271,19 @@ public sealed partial class MainViewModel
             _autoCts?.Cancel();
             return;
         }
+        if (IsRecoveringEngine)
+        {
+            await StopEngineSmoothAsync();
+            SimpleStatus = "";
+            return;
+        }
+        if (IsSimpleMode)
+        {
+            await PrimarySelectedServicesToggleAsync();
+            return;
+        }
 
-        if (IsRunning || IsRecoveringEngine)
+        if (IsRunning)
         {
             await StopEngineSmoothAsync();
             SimpleStatus = "";
@@ -143,6 +332,64 @@ public sealed partial class MainViewModel
 
         SimpleStatus = Loc.T("Стратегия: «{0}»", Loc.T(SelectedPreset.Name));
         await StartAsync();
+    }
+
+    private async Task PrimarySelectedServicesToggleAsync()
+    {
+        if (ShowServiceChooser) return;
+        SelectedServices selected = Settings.SelectedServices;
+        if (selected == SelectedServices.None)
+        {
+            SimpleStatus = Loc.T("Сначала выберите сервисы.");
+            IsServiceChooserOpen = true;
+            return;
+        }
+        if (IsInitializing || IsTestingSelectedPreset || IsTransitioning) return;
+
+        bool wantsWeb = selected.ToAutoScope() is not null;
+        bool wantsTelegram = selected.Includes(SelectedServices.Telegram);
+        bool webActive = wantsWeb && IsRunning;
+        bool telegramActive = wantsTelegram && IsTelegramProxyRunning;
+        bool allSelectedMechanismsActive = (!wantsWeb || webActive) && (!wantsTelegram || telegramActive);
+
+        if (allSelectedMechanismsActive && (wantsWeb || wantsTelegram))
+        {
+            if (webActive) await StopEngineSmoothAsync();
+            if (telegramActive) StopTelegramProxy();
+            SimpleStatus = Loc.T("Выбранные сервисы выключены.");
+            return;
+        }
+
+        if (wantsWeb && !webActive)
+        {
+            if (!_updater.IsEngineInstalled && !AppPaths.TryRestoreBundledEngine(out _))
+            {
+                SimpleStatus = Loc.T("Движок ещё не установлен — дождитесь загрузки.");
+                return;
+            }
+            var bestWork = GetBestWorkPreset() ?? RecommendedPreset;
+            if (bestWork is null)
+            {
+                SimpleStatus = Loc.T("Подбираю рабочую стратегию для выбранных сервисов…");
+                await RunAutoSelectAsync(showWindow: true);
+            }
+            else
+            {
+                SelectedPreset = Presets.FirstOrDefault(p => p.Fingerprint == bestWork.Fingerprint) ?? bestWork;
+                await StartAsync();
+            }
+        }
+        if (wantsTelegram && !telegramActive)
+            StartTelegramProxy();
+
+        var diagnostics = new List<Task>();
+        if (selected.Includes(SelectedServices.LeagueOfLegends)) diagnostics.Add(RunRiotDiagnosticsAsync());
+        if (selected.Includes(SelectedServices.Fortnite)) diagnostics.Add(RunFortniteDiagnosticsAsync());
+        if (diagnostics.Count > 0) await Task.WhenAll(diagnostics);
+        if (selected.Includes(SelectedServices.LeagueOfLegends) || selected.Includes(SelectedServices.Fortnite))
+            SimpleStatus = Loc.T("Диагностика игр выполнена. Игровой обход включается отдельно в расширенных настройках.");
+        else if (wantsTelegram && !wantsWeb)
+            SimpleStatus = Loc.T("Локальный прокси Telegram запущен отдельно от системного обхода.");
     }
 
     private void SimpleToggle() => _ = PrimaryHeroToggleAsync();

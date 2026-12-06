@@ -1,4 +1,5 @@
 ﻿using GxbrielZapret.Localization;
+using GxbrielZapret.Models;
 using GxbrielZapret.Services.Network;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Platform;
@@ -477,9 +478,9 @@ public sealed partial class MainViewModel
     private void UpdateMonitor()
     {
         _monitor.Stop();
-        if (IsRunning && Settings.AutoHeal)
+        if (IsRunning && Settings.AutoHeal && (!IsSimpleMode || Settings.SelectedServices.ToAutoScope() is not null))
         {
-            _healthMonitor.StartWatchdog(SelectedAutoScope);
+            _healthMonitor.StartWatchdog(ActiveAutoScope);
         }
         else
         {

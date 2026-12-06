@@ -83,6 +83,8 @@ public sealed class UiCrashRegressionTests
                 foreach (var definition in ReferenceStrategyCatalog.All)
                     vm.Presets.Add(definition.ToPreset());
                 vm.ApplyPresetsFilter();
+                // The following scope and preset assertions exercise the Advanced-mode selector.
+                vm.IsSimpleMode = false;
 
                 vm.Settings.ActivePresetName = "actually-running-profile";
                 vm.SelectedPreset = vm.Presets[1];

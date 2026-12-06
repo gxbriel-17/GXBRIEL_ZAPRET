@@ -29,7 +29,7 @@ public sealed partial class MainViewModel
         bool restore = IsRunning && previous is not null;
         var timestamps = new TcpTimestampsService();
         Preset? found = null;
-        var scope = SelectedAutoScope;
+        var scope = ActiveAutoScope;
         var domains = scope.GoalHosts();
         bool bypassAll = EffectiveBypassAllSites, disableQuic = Settings.DisableQuic;
         string optionsKey = BlockcheckProfileStore.OptionsKey(bypassAll, disableQuic);

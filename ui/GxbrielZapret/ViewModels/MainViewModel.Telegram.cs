@@ -301,6 +301,8 @@ public sealed partial class MainViewModel
 
         RefreshTelegramProxyStatus();
         OnPropertyChanged(nameof(IsTelegramProxyRunning));
+        OnPropertyChanged(nameof(HeroButtonText));
+        RaiseCommandStates();
         SimpleStatus = !_tgProxy.IsRunning
             ? Loc.T("Прокси Telegram остановлен.")
             : _tgProxy.HealthState == TelegramProxyHealthState.BridgeVerified

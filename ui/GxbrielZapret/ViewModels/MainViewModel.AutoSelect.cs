@@ -111,8 +111,10 @@ public sealed partial class MainViewModel
     public bool ScopeDiscord { get => SelectedAutoScope == AutoScope.Discord; set { if (value) SelectedAutoScope = AutoScope.Discord; } }
     public bool ScopeYouTube { get => SelectedAutoScope == AutoScope.YouTube; set { if (value) SelectedAutoScope = AutoScope.YouTube; } }
 
-    public string ScopeTitle => Loc.T(SelectedAutoScope.Title());
-    private IReadOnlyList<string> ActiveProbeTargets => SelectedAutoScope.GoalHosts();
+    public string ScopeTitle => IsSimpleMode ? SelectedServicesTitle : Loc.T(SelectedAutoScope.Title());
+    private IReadOnlyList<string> ActiveProbeTargets => IsSimpleMode
+        ? Settings.SelectedServices.ToAutoScope()?.GoalHosts() ?? Array.Empty<string>()
+        : SelectedAutoScope.GoalHosts();
 
     private void ResetAutoTargetsForScope()
     {
@@ -278,7 +280,7 @@ public sealed partial class MainViewModel
 
     private void EnsureProbeContext(string network, AutoScope scope, string optionsKey)
     {
-        if (NetworkFingerprint.Current() != network || SelectedAutoScope != scope ||
+        if (NetworkFingerprint.Current() != network || ActiveAutoScope != scope ||
             CurrentProbeLaunchOptions.VerificationKey(EffectiveBypassAllSites, Settings.DisableQuic) != optionsKey)
             throw new InvalidOperationException("Сеть, цели или настройки изменились во время проверки. Повторите скан.");
     }
@@ -328,7 +330,7 @@ public sealed partial class MainViewModel
             .Select((r, idx) => (r.Id, Index: idx))
             .ToDictionary(x => x.Id, x => x.Index, StringComparer.OrdinalIgnoreCase);
 
-        return FinalistStabilityService.RankWorkPresets(workPresets, SelectedAutoScope, refOrder).FirstOrDefault();
+        return FinalistStabilityService.RankWorkPresets(workPresets, ActiveAutoScope, refOrder).FirstOrDefault();
     }
 
     /// <summary>
@@ -338,6 +340,11 @@ public sealed partial class MainViewModel
     public async Task RunAutoSelectAsync(bool showWindow = true)
     {
         if (IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning) return;
+        if (ActiveProbeTargets.Count == 0)
+        {
+            SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора YouTube и/или Discord."));
+            return;
+        }
 
         ReloadPresets(NetworkFingerprint.Current() ?? "default");
         var best = GetBestWorkPreset();
@@ -366,6 +373,11 @@ public sealed partial class MainViewModel
     public async Task RunFullScanAsync(bool stopOnFirstPerfect = false)
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
+        if (ActiveProbeTargets.Count == 0)
+        {
+            SetAutoStatus(Loc.T("Сканирование доступно после выбора YouTube и/или Discord."));
+            return;
+        }
         IsBlockcheckSession = false;
         if (!_updater.IsEngineInstalled)
         {
@@ -374,7 +386,7 @@ public sealed partial class MainViewModel
         }
 
         string networkFp = NetworkFingerprint.Current() ?? "default";
-        var scope = SelectedAutoScope;
+        var scope = ActiveAutoScope;
         var targets = scope.GoalHosts();
         var rawCandidates = _presets.ReferencePresets.ToList();
         var candidates = stopOnFirstPerfect
@@ -759,6 +771,11 @@ public sealed partial class MainViewModel
     public async Task RecheckWorkPoolAsync()
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
+        if (ActiveProbeTargets.Count == 0)
+        {
+            SetAutoStatus(Loc.T("Проверка пула доступна после выбора YouTube и/или Discord."));
+            return;
+        }
         IsBlockcheckSession = false;
         if (!_updater.IsEngineInstalled)
         {
@@ -769,7 +786,7 @@ public sealed partial class MainViewModel
         string networkFp = NetworkFingerprint.Current() ?? "default";
         ReloadPresets(networkFp);
         var workCandidates = _presets.ReferencePresets.Where(p => p.IsWorkFor(ActiveProbeTargets)).ToList();
-        var scope = SelectedAutoScope;
+        var scope = ActiveAutoScope;
         var targets = scope.GoalHosts();
         var launchOptions = CurrentProbeLaunchOptions;
         bool bypassAll = EffectiveBypassAllSites, disableQuic = Settings.DisableQuic;
@@ -976,7 +993,7 @@ public sealed partial class MainViewModel
 
         _pendingWatchdogRecoveryAfterGame = false;
         var currentFp = (RunningPreset ?? _engine.ActivePreset)?.Fingerprint;
-        string networkKey = (NetworkFingerprint.Current() ?? "default") + "|" + SelectedAutoScope;
+        string networkKey = (NetworkFingerprint.Current() ?? "default") + "|" + ActiveAutoScope;
         if (!string.IsNullOrWhiteSpace(currentFp))
             _watchdogFailedStrategies[networkKey + "|" + currentFp] = DateTime.UtcNow;
 
@@ -989,7 +1006,7 @@ public sealed partial class MainViewModel
             .Where(k => k.StartsWith(networkKey + "|", StringComparison.OrdinalIgnoreCase))
             .Select(k => k[(networkKey.Length + 1)..])
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var nextWork = SelectWatchdogFallback(_presets.ReferencePresets, ActiveProbeTargets, currentFp, failedFingerprints, SelectedAutoScope);
+        var nextWork = SelectWatchdogFallback(_presets.ReferencePresets, ActiveProbeTargets, currentFp, failedFingerprints, ActiveAutoScope);
 
         if (nextWork is not null)
         {
