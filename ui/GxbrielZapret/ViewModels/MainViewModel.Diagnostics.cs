@@ -147,10 +147,14 @@ public sealed partial class MainViewModel
         IsQuickChecking = true;
         try
         {
-            var healthTask = _healthMonitor.ProbeAllAsync(CancellationToken.None);
-            var riotTask = RunRiotDiagnosticsAsync();
-            var fortniteTask = RunFortniteDiagnosticsAsync();
-            await Task.WhenAll(healthTask, riotTask, fortniteTask).ConfigureAwait(true);
+            var selected = Settings.SelectedServices;
+            var tasks = new List<Task>();
+            if (selected.ToAutoScope() is { } scope)
+                tasks.Add(_healthMonitor.ProbeAllAsync(CancellationToken.None, scope));
+            if (selected.Includes(SelectedServices.LeagueOfLegends)) tasks.Add(RunRiotDiagnosticsAsync());
+            if (selected.Includes(SelectedServices.Fortnite)) tasks.Add(RunFortniteDiagnosticsAsync());
+            if (selected.Includes(SelectedServices.Telegram)) tasks.Add(CheckTelegramProxyAsync());
+            await Task.WhenAll(tasks).ConfigureAwait(true);
             RefreshHomeServiceReachability();
         }
         finally
@@ -299,12 +303,12 @@ public sealed partial class MainViewModel
 
         if (_pendingWatchdogRecoveryAfterGame && !RiotDiagnosticsService.IsActiveGameMatchRunning())
         {
-            if (snap.IsHealthyFor(SelectedAutoScope))
+            if (snap.IsHealthyFor(ActiveAutoScope))
             {
                 _pendingWatchdogRecoveryAfterGame = false;
                 AppendLog(Loc.T("[Watchdog] Игровой матч завершён; связь в порядке, отложенное переключение не требуется."));
             }
-            else if (snap.IsConclusiveFor(SelectedAutoScope) &&
+            else if (snap.IsConclusiveFor(ActiveAutoScope) &&
                      Settings.AutoHeal && State == EngineState.Running && !IsAutoRunning && !IsTransitioning && !IsTestingSelectedPreset)
             {
                 _pendingWatchdogRecoveryAfterGame = false;
@@ -378,7 +382,7 @@ public sealed partial class MainViewModel
         {
             await _diag.RunAsync(DiagRows.ToList(), _diagCts.Token);
             ComputeDiagSummary();
-            await _healthMonitor.ProbeAllAsync(_diagCts.Token);
+            await _healthMonitor.ProbeAllAsync(_diagCts.Token, ActiveAutoScope);
             RefreshHomeServiceReachability();
             Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Проверка доступности завершена: {0}", DiagSummary));
         }

@@ -100,7 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
         StopCommand = new RelayCommand(async _ => await StopEngineSmoothAsync(), _ => CanStop);
         ToggleCommand = new RelayCommand(async _ => await PrimaryHeroToggleAsync(),
-                                         _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart)));
+                                         _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || IsTelegramProxyRunning || (CanStart && (!IsSimpleMode || (!ShowServiceChooser && HasSelectedServices))))));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
         ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
@@ -138,7 +138,10 @@ public sealed partial class MainViewModel : ObservableObject
                                                     _ => CanTestSelectedPreset);
 
         SimpleToggleCommand = new RelayCommand(_ => SimpleToggle(),
-            _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || CanStart)));
+            _ => IsAutoSelecting || (!ShowServiceChooser && HasSelectedServices && !IsDownloadingEngine && !IsTransitioning && (IsRunning || IsTelegramProxyRunning || CanStart)));
+        OpenServiceSelectionCommand = new RelayCommand(_ => IsServiceChooserOpen = true);
+        CompleteServiceSelectionCommand = new RelayCommand(_ => CompleteServiceSelection());
+        SkipServiceSelectionCommand = new RelayCommand(_ => SkipServiceSelection());
         SetSimpleModeCommand = new RelayCommand(_ => IsSimpleMode = true);
         SetAdvancedModeCommand = new RelayCommand(_ => IsSimpleMode = false);
         SetLanguageCommand = new RelayCommand(p => SetLanguage(p as string));
@@ -335,6 +338,9 @@ public sealed partial class MainViewModel : ObservableObject
     public RelayCommand ImportArchiveCommand { get; }
     public RelayCommand TestSelectedPresetCommand { get; }
     public RelayCommand SimpleToggleCommand { get; }
+    public RelayCommand OpenServiceSelectionCommand { get; }
+    public RelayCommand CompleteServiceSelectionCommand { get; }
+    public RelayCommand SkipServiceSelectionCommand { get; }
     public RelayCommand SetSimpleModeCommand { get; }
     public RelayCommand SetAdvancedModeCommand { get; }
     public RelayCommand SetLanguageCommand { get; }
@@ -574,7 +580,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (State == EngineState.Running)
         {
             UpdateMonitor();
-            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+            _ = _healthMonitor.ProbeAllAsync(CancellationToken.None, ActiveAutoScope);
         }
 
         RefreshAutostartStatus();
@@ -728,7 +734,7 @@ public sealed partial class MainViewModel : ObservableObject
         StopListUpdateCommand.RaiseCanExecuteChanged();
         LiveTraceCommand.RaiseCanExecuteChanged();
         ApplyExclusionsCommand.RaiseCanExecuteChanged();
-        HomeToggleCommand.RaiseCanExecuteChanged();
+        HomeToggleCommand?.RaiseCanExecuteChanged();
         ApplyScoreAndStartCommand.RaiseCanExecuteChanged();
         RefreshPatcherCommandStates();
     }

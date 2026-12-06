@@ -12,6 +12,8 @@ public sealed class AppSettings
     public string? SelectedPresetName { get; set; }
     public List<string> FavoriteStrategyIds { get; set; } = new();
     public AutoScope SelectedStrategyScope { get; set; } = AutoScope.Both;
+    public SelectedServices SelectedServices { get; set; } = SelectedServicesExt.Default;
+    public bool ServiceSelectionCompleted { get; set; }
     public bool FollowLog { get; set; } = true;
     public string? ActivePresetName
     {

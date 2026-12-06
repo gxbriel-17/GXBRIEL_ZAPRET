@@ -492,6 +492,9 @@ public class StageBPersistenceAndRuntimeTests
     public void GuiToggleCommand_FiveCycles_UpdatesCanExecute_AndNoHangingState()
     {
         var vm = new MainViewModel();
+        // This is the generic Advanced toggle contract; Simple mode intentionally locks
+        // the CTA while the first-run service chooser is open.
+        vm.IsSimpleMode = false;
         if (vm.SelectedPreset == null && vm.Presets.Count > 0)
             vm.SelectedPreset = vm.Presets[0];
 
