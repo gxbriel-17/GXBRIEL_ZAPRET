@@ -971,4 +971,83 @@ public class TelegramEngineTests
         Assert.Contains("MTProto FAIL (WS 101 OK, but no valid resPQ response in 5s)", text);
         Assert.DoesNotContain("dd", text);
     }
+
+    [Fact]
+    public void CfProxyBalancer_MarkBadDirectKey_IsIsolatedPerLane()
+    {
+        var balancer = new CfProxyBalancer();
+        balancer.MarkBad(2, CfProxyBalancer.DirectKey, 300_000, isMedia: true);
+
+        Assert.True(balancer.IsCooling(2, CfProxyBalancer.DirectKey, isMedia: true));
+        Assert.False(balancer.IsCooling(2, CfProxyBalancer.DirectKey, isMedia: false));
+    }
+
+    [Fact]
+    public void RecordRelayedTraffic_TracksBidirectionalBytesAndTtfbPerLane()
+    {
+        using var svc = new TelegramProxyService();
+        svc.RecordRelayedTraffic(2, isMedia: true, "front-a", bytesFromTelegram: 0, bytesToTelegram: 4096);
+        svc.RecordRelayedTraffic(2, isMedia: true, "front-a", bytesFromTelegram: 8192, bytesToTelegram: 0, ttfbMs: 145);
+
+        Assert.True(svc.HasFreshRelayedTraffic(isMedia: true));
+        Assert.False(svc.HasFreshRelayedTraffic(isMedia: false));
+
+        var snapshots = svc.GetLaneTrafficSnapshots();
+        var mediaSnap = Assert.Single(snapshots, s => s.IsMedia && s.Dc == 2);
+        Assert.Equal(8192, mediaSnap.BytesFromTelegram);
+        Assert.Equal(4096, mediaSnap.BytesToTelegram);
+        Assert.Equal(145, mediaSnap.LastTtfbMs);
+    }
+
+    [Fact]
+    public async Task TgWebSocket_RecvAsync_AssemblesFragmentedMediaWithInterleavedPing()
+    {
+        byte[] part1 = Encoding.ASCII.GetBytes("MEDIA_HEAD_");
+        byte[] ping = Encoding.ASCII.GetBytes("hb");
+        byte[] part2 = Encoding.ASCII.GetBytes("MEDIA_TAIL");
+
+        using var stream = new DuplexMemoryStream();
+        // Frame 1: Binary, FIN=0
+        stream.EnqueueServerFrame(opcode: 0x2, fin: false, part1);
+        // Frame 2: Ping, FIN=1 (control frame interleaved mid-message per RFC 6455)
+        stream.EnqueueServerFrame(opcode: 0x9, fin: true, ping);
+        // Frame 3: Continuation, FIN=1
+        stream.EnqueueServerFrame(opcode: 0x0, fin: true, part2);
+
+        using var ws = TgWebSocket.OverStream(stream);
+        byte[]? assembled = await ws.RecvAsync(CancellationToken.None);
+
+        Assert.NotNull(assembled);
+        Assert.Equal("MEDIA_HEAD_MEDIA_TAIL", Encoding.ASCII.GetString(assembled!));
+        Assert.Equal(1, ws.AssembledMessages);
+        Assert.True(stream.WrittenBytes.Length > 0, "Expected Pong control frame reply to be written.");
+    }
+
+    private sealed class DuplexMemoryStream : Stream
+    {
+        private readonly MemoryStream _read = new();
+        private readonly MemoryStream _write = new();
+        public byte[] WrittenBytes => _write.ToArray();
+
+        public void EnqueueServerFrame(byte opcode, bool fin, byte[] payload)
+        {
+            long pos = _read.Position;
+            _read.Position = _read.Length;
+            _read.WriteByte((byte)((fin ? 0x80 : 0x00) | (opcode & 0x0F)));
+            _read.WriteByte((byte)payload.Length); // test payloads < 126 bytes, unmasked server->client
+            _read.Write(payload, 0, payload.Length);
+            _read.Position = pos;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => _read.Length;
+        public override long Position { get => _read.Position; set => _read.Position = value; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => _read.Read(buffer, offset, count);
+        public override void Write(byte[] buffer, int offset, int count) => _write.Write(buffer, offset, count);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
 }
