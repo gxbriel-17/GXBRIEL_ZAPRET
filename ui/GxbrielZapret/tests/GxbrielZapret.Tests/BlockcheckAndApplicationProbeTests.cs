@@ -196,6 +196,7 @@ public sealed class BlockcheckAndApplicationProbeTests
     {
         string version = UpdaterService.AppVersion;
         string repository = "gxbriel-17/GXBRIEL_ZAPRET";
+        Assert.Equal(repository, Blockcheck2PackageService.ReleaseRepository);
         byte[] archive = CreateBlockcheckArchive();
         using var signer = RSA.Create(2048);
         byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new Blockcheck2PackageManifest(
