@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -30,7 +31,7 @@ namespace GxbrielZapret.LiteSetup
     {
         private const string Repository = "gxbriel-17/GXBRIEL_ZAPRET";
         private const string RuntimeUrl = "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe";
-        private const string PublicKeyDerBase64 = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAzz5+Ze5Yl4TdZiavILfdn6OGqI9oluWsTS/jBN6rl7FJCp/7K+JOirAbh5Q+4EkKrwPDNmDZDQsKDZsImsHTwyy7F27MWLM6X1EGPH8eTk8Vw0K0Ipw0qm0uQ5giwAQjFDW736jhIReNAPBLG+LCaw45GAY8eCDzakr+3fxK63dxazcKgUDPKGxw57eFsB8/ULoYfbYZVdopuKCI9rdANU/dzgzZyVjVaRaJw2PKggQoCfweqWUIfrQwmbIaWlRaetmyERvS8ilZbMo53xhrVto25kxAgkJDYe4nOl+HWWIuhEu9h/rwp38HsRX1fzG5dFrHdXXyjDR4vXFAwM7mHXQ9sQvf0/seP7mnfa408cKPn9mp2a7t7mHPFfRa9dUnDyCECEJ48bRH/QHfabtVEEzeZJi5XIeOOIxHu8FZEKvchgvsB84PhcaoLfX1+2JP8TryOaM1Rp5E3y5X7ee+svfmQrFpdySrOoXApUCymKSGZ2zK+UhRYQw+ZHdclTG5AgMBAAE=";
+        private const string PublicKeyResource = "GxbrielZapret.LiteSetup.release-public-key.pem";
         private static readonly string AppVersion = typeof(Program).Assembly.GetName().Version.ToString(3);
         private static readonly string InstallRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "GXBRIEL_ZAPRET");
 
@@ -39,7 +40,7 @@ namespace GxbrielZapret.LiteSetup
         {
             if (args.Contains("--self-test-key", StringComparer.Ordinal))
             {
-                try { using (var rsa = new RSACryptoServiceProvider(2048)) rsa.ImportParameters(DecodePublicKey(Convert.FromBase64String(PublicKeyDerBase64))); return 0; }
+                try { using (var rsa = new RSACryptoServiceProvider(2048)) rsa.ImportParameters(LoadReleasePublicKey()); return 0; }
                 catch { return 2; }
             }
             if (args.Contains("--self-test-install", StringComparer.Ordinal)) return LiteSetupSelfTests.InstallRollback();
@@ -93,7 +94,7 @@ namespace GxbrielZapret.LiteSetup
         private static void Install()
         {
             if (!Environment.Is64BitOperatingSystem) throw new InvalidOperationException("Lite Setup предназначен для Windows x64. Скачайте Portable-версию для другой архитектуры.");
-            if (MessageBox.Show("Установщик проверит .NET Desktop Runtime 10 x64 и при необходимости загрузит его с официального сайта Microsoft (около 57 МиБ). Затем загрузит и установит GXBRIEL_ZAPRET (около 28 МиБ). Первая загрузка — до 86 МиБ; если Runtime уже установлен — около 28 МиБ. Файлы проверяются перед установкой.\n\nПосле установки рекомендуем включить запуск самого приложения при входе в Windows, если вы пользуетесь GX постоянно. Автозапуск обхода — отдельная настройка: сначала оставьте его выключенным и включайте только по желанию. Riot Vanguard и некоторые античиты могут конфликтовать с WinDivert. Если вы вручную включите обход, приложение запомнит этот выбор и восстановит его при следующем запуске.\n\nПродолжить?",
+            if (MessageBox.Show("Установщик проверит .NET Desktop Runtime 10 x64 и при необходимости загрузит его с официального сайта Microsoft (около 57 МиБ). Затем загрузит и установит GXBRIEL_ZAPRET (около 4,2 МиБ). Первая загрузка — около 62 МиБ; если Runtime уже установлен — около 4,2 МиБ. Файлы проверяются перед установкой.\n\nПосле установки рекомендуем включить запуск самого приложения при входе в Windows, если вы пользуетесь GX постоянно. Автозапуск обхода — отдельная настройка: сначала оставьте его выключенным и включайте только по желанию. Riot Vanguard и некоторые античиты могут конфликтовать с WinDivert. Если вы вручную включите обход, приложение запомнит этот выбор и восстановит его при следующем запуске.\n\nПродолжить?",
                 "Установка GXBRIEL_ZAPRET", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -195,7 +196,7 @@ namespace GxbrielZapret.LiteSetup
             string tag = "v" + AppVersion;
             using (var rsa = new RSACryptoServiceProvider(2048))
             {
-                rsa.ImportParameters(DecodePublicKey(Convert.FromBase64String(PublicKeyDerBase64)));
+                rsa.ImportParameters(LoadReleasePublicKey());
                 if (!rsa.VerifyData(data, CryptoConfig.MapNameToOID("SHA256"), signature)) throw new CryptographicException("Подпись пакета Lite недействительна.");
             }
             var serializer = new DataContractJsonSerializer(typeof(PackageManifest));
@@ -225,6 +226,24 @@ namespace GxbrielZapret.LiteSetup
             if (position != rsaEnd || rsaEnd != outerEnd || bitStringLength != position - rsaStart + 1) throw new CryptographicException("Некорректная структура открытого ключа.");
             if (modulus.Length > 0 && modulus[0] == 0) modulus = modulus.Skip(1).ToArray();
             return new RSAParameters { Modulus = modulus, Exponent = exponent };
+        }
+
+        private static RSAParameters LoadReleasePublicKey()
+        {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PublicKeyResource))
+            {
+                if (stream == null) throw new CryptographicException("Открытый ключ выпуска не встроен в Lite Setup.");
+                using (var reader = new StreamReader(stream))
+                {
+                    string pem = reader.ReadToEnd()
+                        .Replace("-----BEGIN PUBLIC KEY-----", "")
+                        .Replace("-----END PUBLIC KEY-----", "")
+                        .Replace("\r", "")
+                        .Replace("\n", "")
+                        .Trim();
+                    return DecodePublicKey(Convert.FromBase64String(pem));
+                }
+            }
         }
 
         private static int ReadDerHeader(byte[] bytes, ref int position, byte tag)

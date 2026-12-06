@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>4.0.12</Version>
+    <Version>4.0.13</Version>
     <ReleaseRepository Condition="'$(ReleaseRepository)' == ''">gxbriel-17/GXBRIEL_ZAPRET</ReleaseRepository>
     <Product>GXBRIEL_ZAPRET</Product>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
