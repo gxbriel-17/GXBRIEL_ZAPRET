@@ -225,7 +225,7 @@ public sealed partial class MainViewModel
     {
         DiagStatus.Ok => Loc.T("Работает"),
         DiagStatus.Fail => Loc.T("Нет пути"),
-        DiagStatus.Running => Loc.T("Ожидание"),
+        DiagStatus.Running => Loc.T("Отправьте сообщение"),
         _ => Loc.T("Остановлен")
     };
 
@@ -249,7 +249,7 @@ public sealed partial class MainViewModel
     {
         DiagStatus.Ok => Loc.T("Работает"),
         DiagStatus.Fail => Loc.T("Нет пути"),
-        DiagStatus.Running => Loc.T("Ожидание"),
+        DiagStatus.Running => Loc.T("Откройте фото или видео"),
         _ => Loc.T("Остановлен")
     };
 
