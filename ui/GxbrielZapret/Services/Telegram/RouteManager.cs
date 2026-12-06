@@ -103,6 +103,7 @@ public sealed class RouteManager
 
     private readonly List<string> _baseDomains;
     private readonly ConcurrentDictionary<string, RouteItem> _routes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RouteLaneHealth> _routeLaneHealth = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _stickyRoute = new(StringComparer.OrdinalIgnoreCase); // "dc|lane" -> routeKey
     private readonly ConcurrentDictionary<string, (int Successes, int Failures, long CooldownUntilTick)> _laneHealth = new(StringComparer.OrdinalIgnoreCase);
     private int _mediaRoundRobin;
@@ -133,6 +134,54 @@ public sealed class RouteManager
 
     public IReadOnlyCollection<RouteItem> GetAllRoutes() => _routes.Values.ToList();
 
+    public bool IsLaneExhausted(bool isMedia)
+    {
+        string lane = isMedia ? "m" : "c";
+        int[] observedDcs = _routeLaneHealth.Keys
+            .Select(key => key.Split('|'))
+            .Where(parts => parts.Length == 3 && parts[1] == lane)
+            .Select(parts => int.TryParse(parts[0], out int dc) ? dc : -1)
+            .Where(dc => dc >= 0)
+            .Distinct()
+            .ToArray();
+        return observedDcs.Length > 0 && observedDcs.All(dc =>
+        {
+            var health = _routes.Keys.Select(key => GetLaneHealth(dc, isMedia, key)).ToList();
+            return health.All(x => x.State is RouteState.Cooldown or RouteState.Dead) &&
+                health.Any(x => x.ConsecutiveFailures > 0);
+        });
+    }
+
+    public void ResetRuntimeHealth()
+    {
+        _routeLaneHealth.Clear();
+        _laneHealth.Clear();
+        _stickyRoute.Clear();
+        Interlocked.Exchange(ref _mediaRoundRobin, 0);
+        Interlocked.Exchange(ref _routeSwitchCount, 0);
+        foreach (var route in _routes.Values)
+        {
+            lock (route)
+            {
+                route.State = RouteState.Unknown;
+                route.HealthScore = route.IsDirect ? 60.0 : 50.0;
+                route.LatencyMs = 0;
+                route.TimeToFirstDataMs = 0;
+                route.ConsecutiveFailures = 0;
+                route.ConsecutiveSuccesses = 0;
+                route.Http429Count = 0;
+                route.CooldownUntilTick = 0;
+                route.TotalBytesIn = 0;
+                route.TotalBytesOut = 0;
+                route.RelayedSessions = 0;
+                route.FailedSessions = 0;
+                route.LastUsedUtc = DateTime.MinValue;
+                route.LastSuccessUtc = DateTime.MinValue;
+                route.LastFailureUtc = DateTime.MinValue;
+            }
+        }
+    }
+
     public RouteItem GetOrCreateRoute(string key)
     {
         return _routes.GetOrAdd(key, k => new RouteItem(k, k, isDirect: k == DirectKey, baseDomain: k));
@@ -148,19 +197,22 @@ public sealed class RouteManager
         string laneKey = isMedia ? "m" : "c";
         var direct = _routes[DirectKey];
         direct.RefreshState();
+        RouteLaneHealth directHealth = GetLaneHealth(dc, isMedia, direct.Key);
         bool directExternalCooling = isRouteCooling?.Invoke(dc, RouteManager.DirectKey, isMedia) == true;
-        bool directActive = !directExternalCooling && direct.State is RouteState.Healthy or RouteState.Unknown or RouteState.Degraded;
+        bool directActive = !directExternalCooling && !IsLaneCooling(DirectKey, dc, isMedia) &&
+            directHealth.State is RouteState.Healthy or RouteState.Unknown or RouteState.Degraded;
 
         var fronts = _baseDomains
             .Select(d => _routes[d])
             .ToList();
 
         foreach (var f in fronts) f.RefreshState();
-        bool IsFrontCooling(RouteItem f) => f.State is RouteState.Cooldown or RouteState.Dead ||
+        RouteLaneHealth Health(RouteItem f) => GetLaneHealth(dc, isMedia, f.Key);
+        bool IsFrontCooling(RouteItem f) => Health(f).State is RouteState.Cooldown or RouteState.Dead ||
             IsLaneCooling(f.Key, dc, isMedia) ||
             (isRouteCooling?.Invoke(dc, f.BaseDomain, isMedia) == true);
 
-        static int TierRank(RouteItem r) => r.State switch
+        int TierRank(RouteItem r) => Health(r).State switch
         {
             RouteState.Healthy => 0,
             RouteState.Unknown => 1,
@@ -182,7 +234,7 @@ public sealed class RouteManager
             var rankedFronts = fronts
                 .Where(f => !IsFrontCooling(f))
                 .OrderBy(TierRank)
-                .ThenByDescending(f => f.Key == sticky ? f.HealthScore + 15.0 : f.HealthScore)
+                .ThenByDescending(f => Health(f).HealthScore + (f.Key == sticky ? 15.0 : 0.0))
                 .ToList();
 
             foreach (var f in rankedFronts) yield return f;
@@ -205,10 +257,10 @@ public sealed class RouteManager
             var availableFronts = fronts
                 .Where(f => !IsFrontCooling(f))
                 .OrderBy(TierRank)
-                .ThenByDescending(f => f.HealthScore)
+                .ThenByDescending(f => Health(f).HealthScore)
                 .ToList();
 
-            var verifiedFronts = availableFronts.Where(f => f.State == RouteState.Healthy).ToList();
+            var verifiedFronts = availableFronts.Where(f => Health(f).State == RouteState.Healthy).ToList();
             if (verifiedFronts.Count > 0)
             {
                 int startVerified = (int)((uint)Interlocked.Increment(ref _mediaRoundRobin) % (uint)verifiedFronts.Count);
@@ -218,7 +270,7 @@ public sealed class RouteManager
                 }
             }
 
-            var unverifiedFronts = availableFronts.Where(f => f.State != RouteState.Healthy).ToList();
+            var unverifiedFronts = availableFronts.Where(f => Health(f).State != RouteState.Healthy).ToList();
             if (unverifiedFronts.Count > 0)
             {
                 int startUnverified = (int)((uint)Interlocked.Increment(ref _mediaRoundRobin) % (uint)unverifiedFronts.Count);
@@ -232,7 +284,7 @@ public sealed class RouteManager
             yield return direct;
 
             // Cooldown fronts if everything else failed
-            foreach (var f in fronts.Where(IsFrontCooling).OrderByDescending(f => f.HealthScore))
+            foreach (var f in fronts.Where(IsFrontCooling).OrderByDescending(f => Health(f).HealthScore))
             {
                 yield return f;
             }
@@ -295,7 +347,7 @@ public sealed class RouteManager
 
         if (winner.ok && winner.route != null)
         {
-            RecordSuccess(winner.route.Key, winner.latency, winner.latency + 50, 0, 0);
+            RecordSuccess(dc, isMedia, winner.route.Key, winner.latency, winner.latency + 50, 0, 0);
             return winner.route;
         }
 
@@ -330,6 +382,24 @@ public sealed class RouteManager
             route.CooldownUntilTick = 0;
             route.RefreshState();
         }
+    }
+
+    public void RecordSuccess(int dc, bool isMedia, string routeKey, long latencyMs, long ttfbMs, long bytesIn, long bytesOut)
+    {
+        var health = _routeLaneHealth.GetOrAdd(ScopedLaneKey(dc, isMedia, routeKey), _ => new RouteLaneHealth());
+        lock (health)
+        {
+            health.ConsecutiveSuccesses++;
+            health.ConsecutiveFailures = 0;
+            health.LastSuccessUtc = DateTime.UtcNow;
+            health.TotalBytesIn += bytesIn;
+            health.TotalBytesOut += bytesOut;
+            health.HealthScore = Math.Min(100.0, Math.Max(85.0, health.HealthScore + 10.0));
+            health.CooldownUntilTick = 0;
+            health.RefreshState();
+        }
+        RecordLaneSuccess(routeKey, dc, isMedia);
+        RecordSuccess(routeKey, latencyMs, ttfbMs, bytesIn, bytesOut);
     }
 
     public void RecordFailure(string routeKey, string reason, int httpStatus = 0)
@@ -373,6 +443,75 @@ public sealed class RouteManager
             route.RefreshState();
             Interlocked.Increment(ref _routeSwitchCount);
         }
+    }
+
+    public void RecordFailure(int dc, bool isMedia, string routeKey, string reason, int httpStatus = 0)
+    {
+        var health = _routeLaneHealth.GetOrAdd(ScopedLaneKey(dc, isMedia, routeKey), _ => new RouteLaneHealth());
+        lock (health)
+        {
+            health.ConsecutiveFailures++;
+            health.ConsecutiveSuccesses = 0;
+            health.LastFailureUtc = DateTime.UtcNow;
+            if (httpStatus == 429)
+            {
+                health.Http429Count++;
+                int backoffSec = Math.Min(300, 30 * (1 << Math.Min(4, health.Http429Count - 1)));
+                health.CooldownUntilTick = Environment.TickCount64 + backoffSec * 1000L;
+                health.HealthScore = Math.Max(10.0, health.HealthScore - 20.0);
+            }
+            else
+            {
+                long cooldownMs = reason switch
+                {
+                    "DeadFront" => 45_000L,
+                    "FlakyDeath" => 20_000L,
+                    _ => routeKey == DirectKey ? 60_000L : 30_000L
+                };
+                health.CooldownUntilTick = Environment.TickCount64 + cooldownMs;
+                health.HealthScore = Math.Max(10.0, health.HealthScore - (reason switch
+                {
+                    "DeadFront" => 30.0,
+                    "FlakyDeath" => 15.0,
+                    _ => 20.0
+                }));
+            }
+            health.RefreshState();
+        }
+        RecordLaneFailure(routeKey, dc, isMedia, httpStatus == 429);
+        RecordFailure(routeKey, reason, httpStatus);
+    }
+
+    private RouteLaneHealth GetLaneHealth(int dc, bool isMedia, string routeKey)
+    {
+        if (!_routeLaneHealth.TryGetValue(ScopedLaneKey(dc, isMedia, routeKey), out var health))
+            return new RouteLaneHealth();
+        lock (health) health.RefreshState();
+        return health;
+    }
+
+    private static string ScopedLaneKey(int dc, bool isMedia, string routeKey) => $"{dc}|{(isMedia ? 'm' : 'c')}|{routeKey}";
+
+    private sealed class RouteLaneHealth
+    {
+        public RouteState State { get; private set; } = RouteState.Unknown;
+        public double HealthScore { get; set; } = 50.0;
+        public int ConsecutiveFailures { get; set; }
+        public int ConsecutiveSuccesses { get; set; }
+        public int Http429Count { get; set; }
+        public long CooldownUntilTick { get; set; }
+        public long TotalBytesIn { get; set; }
+        public long TotalBytesOut { get; set; }
+        public DateTime LastSuccessUtc { get; set; } = DateTime.MinValue;
+        public DateTime LastFailureUtc { get; set; } = DateTime.MinValue;
+
+        public void RefreshState() => State = Environment.TickCount64 < CooldownUntilTick
+            ? RouteState.Cooldown
+            : ConsecutiveFailures >= 3
+                ? RouteState.Dead
+                : ConsecutiveFailures > 0 || (ConsecutiveSuccesses > 0 && HealthScore < 50.0)
+                    ? RouteState.Degraded
+                    : ConsecutiveSuccesses > 0 ? RouteState.Healthy : RouteState.Unknown;
     }
 
     private static async Task<string?> TryOsResolveAsync(string host, CancellationToken ct)

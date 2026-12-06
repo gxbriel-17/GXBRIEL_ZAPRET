@@ -47,6 +47,7 @@ public sealed class TelegramProxyService : IDisposable
     internal int HandshakeTimeoutMs { get; set; } = 5_000;
     private int _activeClientConnections;
     internal int ActiveClientConnections => Volatile.Read(ref _activeClientConnections);
+    private readonly ConcurrentDictionary<TcpClient, byte> _activeClients = new();
 
     public static bool IsTelegramDesktopRunning()
     {
@@ -109,7 +110,52 @@ public sealed class TelegramProxyService : IDisposable
 
     private readonly CfProxyBalancer _balancer = new();
     private readonly RouteManager _routeManager = new();
+    private readonly ConcurrentDictionary<string, TelegramLaneTrafficSnapshot> _laneTraffic = new(StringComparer.OrdinalIgnoreCase);
     public RouteManager Routes => _routeManager;
+
+    private sealed record TelegramLaneTrafficSnapshot(int Dc, bool IsMedia, string RouteKey,
+        DateTime LastTrafficUtc, long BytesFromTelegram, long BytesToTelegram, long LastTtfbMs);
+
+    internal bool HasFreshRelayedTraffic(bool isMedia, TimeSpan? maxAge = null)
+    {
+        var ttl = maxAge ?? TimeSpan.FromMinutes(15);
+        var now = DateTime.UtcNow;
+        return _laneTraffic.Values.Any(x => x.IsMedia == isMedia && x.BytesFromTelegram > 0 &&
+            now - x.LastTrafficUtc >= TimeSpan.Zero && now - x.LastTrafficUtc < ttl);
+    }
+
+    internal void RecordRelayedTraffic(int dc, bool isMedia, string routeKey, long bytesFromTelegram,
+        long bytesToTelegram = 0, long ttfbMs = 0)
+    {
+        if (bytesFromTelegram <= 0 && bytesToTelegram <= 0) return;
+        string key = $"{dc}|{(isMedia ? 'm' : 'c')}";
+        var now = DateTime.UtcNow;
+        _laneTraffic.AddOrUpdate(key,
+            _ => new TelegramLaneTrafficSnapshot(dc, isMedia, routeKey, now,
+                Math.Max(0, bytesFromTelegram), Math.Max(0, bytesToTelegram), Math.Max(0, ttfbMs)),
+            (_, old) => new TelegramLaneTrafficSnapshot(dc, isMedia, routeKey, now,
+                old.BytesFromTelegram + Math.Max(0, bytesFromTelegram),
+                old.BytesToTelegram + Math.Max(0, bytesToTelegram),
+                ttfbMs > 0 ? ttfbMs : old.LastTtfbMs));
+    }
+
+    /// <summary>Invalidate evidence after an interface or sleep transition. Existing tunnels belong
+    /// to the old network path, so close them and let Telegram Desktop reconnect against fresh routes.</summary>
+    internal void InvalidateNetworkEvidence()
+    {
+        _laneTraffic.Clear();
+        _routeManager.ResetRuntimeHealth();
+        _balancer.ResetRuntimeHealth();
+        foreach (var client in _activeClients.Keys)
+        {
+            try { client.Dispose(); } catch { /* ignore */ }
+        }
+        if (IsRunning)
+        {
+            HealthState = TelegramProxyHealthState.LocalListening;
+            StateChanged?.Invoke();
+        }
+    }
     private readonly DohResolver _doh = new();
     private TcpListener? _listener;
 #pragma warning disable CS0649
@@ -161,6 +207,7 @@ public sealed class TelegramProxyService : IDisposable
         if (IsRunning) return true;
         StartError = null;
         IsReconfigureRequired = false;
+        InvalidateNetworkEvidence();
 
         int requestedPort = Port;
         int chosenPort = Port;
@@ -263,6 +310,12 @@ public sealed class TelegramProxyService : IDisposable
         _cts = null;
         try { _listener?.Stop(); } catch { /* ignore */ }
         _listener = null;
+        // Cancellation does not reliably interrupt every pending NetworkStream read on every Windows
+        // runtime. Close owned loopback sockets as well so silent/half-open clients drain immediately.
+        foreach (var client in _activeClients.Keys)
+        {
+            try { client.Dispose(); } catch { /* ignore */ }
+        }
         LogLine?.Invoke(Loc.T("[tg-proxy] остановлен"));
         StateChanged?.Invoke();
     }
@@ -284,6 +337,19 @@ public sealed class TelegramProxyService : IDisposable
                 continue;
             }
 
+            if (ct.IsCancellationRequested || !IsRunning)
+            {
+                client.Dispose();
+                Interlocked.Decrement(ref _activeClientConnections);
+                break;
+            }
+
+            _activeClients.TryAdd(client, 0);
+            // Stop can race with the accept that just completed. Recheck after registration; Stop
+            // disposes every registered socket, while this handler owns the matching slot release.
+            if (ct.IsCancellationRequested || !IsRunning)
+                try { client.Dispose(); } catch { /* ignore */ }
+
             _ = HandleClientWithAccountingAsync(client, ct);
         }
     }
@@ -296,6 +362,7 @@ public sealed class TelegramProxyService : IDisposable
         }
         finally
         {
+            _activeClients.TryRemove(client, out _);
             Interlocked.Decrement(ref _activeClientConnections);
         }
     }
@@ -375,7 +442,7 @@ public sealed class TelegramProxyService : IDisposable
             {
                 if (outcome == BridgeOutcome.DeadFront)
                 {
-                    _routeManager.RecordFailure(frontId, "DeadFront");
+                    _routeManager.RecordFailure(dcKey, isMedia, frontId, "DeadFront");
                     _balancer.MarkBad(dcKey, frontId, isMedia: isMedia);
                     _loggedFirstSuccess = false; // let the next working path re-announce success
                     if (!_routeManager.GetAllRoutes().Any(r => r.IsVerified && r.State == RouteState.Healthy) &&
@@ -390,25 +457,25 @@ public sealed class TelegramProxyService : IDisposable
                 {
                     // Relayed but the upstream killed it almost instantly (mobile TSPU/CF) — rotate off it
                     // briefly so the client's retry lands on a different front instead of churning here.
-                    _routeManager.RecordFailure(frontId, "FlakyDeath");
+                    _routeManager.RecordFailure(dcKey, isMedia, frontId, "FlakyDeath");
                     _balancer.MarkBad(dcKey, frontId, 30_000, isMedia);
                     _loggedFirstSuccess = false;
                     LogLine?.Invoke(Loc.T("[tg-proxy] DC{0}: {1} рвёт соединение сразу — пробую другой фронт", dcKey, frontId));
                 }
                 else if (outcome == BridgeOutcome.Ok)
                 {
-                    _routeManager.RecordSuccess(frontId, 0, 0, ws.BytesIn, ws.BytesOut);
+                    _routeManager.RecordSuccess(dcKey, isMedia, frontId, 0, 0, ws.BytesIn, ws.BytesOut);
                 }
             }
             else
             {
                 if (outcome == BridgeOutcome.Ok)
                 {
-                    _routeManager.RecordSuccess(RouteManager.DirectKey, 0, 0, ws.BytesIn, ws.BytesOut);
+                    _routeManager.RecordSuccess(dcKey, isMedia, RouteManager.DirectKey, 0, 0, ws.BytesIn, ws.BytesOut);
                 }
                 else
                 {
-                    _routeManager.RecordFailure(RouteManager.DirectKey, outcome.ToString());
+                    _routeManager.RecordFailure(dcKey, isMedia, RouteManager.DirectKey, outcome.ToString());
                 }
             }
         }
@@ -466,8 +533,7 @@ public sealed class TelegramProxyService : IDisposable
                     if (fails.Count > failsBefore)
                     {
                         _balancer.MarkBad(dc, CfProxyBalancer.DirectKey, 300_000); // 5 min cooldown for blocked direct IP
-                        _routeManager.RecordFailure(route.Key, "DirectFail");
-                        _routeManager.RecordLaneFailure(route.Key, dc, isMedia);
+                        _routeManager.RecordFailure(dc, isMedia, route.Key, "DirectFail");
                     }
                     _balancer.EndDirect(dc, ticket, ok: false);
                 }
@@ -490,7 +556,7 @@ public sealed class TelegramProxyService : IDisposable
                     if (osIp is null)
                     {
                         _balancer.MarkBad(dc, route.BaseDomain, FrontFailCooldownMs, isMedia);
-                        _routeManager.RecordFailure(route.Key, "DnsFail");
+                        _routeManager.RecordFailure(dc, isMedia, route.Key, "DnsFail");
                         fails.Add(Loc.T("{0}: DNS не резолвится", domain));
                         continue;
                     }
@@ -506,8 +572,7 @@ public sealed class TelegramProxyService : IDisposable
                 }
 
                 _balancer.MarkBad(dc, route.BaseDomain, r.Status == 429 ? 45_000 : FrontFailCooldownMs, isMedia);
-                _routeManager.RecordFailure(route.Key, r.Status == 429 ? "Http429" : "FrontFail", r.Status);
-                _routeManager.RecordLaneFailure(route.Key, dc, isMedia, r.Status == 429);
+                _routeManager.RecordFailure(dc, isMedia, route.Key, r.Status == 429 ? "Http429" : "FrontFail", r.Status);
                 fails.Add($"{domain} ({via}): {StageText(r)}");
             }
         }
@@ -726,7 +791,7 @@ public sealed class TelegramProxyService : IDisposable
                 else
                 {
                     failCount++;
-                    _routeManager.RecordFailure(baseDomain, "DeadFront");
+                    _routeManager.RecordFailure(2, false, baseDomain, "DeadFront");
                     _balancer.MarkBad(2, baseDomain, isMedia: false);
                     step.OutcomeSummary = "WS 101 OK, но Telegram не ответил resPQ";
                     LogLine?.Invoke(Loc.T("[tg-proxy] Фронт {0} ({1}): WebSocket открылся, но Telegram не ответил", domain, host));
@@ -964,8 +1029,7 @@ public sealed class TelegramProxyService : IDisposable
                     {
                         long spoke = Volatile.Read(ref clientSpokeAt);
                         long ttfb = spoke > 0 ? Environment.TickCount64 - spoke : 0;
-                        _routeManager.RecordSuccess(routeKey, connectLatencyMs, ttfb, data.Length, 0);
-                        _routeManager.RecordLaneSuccess(routeKey, dc, isMedia);
+                        _routeManager.RecordSuccess(dc, isMedia, routeKey, connectLatencyMs, ttfb, data.Length, 0);
                         if (HealthState != TelegramProxyHealthState.BridgeVerified)
                         {
                             HealthState = TelegramProxyHealthState.BridgeVerified;
@@ -973,6 +1037,8 @@ public sealed class TelegramProxyService : IDisposable
                         }
                         LogDetail(Loc.T("[tg-proxy] #{0} DC{1}: трафик пошёл (TTFB: {2} мс)", id, dc, ttfb));
                     }
+                    if (data.Length > 0)
+                        RecordRelayedTraffic(dc, isMedia, routeKey, bytesFromTelegram: data.Length);
                     Volatile.Write(ref lastActivity, Environment.TickCount64);
                     byte[] plain = ctx.TgDec.Update(data);
                     byte[] enc = ctx.CltEnc.Update(plain);
