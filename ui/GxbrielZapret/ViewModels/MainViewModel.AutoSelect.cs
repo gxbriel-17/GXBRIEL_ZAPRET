@@ -112,9 +112,7 @@ public sealed partial class MainViewModel
     public bool ScopeYouTube { get => SelectedAutoScope == AutoScope.YouTube; set { if (value) SelectedAutoScope = AutoScope.YouTube; } }
 
     public string ScopeTitle => IsSimpleMode ? SelectedServicesTitle : Loc.T(SelectedAutoScope.Title());
-    private IReadOnlyList<string> ActiveProbeTargets => IsSimpleMode
-        ? Settings.SelectedServices.ToAutoScope()?.GoalHosts() ?? Array.Empty<string>()
-        : SelectedAutoScope.GoalHosts();
+    private IReadOnlyList<string> ActiveProbeTargets => ActiveAutoScope.GoalHosts();
 
     private void ResetAutoTargetsForScope()
     {
@@ -340,6 +338,12 @@ public sealed partial class MainViewModel
     public async Task RunAutoSelectAsync(bool showWindow = true)
     {
         if (IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning) return;
+        if (IsSimpleMode && Settings.SelectedServices.ToAutoScope() is null)
+        {
+            SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора YouTube и/или Discord."));
+            return;
+        }
+        ApplySelectedServicesScopeWhenIdle();
         if (ActiveProbeTargets.Count == 0)
         {
             SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора YouTube и/или Discord."));
@@ -373,6 +377,12 @@ public sealed partial class MainViewModel
     public async Task RunFullScanAsync(bool stopOnFirstPerfect = false)
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
+        if (IsSimpleMode && Settings.SelectedServices.ToAutoScope() is null)
+        {
+            SetAutoStatus(Loc.T("Сканирование доступно после выбора YouTube и/или Discord."));
+            return;
+        }
+        ApplySelectedServicesScopeWhenIdle();
         if (ActiveProbeTargets.Count == 0)
         {
             SetAutoStatus(Loc.T("Сканирование доступно после выбора YouTube и/или Discord."));
@@ -771,6 +781,12 @@ public sealed partial class MainViewModel
     public async Task RecheckWorkPoolAsync()
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
+        if (IsSimpleMode && Settings.SelectedServices.ToAutoScope() is null)
+        {
+            SetAutoStatus(Loc.T("Проверка пула доступна после выбора YouTube и/или Discord."));
+            return;
+        }
+        ApplySelectedServicesScopeWhenIdle();
         if (ActiveProbeTargets.Count == 0)
         {
             SetAutoStatus(Loc.T("Проверка пула доступна после выбора YouTube и/или Discord."));

@@ -190,7 +190,7 @@ public sealed class AppSettings
 public sealed class SettingsService
 {
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
-    private const int CurrentSchemaVersion = 6;
+    private const int CurrentSchemaVersion = 7;
     private const int MaxBackups = 3;
     private static readonly object SaveLock = new();
 
@@ -308,7 +308,7 @@ public sealed class SettingsService
         }
     }
 
-    private static bool MigrateInMemory(AppSettings settings)
+    internal static bool MigrateInMemory(AppSettings settings)
     {
         bool changed = false;
         if (settings.FavoriteStrategyIds is null)
@@ -355,7 +355,26 @@ public sealed class SettingsService
             // which causes Chrome to hang indefinitely on a blank/dark screen waiting for UDP.
             // Dropping QUIC forces browsers to immediately fall back to TCP TLS, where DPI desync succeeds.
             settings.DisableQuic = true;
-            settings.SchemaVersion = CurrentSchemaVersion;
+            settings.SchemaVersion = 5;
+            changed = true;
+        }
+
+        if (settings.SchemaVersion < 7)
+        {
+            // Existing installations should keep services they already configured visible after
+            // the Simple-mode redesign. This changes presentation only; it never starts or stops
+            // WinDivert or the Telegram proxy.
+            if (settings.DesiredTelegramEnabled || !string.IsNullOrWhiteSpace(settings.TgProxySecret) ||
+                !string.IsNullOrWhiteSpace(settings.TelegramLastOpenedLink))
+                settings.SelectedServices |= SelectedServices.Telegram;
+            if (settings.LeagueTcp2099Bypass || settings.RiotEntitlementsBypass || settings.RiotXmppChatBypass)
+                settings.SelectedServices |= SelectedServices.LeagueOfLegends;
+            if (settings.FortniteBypass)
+                settings.SelectedServices |= SelectedServices.Fortnite;
+            if (settings.SelectedServices.ToAutoScope() is { } migratedScope)
+                settings.SelectedStrategyScope = migratedScope;
+            settings.ServiceSelectionCompleted = true;
+            settings.SchemaVersion = 7;
             changed = true;
         }
 

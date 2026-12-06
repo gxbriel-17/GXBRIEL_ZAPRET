@@ -27,4 +27,7 @@ public static class SelectedServicesExt
         if (discord) return AutoScope.Discord;
         return null;
     }
+
+    public static bool ShouldApplyScope(bool isRunning, bool isRecovering, bool operationActive) =>
+        !isRunning && !isRecovering && !operationActive;
 }
