@@ -14,6 +14,7 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <Version>4.0.10</Version>
+    <ReleaseRepository Condition="'$(ReleaseRepository)' == ''">gxbriel-17/GXBRIEL_ZAPRET</ReleaseRepository>
     <Product>GXBRIEL_ZAPRET</Product>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- Self-contained single-file publish so the user needs nothing installed -->
@@ -39,6 +40,13 @@
   <Target Name="PackBlockcheckRuntime" BeforeTargets="PrepareForBuild" Condition="Exists('$(MSBuildProjectDirectory)\..\..\core\cygwin\bin')">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\tools\pack-blockcheck2.ps1&quot;" />
   </Target>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>GxbrielZapret.ReleaseRepository</_Parameter1>
+      <_Parameter2>$(ReleaseRepository)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 
   <ItemGroup>
     <!-- WinForms is only used for the tray NotifyIcon; avoid the global using

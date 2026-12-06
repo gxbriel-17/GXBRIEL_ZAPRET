@@ -12,9 +12,10 @@ $dotnet = (Get-Command dotnet -ErrorAction Stop).Source
 $sdkVersion = (& $dotnet --version).Trim()
 
 $modes = @(
-    @{ Name = 'A-portable-uncompressed'; SelfContained = 'true'; Compression = 'false'; Description = 'Portable автономный без сжатия' },
-    @{ Name = 'B-portable-compressed'; SelfContained = 'true'; Compression = 'true'; Description = 'Portable автономный со сжатием' },
-    @{ Name = 'C-framework-dependent'; SelfContained = 'false'; Compression = 'false'; Description = 'Однофайловый с установленным Desktop Runtime' }
+    @{ Name = 'A-portable-uncompressed'; SelfContained = 'true'; Compression = 'false'; Blockcheck2 = 'false'; Description = 'Portable offline без расширенного Blockcheck2' },
+    @{ Name = 'B-portable-compressed'; SelfContained = 'true'; Compression = 'true'; Blockcheck2 = 'false'; Description = 'Portable offline со сжатием, без расширенного Blockcheck2' },
+    @{ Name = 'C-framework-dependent'; SelfContained = 'false'; Compression = 'false'; Blockcheck2 = 'false'; Description = 'Однофайловый с Desktop Runtime, без расширенного Blockcheck2' },
+    @{ Name = 'D-control-with-blockcheck2'; SelfContained = 'true'; Compression = 'false'; Blockcheck2 = 'true'; Description = 'Контрольный Portable со встроенным Blockcheck2' }
 )
 $results = [Collections.Generic.List[object]]::new()
 
@@ -27,6 +28,7 @@ foreach ($mode in $modes) {
         '--self-contained', $mode.SelfContained,
         '-p:PublishSingleFile=true',
         '-p:IncludeNativeLibrariesForSelfExtract=true',
+        "-p:IncludeBlockcheck2Payload=$($mode.Blockcheck2)",
         "-p:EnableCompressionInSingleFile=$($mode.Compression)",
         '-p:DebugType=None',
         '-p:ContinuousIntegrationBuild=true',
@@ -52,6 +54,9 @@ foreach ($mode in $modes) {
         ExeMiB = [math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 1)
         PackageZipMiB = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
         RuntimeRequired = if ($mode.SelfContained -eq 'true') { 'Нет' } else { '.NET Desktop Runtime 10 x64' }
+        Blockcheck2PayloadEmbedded = if ($mode.Blockcheck2 -eq 'true') { 'Да' } else { 'Нет (скачивается только по запросу)' }
+        Blockcheck2ExternalMiB = [math]::Round((Get-Item -LiteralPath (Join-Path $root 'ui/GxbrielZapret/engine/blockcheck2-runtime.zip')).Length / 1MB, 2)
+        CoreOfflineMiB = [math]::Round((Get-Item -LiteralPath (Join-Path $root 'ui/GxbrielZapret/engine/zapret2-runtime.zip')).Length / 1MB, 2)
     })
 }
 

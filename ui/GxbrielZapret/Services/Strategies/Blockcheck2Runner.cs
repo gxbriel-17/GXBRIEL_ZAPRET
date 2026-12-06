@@ -88,7 +88,7 @@ public sealed class Blockcheck2Runner : IDisposable
     public async Task<Result> RunAsync(IReadOnlyList<string> domains, CancellationToken ct, IProgress<string>? progress = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
-        var runtime = await Task.Run(Blockcheck2Runtime.EnsureInstalled, linked.Token).ConfigureAwait(false);
+        var runtime = await Task.Run(() => Blockcheck2Runtime.EnsureInstalled(linked.Token, progress), linked.Token).ConfigureAwait(false);
         return await RunProcessAsync(CreateStartInfo(runtime, domains), runtime.Script, linked.Token, progress).ConfigureAwait(false);
     }
 
@@ -152,7 +152,7 @@ public sealed class Blockcheck2Runner : IDisposable
 
     public async Task<Result> CheckEnvironmentAsync(CancellationToken ct, IProgress<string>? progress = null)
     {
-        var runtime = await Task.Run(Blockcheck2Runtime.EnsureInstalled, ct).ConfigureAwait(false);
+        var runtime = await Task.Run(() => Blockcheck2Runtime.EnsureInstalled(ct, progress), ct).ConfigureAwait(false);
         var psi = CreateStartInfo(runtime, new[] { "example.org" });
         psi.ArgumentList.Clear();
         psi.ArgumentList.Add("--noprofile");

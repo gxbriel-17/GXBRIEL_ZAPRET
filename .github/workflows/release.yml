@@ -57,6 +57,12 @@ jobs:
         with:
           name: Проверки-Windows
           path: artifacts/tests
+      - name: Проверить автономный core без Blockcheck2
+        shell: pwsh
+        run: >-
+          dotnet test ui/GxbrielZapret/tests/GxbrielZapret.Tests/GxbrielZapret.Tests.csproj
+          -c Release -p:IncludeBlockcheck2Payload=false -p:VerifyBlockcheck2ReleasePackage=true
+          --filter "FullyQualifiedName~Blockcheck2ReleasePackage_KeepsCoreOfflineAndExcludesOptionalPayload"
       - name: Проверить совпадение тега и версии
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
@@ -74,14 +80,16 @@ jobs:
         shell: pwsh
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-        run: ./tools/new-public-release.ps1 -SourcesArchive artifacts/dependencies/third-party-sources.zip
+          PUBLIC_RELEASE_REPO: ${{ vars.PUBLIC_RELEASE_REPO }}
+          PUBLIC_RELEASE_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+        run: ./tools/new-public-release.ps1 -SourcesArchive artifacts/dependencies/third-party-sources.zip -ReleaseRepository $env:PUBLIC_RELEASE_REPO
       - name: Опубликовать выпуск
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/blockcheck2-runtime.zip artifacts/public-release/release/blockcheck2-package.json artifacts/public-release/release/blockcheck2-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
       - name: Зеркалировать в публичный канал релизов
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -90,4 +98,4 @@ jobs:
         shell: pwsh
         run: |
           if ([string]::IsNullOrWhiteSpace($env:PUBLIC_RELEASE_REPO) -or [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { Write-Host 'Skip public mirror: PUBLIC_RELEASE_REPO or PUBLIC_RELEASE_TOKEN is not configured'; exit 0 }
-          gh release create $env:GITHUB_REF_NAME --repo $env:PUBLIC_RELEASE_REPO --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
+          gh release create $env:GITHUB_REF_NAME --repo $env:PUBLIC_RELEASE_REPO --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/blockcheck2-runtime.zip artifacts/public-release/release/blockcheck2-package.json artifacts/public-release/release/blockcheck2-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
