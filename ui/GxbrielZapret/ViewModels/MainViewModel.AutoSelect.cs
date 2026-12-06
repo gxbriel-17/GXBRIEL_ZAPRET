@@ -54,14 +54,30 @@ public sealed partial class MainViewModel
 
     public bool IsAutoRunning => IsAutoSelecting;
     public bool HasAutoCheckSession => AutoCandidates.Count > 0;
+    private bool _isAutoScanSkipped;
+    // Baseline can stop the run before the first strategy: this is NOT a completed
+    // scan and must never render empty result tables as "0 WORK".
+    public bool IsAutoScanSkipped
+    {
+        get => _isAutoScanSkipped;
+        private set
+        {
+            if (!SetField(ref _isAutoScanSkipped, value)) return;
+            OnPropertyChanged(nameof(AutoPopupTitle));
+            OnPropertyChanged(nameof(AutoPopupSubtitle));
+        }
+    }
+    public string AutoScanSkippedDescription =>
+        Loc.T("Стратегии не проверялись. Результат базовой проверки не позволяет надёжно определить, нужен ли обход. Проверьте подключение и повторите проверку.");
 
     public string AutoPopupTitle => IsBlockcheckSession ? "blockcheck2 · " + (IsBlockcheckRunning ? Loc.T("Проверка DPI") : Loc.T("Результаты")) : IsAutoRunning
         ? Loc.T("Проверка стратегий")
-        : Loc.T("Готово — выбор стратегии");
+        : IsAutoScanSkipped ? Loc.T("Скан не запускался") : Loc.T("Готово — выбор стратегии");
 
     public string AutoPopupSubtitle => IsBlockcheckSession
         ? Loc.T("Один профиль для этой сети. Комбинация правил перепроверяется на HTTPS, передаче видеоданных YouTube и WebSocket Gateway Discord. Голос не проверяется.") : IsAutoRunning
         ? Loc.T("WORK требует проверки выбранных сервисов: HTTPS, видеоданных YouTube и/или WebSocket Discord. Голос и длительное воспроизведение не проверяются.")
+        : IsAutoScanSkipped ? Loc.T("Ни одна стратегия не проверена. Сначала необходимо получить надёжный ответ от сети.")
         : Loc.T("Проверка завершена. WORK подтверждает выбранные HTTPS-цели и передачу видеоданных YouTube и/или Gateway Discord. Голос не проверен.");
 
     private void RaiseAutoRunState()
@@ -423,6 +439,7 @@ public sealed partial class MainViewModel
         CurrentCandidateName = "";
         _autoCursor = -1;
         AutoProgress = 0;
+        IsAutoScanSkipped = false;
         AutoProgressText = Loc.T("0/{0} стратегий", candidates.Count);
         OnPropertyChanged(nameof(AutoStatsSummary));
 
@@ -453,6 +470,8 @@ public sealed partial class MainViewModel
             var cleanup = await new BypassCleanupService().StopAndVerifyCleanAsync(_autoCts.Token);
             if (!cleanup.Clean)
             {
+                IsAutoScanSkipped = true;
+                AutoProgressText = Loc.T("Скан не запускался");
                 SetAutoStatus(cleanup.Message);
                 ShowErrorModal(
                     Loc.T("Окружение не очищено"),
@@ -469,12 +488,16 @@ public sealed partial class MainViewModel
                 AppendLog($"[Baseline OFF] {baseline.Status}: {baseline.Summary}");
                 if (baseline.Status is BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.Inconclusive or BaselineCheckStatus.Unavailable)
                 {
+                    IsAutoScanSkipped = true;
+                    AutoProgressText = Loc.T("Скан не запускался");
                     SetAutoStatus(baseline.Summary);
                     Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
                     return;
                 }
                 if (baseline.Status == BaselineCheckStatus.NotNeeded)
                 {
+                    IsAutoScanSkipped = true;
+                    AutoProgressText = Loc.T("Скан не нужен");
                     SetAutoStatus(baseline.Summary);
                     SimpleStatus = Loc.T("Обход не требуется — сервисы уже работают");
                     Notify?.Invoke("GXBRIEL_ZAPRET", baseline.Summary);
@@ -831,6 +854,7 @@ public sealed partial class MainViewModel
         CurrentCandidateName = "";
         _autoCursor = -1;
         AutoProgress = 0;
+        IsAutoScanSkipped = false;
         AutoProgressText = Loc.T("0/{0} WORK", workCandidates.Count);
         OnPropertyChanged(nameof(AutoStatsSummary));
 
