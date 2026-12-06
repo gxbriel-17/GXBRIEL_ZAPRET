@@ -1,4 +1,4 @@
-name: Проверка и выпуск Windows
+name: РџСЂРѕРІРµСЂРєР° Рё РІС‹РїСѓСЃРє Windows
 on:
   push:
     branches: [main]
@@ -13,71 +13,73 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Получить исходный код
+      - name: РџРѕР»СѓС‡РёС‚СЊ РёСЃС…РѕРґРЅС‹Р№ РєРѕРґ
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Подготовить .NET 10 LTS
+      - name: РџРѕРґРіРѕС‚РѕРІРёС‚СЊ .NET 10 LTS
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           dotnet-version: '10.0.x'
-      - name: Проверить чистый экспорт и секреты
+      - name: РџСЂРѕРІРµСЂРёС‚СЊ С‡РёСЃС‚С‹Р№ СЌРєСЃРїРѕСЂС‚ Рё СЃРµРєСЂРµС‚С‹
         shell: pwsh
         run: |
           python tools/export-public-repository.py artifacts/ci-export
-          if ($LASTEXITCODE -ne 0) { throw 'Проверка безопасного экспорта завершилась ошибкой.' }
-          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/README.md)) { throw 'В экспорте отсутствует README приложения.' }
-          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/blitzfix-tools.zip)) { throw 'В экспорте отсутствует payload BlitzFix.' }
-          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/blockcheck2-runtime.zip)) { throw 'В экспорте отсутствует payload blockcheck2.' }
-          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/zapret2-runtime.zip)) { throw 'В экспорте отсутствует embedded runtime zapret2.' }
-      - name: Собрать Lite Setup
+          if ($LASTEXITCODE -ne 0) { throw 'РџСЂРѕРІРµСЂРєР° Р±РµР·РѕРїР°СЃРЅРѕРіРѕ СЌРєСЃРїРѕСЂС‚Р° Р·Р°РІРµСЂС€РёР»Р°СЃСЊ РѕС€РёР±РєРѕР№.' }
+          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/README.md)) { throw 'Р’ СЌРєСЃРїРѕСЂС‚Рµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ README РїСЂРёР»РѕР¶РµРЅРёСЏ.' }
+          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/blitzfix-tools.zip)) { throw 'Р’ СЌРєСЃРїРѕСЂС‚Рµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ payload BlitzFix.' }
+          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/blockcheck2-runtime.zip)) { throw 'Р’ СЌРєСЃРїРѕСЂС‚Рµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ payload blockcheck2.' }
+          if (-not (Test-Path artifacts/ci-export/ui/GxbrielZapret/engine/zapret2-runtime.zip)) { throw 'Р’ СЌРєСЃРїРѕСЂС‚Рµ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ embedded runtime zapret2.' }
+      - name: РЎРѕР±СЂР°С‚СЊ Lite Setup
         shell: pwsh
         run: |
           [xml]$project = Get-Content ui/GxbrielZapret/GxbrielZapret.csproj
           $version = [string]($project.Project.PropertyGroup | Where-Object Version | Select-Object -First 1).Version
           dotnet build installer/LiteSetup/LiteSetup.csproj -c Release -p:LiteAppVersion=$version
-          if ($LASTEXITCODE -ne 0) { throw 'Сборка Lite Setup завершилась ошибкой.' }
+          if ($LASTEXITCODE -ne 0) { throw 'РЎР±РѕСЂРєР° Lite Setup Р·Р°РІРµСЂС€РёР»Р°СЃСЊ РѕС€РёР±РєРѕР№.' }
           & ./installer/LiteSetup/bin/Release/net48/GXBRIEL_ZAPRET-LiteSetup.exe --self-test-key
-          if ($LASTEXITCODE -ne 0) { throw 'Проверка открытого ключа Lite Setup завершилась ошибкой.' }
-      - name: Проверить автономный набор тестов
+          if ($LASTEXITCODE -ne 0) { throw 'РџСЂРѕРІРµСЂРєР° РѕС‚РєСЂС‹С‚РѕРіРѕ РєР»СЋС‡Р° Lite Setup Р·Р°РІРµСЂС€РёР»Р°СЃСЊ РѕС€РёР±РєРѕР№.' }
+      - name: РџСЂРѕРІРµСЂРёС‚СЊ Р°РІС‚РѕРЅРѕРјРЅС‹Р№ РЅР°Р±РѕСЂ С‚РµСЃС‚РѕРІ
         shell: pwsh
         run: >-
           dotnet test ui/GxbrielZapret/tests/GxbrielZapret.Tests/GxbrielZapret.Tests.csproj
           -c Release --filter "Category!=LiveNetwork&FullyQualifiedName!~EngineService_Start_StaysAlive_WithoutWindowsSandboxError"
           --logger "trx;LogFileName=windows.trx" --results-directory artifacts/tests
-      - name: Сохранить результаты проверок
+      - name: РЎРѕС…СЂР°РЅРёС‚СЊ СЂРµР·СѓР»СЊС‚Р°С‚С‹ РїСЂРѕРІРµСЂРѕРє
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Проверки-Windows
+          name: РџСЂРѕРІРµСЂРєРё-Windows
           path: artifacts/tests
-      - name: Проверить совпадение тега и версии
+      - name: РџСЂРѕРІРµСЂРёС‚СЊ СЃРѕРІРїР°РґРµРЅРёРµ С‚РµРіР° Рё РІРµСЂСЃРёРё
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           [xml]$project = Get-Content ui/GxbrielZapret/GxbrielZapret.csproj
           $version = [string]($project.Project.PropertyGroup | Where-Object Version | Select-Object -First 1).Version
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Тег не совпадает с версией проекта.' }
-      - name: Получить исходники зависимостей
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'РўРµРі РЅРµ СЃРѕРІРїР°РґР°РµС‚ СЃ РІРµСЂСЃРёРµР№ РїСЂРѕРµРєС‚Р°.' }
+      - name: РџРѕР»СѓС‡РёС‚СЊ РёСЃС…РѕРґРЅРёРєРё Р·Р°РІРёСЃРёРјРѕСЃС‚РµР№
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download dependencies-2026-11 --repo ${{ github.repository }} --pattern third-party-sources.zip --dir artifacts/dependencies
-      - name: Собрать и подписать выпуск
+      - name: РЎРѕР±СЂР°С‚СЊ Рё РїРѕРґРїРёСЃР°С‚СЊ РІС‹РїСѓСЃРє
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: ./tools/new-public-release.ps1 -SourcesArchive artifacts/dependencies/third-party-sources.zip
-      - name: Опубликовать выпуск
+      - name: РћРїСѓР±Р»РёРєРѕРІР°С‚СЊ РІС‹РїСѓСЃРє
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
-      - name: Зеркалировать в публичный канал релизов
-        if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPO != '' && secrets.PUBLIC_RELEASE_TOKEN != ''
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/РР—РњР•РќР•РќРРЇ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
+      - name: Р—РµСЂРєР°Р»РёСЂРѕРІР°С‚СЊ РІ РїСѓР±Р»РёС‡РЅС‹Р№ РєР°РЅР°Р» СЂРµР»РёР·РѕРІ
+        if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLIC_RELEASE_REPO != ''
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME --repo ${{ vars.PUBLIC_RELEASE_REPO }} --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/ИЗМЕНЕНИЯ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
+          if (-not $env:GH_TOKEN) { Write-Host 'PUBLIC_RELEASE_TOKEN РЅРµ Р·Р°РґР°РЅ, РїСЂРѕРїСѓСЃРє Р·РµСЂРєР°Р»РёСЂРѕРІР°РЅРёСЏ.'; exit 0 }
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { Write-Host 'Skip public mirror: PUBLIC_RELEASE_TOKEN is not configured'; exit 0 }
+          gh release create $env:GITHUB_REF_NAME --repo ${{ vars.PUBLIC_RELEASE_REPO }} --title "GXBRIEL_ZAPRET $env:GITHUB_REF_NAME" --notes-file docs/РР—РњР•РќР•РќРРЇ.md artifacts/public-release/release/GXBRIEL_ZAPRET.exe artifacts/public-release/release/GXBRIEL_ZAPRET-win-x64.zip artifacts/public-release/release/GXBRIEL_ZAPRET-LiteSetup.exe artifacts/public-release/release/GXBRIEL_ZAPRET-Lite.zip artifacts/public-release/release/lite-package.json artifacts/public-release/release/lite-package.sig artifacts/public-release/release/app-update.json artifacts/public-release/release/app-update.sig artifacts/public-release/release/SHA256SUMS.txt artifacts/public-release/release/third-party-sources.zip
