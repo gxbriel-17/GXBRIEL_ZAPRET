@@ -29,7 +29,7 @@
 
 ## Сборка из исходного кода
 
-Нужны Windows x64 и .NET SDK 9:
+Для сборки нужны Windows x64 и .NET SDK 10 LTS. Переносимый выпуск работает без установленного .NET Runtime:
 
 ```powershell
 dotnet test ui/GxbrielZapret/tests/GxbrielZapret.Tests/GxbrielZapret.Tests.csproj -c Release

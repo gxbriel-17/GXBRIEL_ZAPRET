@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>4.0.9</Version>
+    <Version>4.0.10</Version>
     <Product>GXBRIEL_ZAPRET</Product>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- Self-contained single-file publish so the user needs nothing installed -->
@@ -21,13 +21,9 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <!-- Compression is deliberately OFF: it trades RAM for disk at a bad rate. Uncompressed assemblies
-         are memory-MAPPED out of the exe (file-backed pages the OS can evict); compressed ones must be
-         decompressed into private memory at startup. Measured: on a minimal WPF app with these exact
-         settings compression cost +100 MB working set / +59 MB private; on THIS app it saved 93.5 MB on
-         disk (72.4 MB compressed vs 166.0 MB). So the trade is roughly 1:1 — ~94 MB of download for
-         ~100 MB of RAM. This app sits in the tray all day, so the memory side wins. Re-enable only with
-         a fresh measurement. -->
+    <!-- Keep compression disabled until a fresh 10/30-minute tray-memory comparison is recorded.
+         Local .NET 10 publish sizes are in docs/УПАКОВКА.md; size alone does not establish a safe
+         memory trade-off for this long-running tray app. -->
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <!-- NB: InvariantGlobalization is NOT usable here — WPF's own font cache
          (MS.Internal.FontCache.MajorLanguages) constructs named CultureInfo("en"/…) and throws
@@ -60,7 +56,7 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="System.Management" Version="9.0.2" />
+    <PackageReference Include="System.Management" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
