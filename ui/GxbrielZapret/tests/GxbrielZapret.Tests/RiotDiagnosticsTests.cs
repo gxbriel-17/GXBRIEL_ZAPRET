@@ -12,6 +12,26 @@ namespace GxbrielZapret.Tests;
 public sealed class RiotDiagnosticsTests
 {
     [Fact]
+    public void WatchdogGameDetectionProtectsMatchWhenProcessEnumerationFails()
+    {
+        Assert.True(RiotDiagnosticsService.IsActiveGameMatchRunning(
+            _ => throw new System.ComponentModel.Win32Exception("process enumeration denied")));
+    }
+
+    [Fact]
+    public void WatchdogGameDetectionDistinguishesActiveMatchFromLauncherOnly()
+    {
+        // We check only actual game executable names, not launchers.
+        Assert.False(RiotDiagnosticsService.IsActiveGameMatchRunning(_ => false));
+        Assert.True(RiotDiagnosticsService.IsActiveGameMatchRunning(
+            name => name == "League of Legends"));
+        Assert.True(RiotDiagnosticsService.IsActiveGameMatchRunning(
+            name => name == "VALORANT-Win64-Shipping"));
+        Assert.True(RiotDiagnosticsService.IsActiveGameMatchRunning(
+            name => name == "FortniteClient-Win64-Shipping"));
+    }
+
+    [Fact]
     public void Endpoints_TargetLegitimateOfficialDomainsAndExcludeRdevs()
     {
         var hosts = RiotDiagnosticsService.Endpoints.Select(e => e.Host).ToList();
