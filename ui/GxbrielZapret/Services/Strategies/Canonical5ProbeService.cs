@@ -40,10 +40,11 @@ public sealed record Canonical5ProbeResult(
     string Summary,
     ApplicationFlowResult? Flows = null,
     bool CheckUnavailable = false,
-    Dictionary<string, string>? TargetDetails = null
+    Dictionary<string, string>? TargetDetails = null,
+    IReadOnlySet<string>? NotRunTargets = null
 )
 {
-    public bool IsInconclusive => !IsWork && (CheckUnavailable || TotalCount > 0 && PassCount == TotalCount &&
+    public bool IsInconclusive => !IsWork && (CheckUnavailable || NotRunTargets?.Count > 0 || TotalCount > 0 && PassCount == TotalCount &&
         Canonical5ProbeService.ScopeForTargets(Probes.Keys) is { } scope && Flows?.IsConclusive(scope) != true);
     public string Status => IsWork ? "WORK" : IsInconclusive ? "INCONCLUSIVE" : "BROKEN";
 }
@@ -161,6 +162,7 @@ public sealed class Canonical5ProbeService : IDisposable
             var durations = new List<long>();
             var hostAnyOk = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var targetAttempts = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            var notRunTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in targets) targetAttempts[t] = new List<string>();
 
             // --- STAGE 1: Первичный отсев (1 запрос на target, fail-fast при первом подтверждённом отказе) ---
@@ -216,6 +218,7 @@ public sealed class Canonical5ProbeService : IDisposable
                         // Canceled by fail-fast because another target confirmed failure
                         lock (stage1Lock)
                         {
+                            notRunTargets.Add(target);
                             targetAttempts[target].Add($"пропущен (fail-fast отсев после отказа на {firstFailHost ?? "другом хосте"})");
                         }
                     }
@@ -270,7 +273,8 @@ public sealed class Canonical5ProbeService : IDisposable
                     Summary: earlySummary,
                     Flows: null,
                     CheckUnavailable: !engineAliveEarly,
-                    TargetDetails: targetDetails
+                    TargetDetails: targetDetails,
+                    NotRunTargets: notRunTargets
                 ));
             }
 

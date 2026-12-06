@@ -21,17 +21,24 @@ public sealed class FullScanServiceVerificationTests : IDisposable
             new(gateway, "gateway evidence"));
 
     [Fact]
-    public async Task DiscordTransportFailureTriggersFailFastAndSkipsFlowMeasures()
+    public async Task FailFastCancellationMarksUnrunTargetsInconclusiveAndSkipsFlowMeasures()
     {
         int samples = 0;
+        string failedTarget = AutoScope.Both.GoalHosts()[0];
         using var service = new Canonical5ProbeService(new FakeRunner(),
-            (host, _) => Task.FromResult(host != "discord.com"),
+            async (host, ct) =>
+            {
+                await Task.Delay(host == failedTarget ? 20 : 500, ct);
+                return host != failedTarget;
+            },
             (_, _) => { samples++; return Task.FromResult(Flows()); });
         var result = await service.EvaluateCandidateAsync(ReferenceStrategyCatalog.All[0].ToPreset(), null,
             CancellationToken.None, targets: AutoScope.Both.GoalHosts());
         Assert.Equal(0, samples);
         Assert.Null(result.Flows);
         Assert.False(result.IsWork);
+        Assert.True(result.IsInconclusive);
+        Assert.NotEmpty(result.NotRunTargets!);
         Assert.Contains("первичный отсев", result.Summary);
     }
 
