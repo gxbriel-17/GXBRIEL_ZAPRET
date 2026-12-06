@@ -142,6 +142,53 @@ public sealed class BlockcheckAndApplicationProbeTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => YouTubeApplicationProbe.CheckAsync(client, stop.Token));
     }
 
+    [Fact]
+    public void Blockcheck2Runtime_InstallFromVerifiedArchive_VerifiesHashAndProtectsZipSlip()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"bc2_install_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            string zipPath = Path.Combine(tempRoot, "pack.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("blockcheck2.sh");
+                using var w = new StreamWriter(entry.Open());
+                w.Write("#!/bin/sh\necho ok\n");
+            }
+
+            string sha;
+            using (var fs = File.OpenRead(zipPath))
+                sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
+
+            string target = Path.Combine(tempRoot, "installed");
+            Assert.Throws<InvalidDataException>(() =>
+                Blockcheck2Runtime.InstallFromVerifiedArchive(zipPath, "0000000000000000000000000000000000000000000000000000000000000000", target));
+            Assert.False(Directory.Exists(target));
+
+            Blockcheck2Runtime.InstallFromVerifiedArchive(zipPath, sha, target);
+            Assert.True(File.Exists(Path.Combine(target, "blockcheck2.sh")));
+            Assert.Equal(sha, File.ReadAllText(Path.Combine(target, "payload.sha256")));
+
+            string slipZip = Path.Combine(tempRoot, "slip.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(slipZip, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("../evil.txt");
+                using var w = new StreamWriter(entry.Open());
+                w.Write("evil");
+            }
+            string slipSha;
+            using (var fs = File.OpenRead(slipZip))
+                slipSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
+
+            Assert.Throws<InvalidDataException>(() => Blockcheck2Runtime.InstallFromVerifiedArchive(slipZip, slipSha, Path.Combine(tempRoot, "slip_target")));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
     private const string Page = "<html><ytd-app></ytd-app><script>var ytInitialData = {};</script><script src='/s/desktop/123/jsbin/desktop_polymer.vflset/desktop_polymer.js'></script></html>";
     private static HttpResponseMessage Response(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text) };
     private static HttpClient Client(Func<HttpRequestMessage, HttpResponseMessage> respond) => new(new Handler(respond));

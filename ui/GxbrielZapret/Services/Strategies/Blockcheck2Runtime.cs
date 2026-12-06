@@ -94,4 +94,69 @@ public static class Blockcheck2Runtime
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.Copy(source, target, overwrite: true);
     }
+
+    /// <summary>
+    /// Installs the on-demand blockcheck2 feature pack from a locally downloaded archive after
+    /// verifying its SHA-256 hash, protecting against zip-slip and rolling back on failure (#4).
+    /// </summary>
+    public static void InstallFromVerifiedArchive(string archivePath, string expectedSha256, string? targetRootOverride = null)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+            throw new FileNotFoundException("Архив пакета blockcheck2 не найден.", archivePath);
+        if (string.IsNullOrWhiteSpace(expectedSha256))
+            throw new ArgumentException("Ожидаемый SHA-256 пакета не задан.", nameof(expectedSha256));
+
+        string actualHash;
+        using (var stream = File.OpenRead(archivePath))
+            actualHash = Convert.ToHexString(SHA256.HashData(stream));
+
+        if (!string.Equals(actualHash, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Контрольная сумма пакета blockcheck2 не совпадает с доверенным манифестом.");
+
+        string root = targetRootOverride ?? Path.Combine(AppPaths.EngineDir, "blockcheck2");
+        string staging = root + ".staging-" + Guid.NewGuid().ToString("N");
+        string backup = root + ".bak-" + Guid.NewGuid().ToString("N");
+        bool movedBackup = false;
+
+        try
+        {
+            Directory.CreateDirectory(staging);
+            string prefix = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+            using (var zip = ZipFile.OpenRead(archivePath))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    string target = Path.GetFullPath(Path.Combine(staging, entry.FullName));
+                    if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Обнаружен небезопасный путь в архиве blockcheck2.");
+                    if (string.IsNullOrEmpty(entry.Name))
+                    {
+                        Directory.CreateDirectory(target);
+                        continue;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    entry.ExtractToFile(target, overwrite: true);
+                }
+            }
+            File.WriteAllText(Path.Combine(staging, "payload.sha256"), actualHash);
+
+            if (Directory.Exists(root))
+            {
+                Directory.Move(root, backup);
+                movedBackup = true;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(root)!);
+            Directory.Move(staging, root);
+
+            if (movedBackup && Directory.Exists(backup))
+                try { Directory.Delete(backup, recursive: true); } catch { }
+        }
+        catch
+        {
+            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+            if (movedBackup && !Directory.Exists(root) && Directory.Exists(backup))
+                try { Directory.Move(backup, root); } catch { }
+            throw;
+        }
+    }
 }

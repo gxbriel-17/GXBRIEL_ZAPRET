@@ -25,6 +25,7 @@
          Local .NET 10 publish sizes are in docs/УПАКОВКА.md; size alone does not establish a safe
          memory trade-off for this long-running tray app. -->
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <IncludeBlockcheck2Payload Condition="'$(IncludeBlockcheck2Payload)' == ''">true</IncludeBlockcheck2Payload>
     <!-- NB: InvariantGlobalization is NOT usable here — WPF's own font cache
          (MS.Internal.FontCache.MajorLanguages) constructs named CultureInfo("en"/…) and throws
          CultureNotFoundException in invariant mode, crashing every text render. Verified via the
@@ -75,7 +76,7 @@
     <EmbeddedResource Include="engine\zapret2-runtime.zip" LogicalName="GXBRIEL_ZAPRET.engine.zapret2-runtime.zip" />
     <!-- Self-contained BlitzFix/TCPView capture tools for offline live endpoint capture. -->
     <EmbeddedResource Include="engine\blitzfix-tools.zip" LogicalName="GXBRIEL_ZAPRET.engine.blitzfix-tools.zip" />
-    <EmbeddedResource Include="engine\blockcheck2-runtime.zip" LogicalName="GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip" />
+    <EmbeddedResource Include="engine\blockcheck2-runtime.zip" LogicalName="GXBRIEL_ZAPRET.engine.blockcheck2-runtime.zip" Condition="'$(IncludeBlockcheck2Payload)' == 'true'" />
     <!-- Portable first-run list pack: these are the known-good LoL/Riot/Blitz/Discord/Youtube lists
          shipped inside the exe so a clean machine does not depend on this checkout's profiles folder. -->
     <EmbeddedResource Include="..\..\profiles\lists\*.txt" LogicalName="GXBRIEL_ZAPRET.bundled-lists.%(Filename)%(Extension)" />
