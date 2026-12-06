@@ -477,14 +477,74 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.True(result.PhaseTimings.TotalMs >= result.PhaseTimings.StartupMs);
     }
 
-    private sealed class FakeRunner(bool ready = true, int startupMs = 0) : IProbeEngineRunner
+    [Fact]
+    public async Task EvaluateCandidate_IncludesActualStopAndSettleTimeInWallClock()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(startupMs: 5, stopMs: 35),
+            (_, _) => Task.FromResult(true),
+            (_, _) => Task.FromResult(Flows()));
+
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var result = await service.EvaluateCandidateAsync(
+            ReferenceStrategyCatalog.All[0].ToPreset(), null, CancellationToken.None);
+        elapsed.Stop();
+
+        var phases = Assert.IsType<ProbePhaseTimings>(result.PhaseTimings);
+        Assert.True(phases.StopMs >= 225, $"Stop+settle was underreported: {phases.StopMs}ms");
+        Assert.True(phases.TotalMs >= phases.StopMs + phases.StartupMs,
+            $"Total {phases.TotalMs}ms excludes stop {phases.StopMs}ms + startup {phases.StartupMs}ms");
+        Assert.InRange(phases.TotalMs, 0, elapsed.ElapsedMilliseconds);
+    }
+
+    [Fact]
+    public async Task EvaluateCandidate_FailFastStillReportsActualCleanup()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(stopMs: 30),
+            (_, _) => Task.FromResult(false),
+            (_, _) => Task.FromResult(Flows()));
+
+        var result = await service.EvaluateCandidateAsync(
+            ReferenceStrategyCatalog.All[0].ToPreset(), null, CancellationToken.None,
+            targets: new[] { "www.youtube.com" });
+
+        Assert.False(result.IsWork);
+        var phases = Assert.IsType<ProbePhaseTimings>(result.PhaseTimings);
+        Assert.True(phases.StopMs >= 220, $"Fail-fast stop time was not recorded: {phases.StopMs}ms");
+        Assert.True(phases.TotalMs >= phases.StopMs + phases.StartupMs);
+    }
+
+    [Fact]
+    public async Task EvaluateCandidate_EngineNotReadyStillMeasuresCleanup()
+    {
+        using var service = new Canonical5ProbeService(
+            new FakeRunner(ready: false, stopMs: 25),
+            (_, _) => Task.FromResult(true),
+            (_, _) => Task.FromResult(Flows()));
+
+        var result = await service.EvaluateCandidateAsync(
+            ReferenceStrategyCatalog.All[0].ToPreset(), null, CancellationToken.None);
+
+        Assert.False(result.IsWork);
+        Assert.True(result.CheckUnavailable);
+        var phases = Assert.IsType<ProbePhaseTimings>(result.PhaseTimings);
+        Assert.True(phases.StopMs >= 215, $"Engine-not-ready cleanup missing: {phases.StopMs}ms");
+        Assert.True(phases.TotalMs >= phases.StopMs + phases.StartupMs);
+    }
+
+    private sealed class FakeRunner(bool ready = true, int startupMs = 0, int stopMs = 0) : IProbeEngineRunner
     {
         public bool IsAlive { get; private set; }
         public bool IsReady => IsAlive && ready;
         public List<string> Arguments { get; private set; } = new();
         public void Start(List<string> args) { Arguments = args; IsAlive = true; }
         public Task WaitReadyAsync(CancellationToken ct) => Task.Delay(startupMs, ct);
-        public void Stop() => IsAlive = false;
+        public void Stop()
+        {
+            if (stopMs > 0) Thread.Sleep(stopMs);
+            IsAlive = false;
+        }
         public void Dispose() => Stop();
     }
 }
