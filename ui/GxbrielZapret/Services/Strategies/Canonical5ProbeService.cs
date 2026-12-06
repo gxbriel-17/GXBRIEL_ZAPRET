@@ -146,7 +146,56 @@ public sealed class Canonical5ProbeService : IDisposable
 
     public void Dispose() => _runner.Dispose();
 
+    // Capture full candidate wall-clock duration INCLUDING cleanup. An earlier version
+    // logged phase timings before finally stopped winws2, underreporting total scan cost.
     public async Task<Canonical5ProbeResult> EvaluateCandidateAsync(
+        Preset preset,
+        Action<string, bool>? onHostProbed,
+        CancellationToken ct,
+        bool bypassAll = false,
+        IReadOnlyList<string>? targets = null,
+        bool disableQuic = false,
+        AutoScope? applicationScope = null,
+        ProbeLaunchOptions? launchOptions = null,
+        Action<string>? onProgress = null)
+    {
+        var wallClock = Stopwatch.StartNew();
+        Canonical5ProbeResult? result = null;
+        long stopMs = 0;
+        try
+        {
+            result = await EvaluateCandidateCoreAsync(
+                preset, onHostProbed, ct, bypassAll, targets, disableQuic,
+                applicationScope, launchOptions, onProgress).ConfigureAwait(false);
+        }
+        finally
+        {
+            var stopWatch = Stopwatch.StartNew();
+            try
+            {
+                _runner.Stop();
+                // Retain the proven inter-candidate settling interval. Optimize only
+                // after live WinDivert detach measurements; cancellation still cleans up.
+                await Task.Delay(200, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                stopMs = stopWatch.ElapsedMilliseconds;
+            }
+        }
+
+        // All early exits (including Stage 1 rejection and engine-not-ready) report
+        // their actual stop time rather than synthetic 0/200 ms. Log only now.
+        var phases = result!.PhaseTimings ?? new ProbePhaseTimings(0, 0, 0, 0, 0, 0);
+        result = result with
+        {
+            PhaseTimings = phases with { StopMs = stopMs, TotalMs = wallClock.ElapsedMilliseconds }
+        };
+        ScanProbeLog.Append(result);
+        return result;
+    }
+
+    private async Task<Canonical5ProbeResult> EvaluateCandidateCoreAsync(
         Preset preset,
         Action<string, bool>? onHostProbed,
         CancellationToken ct,
@@ -547,11 +596,6 @@ public sealed class Canonical5ProbeService : IDisposable
             return Finish(new Canonical5ProbeResult(preset.Name, preset.ReferenceId ?? preset.Fingerprint,
                 false, 0, targets.Count, 0, probeResults, Loc.T("Ошибка проверки: {0}", ex.Message), CheckUnavailable: true));
         }
-        finally
-        {
-            _runner.Stop();
-            await Task.Delay(200, CancellationToken.None).ConfigureAwait(false);
-        }
     }
 
     private static FlowEvidence Weakest(FlowEvidence previous, FlowEvidence next)
@@ -563,11 +607,8 @@ public sealed class Canonical5ProbeService : IDisposable
             (previous.MegabitsPerSecond is null || speed < previous.MegabitsPerSecond) ? next : previous;
     }
 
-    private static Canonical5ProbeResult Finish(Canonical5ProbeResult result)
-    {
-        ScanProbeLog.Append(result);
-        return result;
-    }
+    // The outer EvaluateCandidateAsync logs once cleanup and wall-clock timing are complete.
+    private static Canonical5ProbeResult Finish(Canonical5ProbeResult result) => result;
 
     internal static ProbeTargetOutcome ClassifyFailureOutcome(string detail, bool? isNetworkOnline = null)
     {
