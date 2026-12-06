@@ -759,12 +759,6 @@ public sealed partial class EngineService : IDisposable
 
             // Clean up any rogue/orphaned winws processes before starting
             KillOrphanedBypassProcesses();
-            try
-            {
-                if (new SettingsService().Settings.GameRoutingHostsFix)
-                    RiotRoutingService.ApplyHostsFix();
-            }
-            catch { }
 
             var psi = new ProcessStartInfo
             {

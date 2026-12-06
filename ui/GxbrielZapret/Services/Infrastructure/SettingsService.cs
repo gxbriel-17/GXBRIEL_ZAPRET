@@ -91,9 +91,9 @@ public sealed class AppSettings
     /// Off by default (Epic/Fortnite + EasyAntiCheat stay protected direct). Enable when ISP blocks Epic/Fortnite.</summary>
     public bool FortniteBypass { get; set; }
 
-    /// <summary>Optimised Anycast routing for Riot Games &amp; Blitz via hosts. Redirects throttled
-    /// Cloudflare edge IPs to accessible ones. Off by default; cleaned up on exit.</summary>
-    public bool GameRoutingHostsFix { get; set; } = true;
+    /// <summary>Optimised Anycast routing for Blitz &amp; CRL via hosts.
+    /// Off by default (opt-in only); cleaned up when disabled or reset.</summary>
+    public bool GameRoutingHostsFix { get; set; }
 
     /// <summary>Bypass EVERY site (catch-all) vs allow-list. When false (default), only the explicit
     /// lists (YouTube/Discord) + your custom targets/hostlists are desynced — like Flowseal,
@@ -270,7 +270,7 @@ public sealed class SettingsService
         DisableQuic = current.DisableQuic,
         LeagueTcp2099Bypass = current.LeagueTcp2099Bypass,
         RiotEntitlementsBypass = current.RiotEntitlementsBypass,
-        GameRoutingHostsFix = true,
+        GameRoutingHostsFix = current.GameRoutingHostsFix,
         // Not a preference: it is how Windows' own proxy setting gets put back. Wiping it on a reset
         // would strand the machine on a proxy that is about to stop listening.
         SystemProxyBackup = current.SystemProxyBackup,

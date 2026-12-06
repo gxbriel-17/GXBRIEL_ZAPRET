@@ -321,4 +321,20 @@ public sealed class ApplicationFlowProbeTests
         Assert.Equal(2, players);
         Assert.Equal(3, downloads);
     }
+
+    [Fact]
+    public void FormatDualStackStatus_ReportsIpv4VerifiedAndIpv6Failed_WhenIpv6Broken()
+    {
+        string status = YouTubeApplicationProbe.FormatDualStackStatus(ipv4Ok: true, hasIpv6: true, ipv6Ok: false, "YouTube HTTPS");
+        Assert.Contains("IPv4 VERIFIED", status);
+        Assert.Contains("IPv6 UNVERIFIED/FAILED", status);
+    }
+
+    [Fact]
+    public void FormatDualStackStatus_ReportsIpv4Only_WhenNoIpv6()
+    {
+        string status = YouTubeApplicationProbe.FormatDualStackStatus(ipv4Ok: true, hasIpv6: false, ipv6Ok: false, "YouTube Media");
+        Assert.Contains("IPv4 VERIFIED", status);
+        Assert.Contains("IPv6 N/A", status);
+    }
 }

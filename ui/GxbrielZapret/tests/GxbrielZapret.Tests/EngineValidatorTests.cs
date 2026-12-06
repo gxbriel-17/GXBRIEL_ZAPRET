@@ -320,5 +320,30 @@ public class EngineValidatorTests
             engine.Stop();
         }
     }
+
+    [Fact]
+    public void ReferenceStrategies_DoNotDuplicateHostlistPathsInSingleProfile()
+    {
+        // GXB-210: zapret2 v1.0.7 rejects duplicate --hostlist paths within a single profile.
+        var catalog = GxbrielZapret.Services.Strategies.ReferenceStrategyCatalog.Baseline;
+        Assert.Equal(39, catalog.Count);
+        foreach (var preset in catalog)
+        {
+            var profileHostlists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var arg in preset.Args)
+            {
+                if (arg == "--new")
+                {
+                    profileHostlists.Clear();
+                    continue;
+                }
+                if (arg.StartsWith("--hostlist=", StringComparison.OrdinalIgnoreCase) ||
+                    arg.StartsWith("{HOSTLIST", StringComparison.OrdinalIgnoreCase))
+                {
+                    Assert.True(profileHostlists.Add(arg), $"Preset {preset.Id} ({preset.Name}) duplicates hostlist token '{arg}' in one profile.");
+                }
+            }
+        }
+    }
 }
 

@@ -124,8 +124,12 @@ public sealed partial class MainViewModel
     }
 
     private string _lastBuiltinRelayStatus = "";
-    private void ResetBuiltinRouteFeedback() => _antigravityRouteFeedback = new AntigravityRouteFeedback(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Antigravity", "logs", "language_server.log"));
+    private void ResetBuiltinRouteFeedback()
+    {
+        string logPath = AntigravityServerDiagnostic.FindFreshestLog(AntigravityServerDiagnostic.ResolveLogCandidates())
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Antigravity", "logs", "language_server.log");
+        _antigravityRouteFeedback = new AntigravityRouteFeedback(logPath);
+    }
 
     private async void BuiltinRoutingTick(object? sender, EventArgs e)
     {

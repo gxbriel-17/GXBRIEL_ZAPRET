@@ -110,11 +110,19 @@ public static class YouTubeApplicationProbe
             {
                 var v6 = await System.Net.Dns.GetHostAddressesAsync(host, System.Net.Sockets.AddressFamily.InterNetworkV6, ct).ConfigureAwait(false);
                 if (v6.Any(a => !a.IsIPv6LinkLocal && !a.IsIPv6SiteLocal && !System.Net.IPAddress.IsLoopback(a)))
-                    return "В системе есть IPv6, но YouTube по IPv6 недоступен — браузер может тормозить до отката на IPv4.";
+                    return "IPv4 VERIFIED, IPv6 UNVERIFIED/FAILED — В системе есть IPv6, но YouTube по IPv6 недоступен — браузер может тормозить до отката на IPv4.";
             }
             catch { }
             return "";
         }
+    }
+
+    internal static string FormatDualStackStatus(bool ipv4Ok, bool hasIpv6, bool ipv6Ok, string endpointLabel = "YouTube")
+    {
+        if (!hasIpv6) return $"{endpointLabel}: IPv4 {(ipv4Ok ? "VERIFIED" : "FAILED")} (IPv6 N/A)";
+        if (ipv4Ok && ipv6Ok) return $"{endpointLabel}: IPv4 VERIFIED, IPv6 VERIFIED";
+        if (ipv4Ok) return $"{endpointLabel}: IPv4 VERIFIED, IPv6 UNVERIFIED/FAILED";
+        return $"{endpointLabel}: IPv4 FAILED, IPv6 {(ipv6Ok ? "VERIFIED" : "FAILED")}";
     }
 
     internal static async Task<YouTubeApplicationResult> CheckAsync(HttpClient client, CancellationToken ct)

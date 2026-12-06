@@ -9,6 +9,15 @@ using System.Text;
 
 namespace GxbrielZapret.Services.Platform;
 
+internal enum DnsProviderHealthState
+{
+    Unknown,
+    Healthy,
+    InvalidResponse,
+    TlsFailed,
+    TimedOut
+}
+
 // Original implementation. Public provider templates documented at dns-ai.ru and magicdns.ru.
 // No copied unlocker code, private group keys, certificate interception or system DNS changes.
 internal sealed class AntigravitySmartDns : IDisposable
@@ -18,12 +27,36 @@ internal sealed class AntigravitySmartDns : IDisposable
         "cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com",
         "cloudaicompanion-pa.googleapis.com", "cloudaicompanion.googleapis.com", "aicode.googleapis.com"
     ];
-    internal static readonly (string Name, string Url)[] Providers =
+    internal static readonly (string Name, string Url)[] DefaultProviders =
     [
         ("MagicDNS", "https://api.magicinfo.art/rpc"),
         ("DNS-AI", "https://dns.dns-ai.ru/dns-query"),
         ("DNS-AI · запасной вход", "https://cf.dns-ai.ru/dns-query")
     ];
+    internal static (string Name, string Url)[] Providers { get; private set; } = DefaultProviders;
+    private readonly ConcurrentDictionary<string, DnsProviderHealthState> _providerHealth = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static bool TryUpdateProviders(IReadOnlyList<(string Name, string Url)> next)
+    {
+        if (next is null || next.Count == 0) return false;
+        var validated = new List<(string Name, string Url)>(next.Count);
+        foreach (var item in next)
+        {
+            if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Url))
+                return false;
+            if (!Uri.TryCreate(item.Url.Trim(), UriKind.Absolute, out var uri) ||
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                return false;
+            validated.Add((item.Name.Trim(), uri.AbsoluteUri));
+        }
+        Providers = validated.ToArray();
+        return true;
+    }
+
+    internal static void ResetDefaultProviders() => Providers = DefaultProviders;
+
+    internal DnsProviderHealthState GetProviderHealth(string providerUrl) =>
+        _providerHealth.TryGetValue(providerUrl, out var state) ? state : DnsProviderHealthState.Unknown;
     private readonly HttpClient _http;
     internal AntigravitySmartDns(HttpClient? http = null) => _http = http ?? new HttpClient(new SocketsHttpHandler
     {
@@ -114,10 +147,16 @@ internal sealed class AntigravitySmartDns : IDisposable
                         if (_heldAddresses.Count > 128)
                             foreach (var old in _heldAddresses.Where(v => v.Value <= Environment.TickCount64)) _heldAddresses.TryRemove(old.Key, out _);
                         LastRoute = $"Маршрут: {provider.Name}. TLS Google проверен. Ответ модели не проверен.";
+                        _providerHealth[provider.Url] = DnsProviderHealthState.Healthy;
                         return stream;
                     }
                     catch (Exception ex) when (ex is IOException or SocketException or System.Security.Authentication.AuthenticationException or OperationCanceledException)
-                    { ct.ThrowIfCancellationRequested(); }
+                    {
+                        _providerHealth[provider.Url] = ex is System.Security.Authentication.AuthenticationException
+                            ? DnsProviderHealthState.TlsFailed
+                            : DnsProviderHealthState.TimedOut;
+                        ct.ThrowIfCancellationRequested();
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or ArgumentException)

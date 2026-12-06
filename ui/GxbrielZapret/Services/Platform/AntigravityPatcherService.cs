@@ -76,6 +76,7 @@ public sealed class AntigravityStatusResult
     public bool SelectionRequired { get; set; }
     public string? InstallationRoot { get; set; }
     public IReadOnlyList<string> Installations { get; set; } = [];
+    public string PatchAggregateState { get; set; } = "UNKNOWN";
     public IReadOnlyList<AntigravityComponentStatus> Components => [LanguageServer, Ide, VsCode, Agy];
 }
 
@@ -214,11 +215,12 @@ public static class AntigravityPatcherService
                     result.Ide.State = "PackedCompanion";
                     result.Ide.Details = result.Ide.PatchReason;
                 }
+                result.PatchAggregateState = ComputeAggregateState(result.Components);
                 result.Succeeded = !failed && (action == "Status" || matched > 0);
-                result.Summary = action == "Status" ? $"Найдено компонентов: {result.Components.Count(c => c.IsFound)}. Ответ модели не проверен." :
+                result.Summary = action == "Status" ? $"Найдено компонентов: {result.Components.Count(c => c.IsFound)} [{result.PatchAggregateState}]. Ответ модели не проверен." :
                     matched == 0 ? "Подходящих компонентов не найдено. Файлы не изменены." :
-                    failed ? $"Операция выполнена не полностью. Изменено файлов: {result.ChangedCount}. Подробности в журнале." :
-                    $"Проверено компонентов: {matched}. Изменено файлов: {result.ChangedCount}. Ответ модели не проверен.";
+                    failed ? $"Операция выполнена не полностью [{result.PatchAggregateState}]. Изменено файлов: {result.ChangedCount}. Подробности в журнале." :
+                    $"Проверено компонентов: {matched} [{result.PatchAggregateState}]. Изменено файлов: {result.ChangedCount}. Ответ модели не проверен.";
                 result.Summary += " " + result.ProxyDiagnostic;
                 if (result.InstallationRoot is not null) result.Summary += " Проверяется установка: " + result.InstallationRoot + ".";
                 if (result.Agy.RequiredForIde && !result.Agy.IsFound) result.Summary += " " + result.Agy.PatchReason;
@@ -281,4 +283,20 @@ public static class AntigravityPatcherService
 
     public static Task<IReadOnlyList<string>> RequestCloseProcessesAsync(string? root = null, CancellationToken ct = default)
         => AntigravityProcesses.RequestCloseAsync(root, ct);
+
+    internal static string ComputeAggregateState(IReadOnlyList<AntigravityComponentStatus> components)
+    {
+        var found = components.Where(c => c.IsFound || c.State is "NotRequired" or "PackedCompanion").ToArray();
+        if (found.Length == 0 || found.All(c => c.State is "Unknown" or "NotFound"))
+            return "UNKNOWN";
+        if (found.All(c => c.State == "NotRequired"))
+            return "NOT_REQUIRED";
+        bool anyPatched = found.Any(c => c.State is "Patched" or "PackedCompanion");
+        bool allSatisfied = found.All(c => c.State is "Patched" or "NotRequired" or "PackedCompanion");
+        if (allSatisfied && anyPatched)
+            return "ALL_PATCHED";
+        if (found.Any(c => c.State is "Unknown" or "PackedUnsupported" or "Error" or "Partial" or "Unpatched" or "ExternalPatch" or "ExternalPartial"))
+            return anyPatched ? "PARTIAL" : "UNKNOWN";
+        return "PARTIAL";
+    }
 }

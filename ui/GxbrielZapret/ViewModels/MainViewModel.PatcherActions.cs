@@ -105,9 +105,18 @@ public sealed partial class MainViewModel
                 : null;
             if (!closeOnly && Settings.AntigravityBuiltinRouting && !Settings.AntigravityDirectConnection)
                 proxyToUse = _antigravityRelay.Start();
-            if (!closeOnly) await Task.Run(() => Process.Start(AntigravityLauncher.BuildStartInfo(executable,
-                Settings.AntigravityDirectConnection, proxyToUse, selectiveHttps: Settings.AntigravityBuiltinRouting)));
-            PatcherStatusMessage = closeOnly ? "Процессы выбранной установки закрыты." : "Команда запуска Antigravity отправлена. Ответ модели не проверен.";
+            if (!closeOnly)
+            {
+                await Task.Run(() => Process.Start(AntigravityLauncher.BuildStartInfo(executable,
+                    Settings.AntigravityDirectConnection, proxyToUse, selectiveHttps: Settings.AntigravityBuiltinRouting)));
+                bool expectProxy = !Settings.AntigravityDirectConnection && (!string.IsNullOrWhiteSpace(proxyToUse) || !string.IsNullOrWhiteSpace(AntigravityProxy.Read()));
+                var verification = await AntigravityLauncher.VerifyLaunchedProcessAsync(executable, expectProxy, TimeSpan.FromSeconds(4), _patcherCts.Token);
+                PatcherStatusMessage = $"[{verification.Stage}] {verification.Summary}";
+            }
+            else
+            {
+                PatcherStatusMessage = "Процессы выбранной установки закрыты.";
+            }
             if (!closeOnly && Settings.AntigravityBuiltinRouting && !Settings.AntigravityDirectConnection) PatcherStatusMessage += " Применён встроенный маршрут GX. Оставьте GX запущенным в трее.";
             else if (!closeOnly && proxyToUse is not null && !Settings.AntigravityDirectConnection) PatcherStatusMessage += " Настроенный прокси передан в AG_LS_PROXY / HTTPS_PROXY. Адрес и учётные данные скрыты.";
             else if (!closeOnly && Settings.AntigravityDirectConnection) PatcherStatusMessage += " Режим без AG_LS_PROXY применён к новому процессу.";
