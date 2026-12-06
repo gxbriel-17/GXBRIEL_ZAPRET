@@ -15,8 +15,8 @@ for unwanted in list(destination.rglob('*')):
 def copy(path):
     relative = path.relative_to(root)
     target = destination/relative; target.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(path,target)
-for relative in ["README.md","LICENSE","THIRD_PARTY.md",".gitattributes",".github/workflows/release.yml","docs/ПУБЛИКАЦИЯ.md","docs/ИЗМЕНЕНИЯ.md",
-                 "tools/new-public-release.ps1","tools/prepare-public-cygwin.py","tools/package-public-payloads.py","tools/export-public-repository.py"]:
+for relative in ["README.md","LICENSE","THIRD_PARTY.md",".gitattributes",".github/workflows/release.yml","docs/ПУБЛИКАЦИЯ.md","docs/ИЗМЕНЕНИЯ.md","docs/УПАКОВКА.md",
+                 "tools/new-public-release.ps1","tools/prepare-public-cygwin.py","tools/package-public-payloads.py","tools/benchmark-publish-modes.ps1","tools/export-public-repository.py"]:
     copy(root/relative)
 allowed = {"Assets","Controls","Harness","Localization","Models","Mvvm","Services","Startup","Themes","ViewModels","Views","tests","engine","blockcheck2"}
 extensions = {".cs",".xaml",".csproj",".sln",".json",".ttf",".png",".ico",".pem",".txt",".bat",".ps1",".sh",".lua",".md",".zip",".manifest",".config"}
