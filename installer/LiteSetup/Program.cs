@@ -86,7 +86,7 @@ namespace GxbrielZapret.LiteSetup
                 EnsureDesktopRuntime(work);
                 PackageManifest manifest;
                 string archive;
-                if (TryLoadEmbeddedManifest(out var embeddedManifest))
+                if (TryLoadEmbeddedManifest(out var embeddedManifest) && embeddedManifest != null)
                 {
                     manifest = embeddedManifest;
                     archive = Path.Combine(work, manifest.FileName);
@@ -138,11 +138,11 @@ namespace GxbrielZapret.LiteSetup
             }
         }
 
-        private static bool TryLoadEmbeddedManifest(out PackageManifest manifest)
+        private static bool TryLoadEmbeddedManifest(out PackageManifest? manifest)
         {
             manifest = null;
-            byte[] data = ReadEmbeddedResource("lite-package.json");
-            byte[] signature = ReadEmbeddedResource("lite-package.sig");
+            byte[]? data = ReadEmbeddedResource("lite-package.json");
+            byte[]? signature = ReadEmbeddedResource("lite-package.sig");
             if (data == null || signature == null) return false;
             manifest = VerifyAndParseManifest(data, signature);
             return true;
@@ -174,12 +174,12 @@ namespace GxbrielZapret.LiteSetup
             return manifest;
         }
 
-        private static byte[] ReadEmbeddedResource(string suffix)
+        private static byte[]? ReadEmbeddedResource(string suffix)
         {
             var asm = typeof(Program).Assembly;
-            string name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+            string? name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
             if (name == null) return null;
-            using (var stream = asm.GetManifestResourceStream(name))
+            using (var stream = asm.GetManifestResourceStream(name)!)
             using (var ms = new MemoryStream())
             {
                 stream.CopyTo(ms);
@@ -238,7 +238,7 @@ namespace GxbrielZapret.LiteSetup
 
         private static byte[] DownloadBytes(string stageLabel, string url, int max)
         {
-            Exception firstError = null;
+            Exception? firstError = null;
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 try
@@ -280,7 +280,7 @@ namespace GxbrielZapret.LiteSetup
 
         private static void DownloadBounded(string stageLabel, string url, string path, long expectedSize)
         {
-            Exception firstError = null;
+            Exception? firstError = null;
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 try
