@@ -81,8 +81,16 @@ public sealed partial class MainViewModel
         return selectedPreset is null || (selectedPreset.IsBuiltIn && selectedPreset.IsUntested);
     }
 
+    internal static bool ShouldCancelAutoSelectOnPrimaryToggle(bool isAutoSelecting) => isAutoSelecting;
+
     private async Task PrimaryHeroToggleAsync()
     {
+        if (ShouldCancelAutoSelectOnPrimaryToggle(IsAutoSelecting))
+        {
+            _autoCts?.Cancel();
+            return;
+        }
+
         if (IsRunning || IsRecoveringEngine)
         {
             await StopEngineSmoothAsync();
@@ -90,7 +98,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning)
+        if (IsInitializing || IsTestingSelectedPreset || IsTransitioning)
             return;
 
         if (!_updater.IsEngineInstalled && !AppPaths.TryRestoreBundledEngine(out _))
