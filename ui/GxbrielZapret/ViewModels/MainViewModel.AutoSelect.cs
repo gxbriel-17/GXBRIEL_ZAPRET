@@ -328,11 +328,7 @@ public sealed partial class MainViewModel
             .Select((r, idx) => (r.Id, Index: idx))
             .ToDictionary(x => x.Id, x => x.Index, StringComparer.OrdinalIgnoreCase);
 
-        return workPresets
-            .OrderByDescending(p => SelectedAutoScope != AutoScope.Discord ? p.VerifiedVideoMbps ?? -1 : 0)
-            .ThenBy(p => p.LatencyMs > 0 ? p.LatencyMs : long.MaxValue)
-            .ThenBy(p => p.ReferenceId != null && refOrder.TryGetValue(p.ReferenceId, out int idx) ? idx : 999)
-            .FirstOrDefault();
+        return FinalistStabilityService.RankWorkPresets(workPresets, SelectedAutoScope, refOrder).FirstOrDefault();
     }
 
     /// <summary>
@@ -466,6 +462,8 @@ public sealed partial class MainViewModel
             var scanWatch = System.Diagnostics.Stopwatch.StartNew();
 
             int? firstWorkIndex = null;
+            long? timeToFirstWorkMs = null;
+            var finalists = new List<(Preset Preset, Canonical5ProbeResult FirstResult, List<FinalistAttemptSample> Samples)>();
             for (int i = 0; i < candidates.Count; i++)
             {
                 _autoCts.Token.ThrowIfCancellationRequested();
@@ -532,9 +530,11 @@ public sealed partial class MainViewModel
                     AutoPassedCount++;
                     PassedStrategies.Add(score);
                     firstWorkIndex ??= i;
+                    timeToFirstWorkMs ??= scanWatch.ElapsedMilliseconds;
+                    finalists.Add((preset, res, new List<FinalistAttemptSample> { SampleFromResult(res) }));
                     if (stopOnFirstPerfect && AutoPassedCount >= 2)
                     {
-                        AppendLog("[Быстрый подбор] Найдены две подтверждённые WORK-стратегии; выбирается лучшая по скорости видео и задержке.");
+                        AppendLog("[Быстрый подбор] Найдены две подтверждённые WORK-стратегии; выполняется проверка стабильности финалистов.");
                         break;
                     }
                 }
@@ -566,6 +566,10 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(AutoStatsSummary));
             }
 
+            var stabilityMetrics = await RecheckFinalistsAsync(
+                probeSvc, finalists, networkFp, scope, targets, bypassAll, disableQuic,
+                launchOptions, optionsKey, stopOnFirstPerfect, scanWatch, timeToFirstWorkMs, _autoCts.Token);
+
             ReloadPresets(networkFp);
 
             int workCount = WorkPresetCount;
@@ -574,6 +578,7 @@ public sealed partial class MainViewModel
                 var winner = GetBestWorkPreset();
                 if (winner is not null)
                 {
+                    ScanProbeLog.AppendStabilitySummary(winner.ReferenceId ?? winner.Fingerprint, winner.Status, stabilityMetrics);
                     SelectedPreset = Presets.FirstOrDefault(p => p.Fingerprint == winner.Fingerprint) ?? winner;
                     if (PassedStrategies.LastOrDefault(s => string.Equals(s.Name, winner.Name, StringComparison.OrdinalIgnoreCase)) is { } winnerScore)
                     {
@@ -599,6 +604,7 @@ public sealed partial class MainViewModel
             }
             else
             {
+                ScanProbeLog.AppendStabilitySummary(null, "NO_WORK", stabilityMetrics);
                 FilterMode = PresetFilterMode.All;
                 SelectedPreset = Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets))
                                   ?? Presets.FirstOrDefault();
@@ -631,6 +637,117 @@ public sealed partial class MainViewModel
             if ((startWinner || (wasRunning && previousPreset is not null)) && CanStart)
                 await StartAsync();
         }
+    }
+
+    private static FinalistAttemptSample SampleFromResult(Canonical5ProbeResult res) =>
+        new(res.IsWork, res.IsInconclusive, res.LatencyMs, res.Flows?.YouTubeVideo.MegabitsPerSecond,
+            res.PhaseTimings?.TotalMs ?? 0, res.CheckUnavailable);
+
+    private async Task<ScanStabilityMetrics> RecheckFinalistsAsync(
+        Canonical5ProbeService probeSvc,
+        List<(Preset Preset, Canonical5ProbeResult FirstResult, List<FinalistAttemptSample> Samples)> finalists,
+        string networkFp,
+        AutoScope scope,
+        IReadOnlyList<string> targets,
+        bool bypassAll,
+        bool disableQuic,
+        ProbeLaunchOptions launchOptions,
+        string optionsKey,
+        bool fastPick,
+        Stopwatch scanWatch,
+        long? timeToFirstWorkMs,
+        CancellationToken ct)
+    {
+        int cap = fastPick ? FinalistStabilityService.FastPickMaxFinalists : FinalistStabilityService.FullScanMaxFinalists;
+        var shortlist = finalists
+            .OrderByDescending(f => scope != AutoScope.Discord ? f.FirstResult.Flows?.YouTubeVideo.MegabitsPerSecond ?? -1 : 0)
+            .ThenBy(f => f.FirstResult.LatencyMs > 0 ? f.FirstResult.LatencyMs : long.MaxValue)
+            .Take(cap)
+            .ToList();
+
+        int attempted = 0, passed = 0;
+        long? timeToStableWorkMs = null;
+
+        if (shortlist.Count == 0)
+            return new ScanStabilityMetrics(0, 0, null, timeToFirstWorkMs, null);
+
+        if (RiotDiagnosticsService.IsActiveGameMatchRunning())
+        {
+            AppendLog("[Стабильность финалистов] Активен игровой матч (LoL/Valorant/Fortnite) — повторная проверка WinDivert пропущена.");
+            return new ScanStabilityMetrics(0, 0, null, timeToFirstWorkMs, timeToFirstWorkMs);
+        }
+
+        for (int idx = 0; idx < shortlist.Count; idx++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (RiotDiagnosticsService.IsActiveGameMatchRunning())
+            {
+                AppendLog("[Стабильность финалистов] Обнаружен активный игровой матч — прерываю оставшиеся повторные проверки.");
+                break;
+            }
+
+            var (preset, firstRes, samples) = shortlist[idx];
+            Canonical5ProbeResult latestPass = firstRes;
+
+            for (int round = 2; round <= 3; round++)
+            {
+                EnsureProbeContext(networkFp, scope, optionsKey);
+                SetAutoStatus(Loc.T("Повторная проверка стабильности финалиста ({0}/{1}, попытка {2}): {3}…",
+                    idx + 1, shortlist.Count, round, preset.Name));
+
+                var recheck = await probeSvc.EvaluateCandidateAsync(
+                    preset,
+                    (host, ok) => OnUi(() => OnHostProbed(host, ok)),
+                    ct,
+                    bypassAll, targets, disableQuic, scope, launchOptions, CreateProbeProgress());
+
+                EnsureProbeContext(networkFp, scope, optionsKey);
+                var sample = SampleFromResult(recheck);
+                samples.Add(sample);
+                attempted++;
+                if (sample.Passed)
+                {
+                    passed++;
+                    latestPass = recheck;
+                }
+
+                AppendLog($"[Финалист {round}/3] {preset.Name}: {recheck.Status} · {recheck.Summary}");
+
+                // Pass #2 confirmed PASS or hard FAIL settles 2-pass decision immediately;
+                // only a transient/inconclusive pass #2 consumes tiebreaker #3.
+                if (sample.Passed || !recheck.IsInconclusive)
+                    break;
+            }
+
+            var verdict = FinalistStabilityService.EvaluateFinalistStability(samples);
+            var evidence = verdict.KeepWork ? latestPass : firstRes;
+            string reason = verdict.KeepWork
+                ? $"verified_{scope.Title()}_{evidence.PassCount}_of_{evidence.TotalCount}_stable_{verdict.SuccessfulRepeats}_of_{verdict.RepeatCount}"
+                : verdict.Reason;
+            _presets.UpdateStrategyProbeState(
+                preset,
+                verdict.Status,
+                reason,
+                evidence.Probes,
+                evidence.PassCount,
+                evidence.TotalCount,
+                verdict.MedianLatencyMs > 0 ? verdict.MedianLatencyMs : evidence.LatencyMs,
+                networkFp,
+                evidence.Flows,
+                optionsKey,
+                verdict.SuccessfulRepeats,
+                verdict.RepeatCount,
+                verdict.MedianVideoMbps);
+
+            if (verdict.KeepWork)
+                timeToStableWorkMs ??= scanWatch.ElapsedMilliseconds;
+        }
+
+        double? passRate = attempted > 0 ? Math.Round((double)passed / attempted, 3) : null;
+        AppendLog($"[Метрики скана] recheck_pass_rate={(passRate.HasValue ? passRate.Value.ToString("0.000") : "n/a")} " +
+                  $"time_to_first_WORK={timeToFirstWorkMs?.ToString() ?? "n/a"}ms time_to_STABLE_WORK={timeToStableWorkMs?.ToString() ?? "n/a"}ms");
+
+        return new ScanStabilityMetrics(attempted, passed, passRate, timeToFirstWorkMs, timeToStableWorkMs);
     }
 
     /// <summary>

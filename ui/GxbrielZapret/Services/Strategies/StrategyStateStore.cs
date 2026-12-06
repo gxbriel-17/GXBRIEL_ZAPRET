@@ -22,6 +22,9 @@ public sealed class StrategyProbeState
     public string NetworkFingerprint { get; set; } = "";
     public ApplicationFlowResult? Flows { get; set; }
     public string? OptionsKey { get; set; }
+    public int SuccessfulRepeats { get; set; }
+    public int RepeatCount { get; set; }
+    public double? MedianVideoMbps { get; set; }
 }
 
 public sealed class StrategyCatalogStateDocument

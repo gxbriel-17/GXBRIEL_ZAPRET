@@ -48,4 +48,28 @@ internal static class ScanProbeLog
         }
         catch { /* Diagnostic I/O must never interrupt recovery or alter verification results. */ }
     }
+
+    public static void AppendStabilitySummary(string? winnerId, string winnerStatus, ScanStabilityMetrics metrics)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                Directory.CreateDirectory(AppPaths.LogsDir);
+                File.AppendAllText(PathName, JsonSerializer.Serialize(new
+                {
+                    AtUtc = DateTime.UtcNow,
+                    Event = "finalist_stability_summary",
+                    WinnerId = winnerId,
+                    WinnerStatus = winnerStatus,
+                    metrics.RecheckAttempted,
+                    metrics.RecheckPassed,
+                    metrics.RecheckPassRate,
+                    metrics.TimeToFirstWorkMs,
+                    metrics.TimeToStableWorkMs
+                }) + Environment.NewLine);
+            }
+        }
+        catch { /* Diagnostic I/O must never interrupt recovery or alter verification results. */ }
+    }
 }
