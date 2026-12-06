@@ -337,13 +337,15 @@ public sealed class FullScanServiceVerificationTests : IDisposable
     [Fact]
     public async Task LatencyExcludesEngineStartupAndDoesNotDivideByTargetCount()
     {
-        using var service = new Canonical5ProbeService(new FakeRunner(startupMs: 500),
+        // Keep a wide margin for scheduler jitter on hosted Windows runners while still ensuring
+        // the deliberately slow engine startup is excluded from the reported probe latency.
+        using var service = new Canonical5ProbeService(new FakeRunner(startupMs: 3_000),
             async (_, ct) => { await Task.Delay(20, ct); return true; },
             (_, _) => Task.FromResult(Flows()));
         var result = await service.EvaluateCandidateAsync(ReferenceStrategyCatalog.All[0].ToPreset(), null,
             CancellationToken.None, targets: AutoScope.YouTube.GoalHosts());
         Assert.True(result.IsWork);
-        Assert.InRange(result.LatencyMs, 15, 450);
+        Assert.InRange(result.LatencyMs, 15, 2_500);
     }
 
     [Fact]

@@ -26,7 +26,7 @@
 
 - `git diff --check` проходит.
 - Локально установлен .NET 10 SDK 10.0.404 для проверки, но `dotnet restore` в этой оболочке завершается ошибкой NuGet: `CommonApplicationData` не доступен в окружении. Для подтверждения компиляции и тестов нужен GitHub Actions .NET 10 runner.
-- GitHub Actions на main (run `47634228054`) собрал проект и запустил 631 тест: 630 passed, 1 failed. Падение — тайминговый тест `FullScanServiceVerificationTests.LatencyExcludesEngineStartupAndDoesNotDivideByTargetCount` (ожидал 15–450 ms, получил 935 ms); это не связано с новыми изменениями и указывает, что текущий wall-clock assert чувствителен к нагрузке runner. Новый PR должен повторно прогнать весь набор; при повторении дефект нужно исправить до принятия ветки.
+- GitHub Actions на main (run `47634228054`) собрал проект и запустил 631 тест: 630 passed, 1 failed. Падение — тайминговый тест `FullScanServiceVerificationTests.LatencyExcludesEngineStartupAndDoesNotDivideByTargetCount` (ожидал 15–450 ms, получил 935 ms). На этой ветке тест сохраняет проверку исключения старта движка, но использует 3-секундный искусственный startup и 2.5-секундный запас для wall-clock jitter; ждём CI, чтобы подтвердить стабильность.
 
 ## Решение о статусе задач
 
