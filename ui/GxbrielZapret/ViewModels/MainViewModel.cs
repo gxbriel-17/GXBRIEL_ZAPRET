@@ -100,7 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
         RetrySaveSettingsCommand = new RelayCommand(_ => { _settingsSvc.Save(); }, _ => HasUnsavedSettings);
         StopCommand = new RelayCommand(async _ => await StopEngineSmoothAsync(), _ => CanStop);
         ToggleCommand = new RelayCommand(async _ => await PrimaryHeroToggleAsync(),
-                                         _ => !IsDownloadingEngine && !IsTransitioning && !IsAutoSelecting && (IsRunning || IsRecoveringEngine || CanStart));
+                                         _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart)));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
         ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
@@ -138,7 +138,7 @@ public sealed partial class MainViewModel : ObservableObject
                                                     _ => CanTestSelectedPreset);
 
         SimpleToggleCommand = new RelayCommand(_ => SimpleToggle(),
-            _ => !IsDownloadingEngine && !IsAutoSelecting && !IsTransitioning && (IsRunning || CanStart));
+            _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || CanStart)));
         SetSimpleModeCommand = new RelayCommand(_ => IsSimpleMode = true);
         SetAdvancedModeCommand = new RelayCommand(_ => IsSimpleMode = false);
         SetLanguageCommand = new RelayCommand(p => SetLanguage(p as string));

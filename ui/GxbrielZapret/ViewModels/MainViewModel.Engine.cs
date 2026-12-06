@@ -147,7 +147,9 @@ public sealed partial class MainViewModel
     public bool CanStart => State == EngineState.Stopped && !IsRecoveringEngine && !IsInitializing && !IsDownloadingEngine && !IsAutoSelecting && !IsTestingSelectedPreset && _updater.IsEngineInstalled;
     public bool CanStop => State == EngineState.Running || IsRecoveringEngine;
 
-    public string HeroButtonText => IsRecoveringEngine && State == EngineState.Stopped
+    public string HeroButtonText => IsAutoSelecting
+        ? Loc.T("Отменить подбор")
+        : IsRecoveringEngine && State == EngineState.Stopped
         ? Loc.T("Отменить восстановление") : State switch
     {
         EngineState.Starting => Loc.T("Запуск…"),

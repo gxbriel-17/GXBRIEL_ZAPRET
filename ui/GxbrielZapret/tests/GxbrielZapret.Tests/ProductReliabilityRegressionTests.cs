@@ -297,6 +297,13 @@ public sealed class ProductReliabilityRegressionTests
     }
 
     [Fact]
+    public void PrimaryToggle_CancelsAnActiveStrategyScan()
+    {
+        Assert.True(MainViewModel.ShouldCancelAutoSelectOnPrimaryToggle(isAutoSelecting: true));
+        Assert.False(MainViewModel.ShouldCancelAutoSelectOnPrimaryToggle(isAutoSelecting: false));
+    }
+
+    [Fact]
     public void ActiveGameMatchDetection_ProtectsLoLValorantAndFortniteMatchesOnly()
     {
         Assert.True(RiotDiagnosticsService.IsActiveGameProcessName("League of Legends.exe"));

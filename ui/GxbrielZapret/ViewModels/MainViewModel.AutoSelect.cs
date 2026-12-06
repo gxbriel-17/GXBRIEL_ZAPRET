@@ -67,6 +67,7 @@ public sealed partial class MainViewModel
     private void RaiseAutoRunState()
     {
         OnPropertyChanged(nameof(IsAutoRunning));
+        OnPropertyChanged(nameof(HeroButtonText));
         OnPropertyChanged(nameof(HasAutoCheckSession));
         OnPropertyChanged(nameof(AutoPopupTitle));
         OnPropertyChanged(nameof(AutoPopupSubtitle));

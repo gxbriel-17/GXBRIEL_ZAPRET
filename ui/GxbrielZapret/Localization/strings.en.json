@@ -862,6 +862,7 @@
   "Движок завершился неожиданно. Восстанавливаю стратегию «{0}»…": "The engine exited unexpectedly. Restoring strategy “{0}”…",
   "Движок восстановлен после сбоя.": "The engine has recovered after a crash.",
   "Отменить восстановление": "Cancel recovery",
+  "Отменить подбор": "Cancel strategy selection",
   "Движок остановлен. Ожидается автоматическое восстановление.": "The engine has stopped. Waiting for automatic recovery.",
   "Восстановление…": "Recovering…",
   "Быстрая проверка доступности сервисов: YouTube, Discord, League of Legends, Fortnite": "Quick service availability check: YouTube, Discord, League of Legends, Fortnite",
