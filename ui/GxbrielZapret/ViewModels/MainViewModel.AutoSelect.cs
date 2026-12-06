@@ -140,6 +140,7 @@ public sealed partial class MainViewModel
 
     internal void SetAutoSelectPopupHarnessState()
     {
+        IsAutoScanSkipped = false;
         AutoCandidates.Clear();
         for (int i = 1; i <= ReferenceStrategyCatalog.All.Count; i++)
         {
@@ -172,6 +173,21 @@ public sealed partial class MainViewModel
         SetAutoStatus(Loc.T("Проверяю стратегию на {0} выбранных HTTPS-целях.", ActiveProbeTargets.Count));
         AutoPassedCount = 0;
         AutoFailedCount = 13;
+    }
+
+    // WPF smoke harness: simulate a baseline INCONCLUSIVE exit without starting
+    // WinDivert or touching the user's network.
+    internal void SetAutoScanSkippedHarnessState()
+    {
+        IsAutoSelecting = false;
+        IsAutoScanSkipped = true;
+        AutoCandidates.Clear();
+        CheckTargets.Clear();
+        PassedStrategies.Clear();
+        Verdicts.Clear();
+        AutoProgress = 0;
+        AutoProgressText = Loc.T("Скан не запускался");
+        SetAutoStatus(Loc.T("Базовая проверка не дала надёжного сетевого ответа. Скан стратегий не запускался."));
     }
 
     private double _autoProgress;
