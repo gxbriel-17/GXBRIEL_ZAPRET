@@ -20,6 +20,7 @@ public sealed class AntigravityComponentStatus
     public string Details { get; set; } = "";
     public string PatchRule { get; set; } = "";
     public string OperationError { get; set; } = "";
+    public AntigravityAsarInspection? AsarInspection { get; set; }
     public bool RequiredForIde { get; set; }
     public bool IsFound => !string.IsNullOrWhiteSpace(Path);
     public bool IsStandaloneCli => Key == "Agy" && IsFound && AntigravityDiscovery.InstallRootFor(Path!) is null;
@@ -40,6 +41,7 @@ public sealed class AntigravityComponentStatus
         "Patched" or "LegacyModified" => "Обнаружено изменение старым патчером. Оно не подтверждает доступ и не будет повторно применено.",
         "Unknown" => "Версия не поддерживается: запись запрещена до проверки сигнатуры.",
         "ExternalPatch" or "ExternalPartial" => "Обнаружен другой способ патча. Накладывать патч GX поверх него нельзя.",
+        "PackedUnsupported" when AsarInspection is not null => $"Интерфейс упакован в app.asar ({AsarInspection.PackageVersion ?? "версия не определена"}). ASAR проверен только для чтения: integrity {AsarInspection.IntegrityVerifiedCount}/{AsarInspection.FileCount}, ошибок {AsarInspection.IntegrityFailureCount}, пропусков {AsarInspection.IntegritySkippedCount}; Electron fuses: embedded integrity — {AsarInspection.EmbeddedIntegrityFuse}, only-load-ASAR — {AsarInspection.OnlyLoadAppFromAsarFuse}. Изменение app.asar не поддерживается. Проверка ASAR не подтверждает доступ аккаунта или ответ модели.",
         "PackedUnsupported" => "Интерфейс упакован в app.asar. Совместимый патч интерфейса для этой сборки отсутствует. Патч Language Server не подтверждает доступность аккаунта в регионе.",
         "PackedCompanion" => "Для распознанной схемы правило применяется к Language Server. Архив app.asar отдельно не изменяется. Вход и ответ модели не проверены.",
         "Error" => "Проверка завершилась ошибкой. Повторите её перед изменением файлов.",
@@ -204,7 +206,20 @@ public static class AntigravityPatcherService
                         if (component.Key == "Ide" && Path.GetExtension(component.Path).Equals(".asar", StringComparison.OrdinalIgnoreCase))
                         {
                             component.State = "PackedUnsupported";
+                            try
+                            {
+                                string? executable = install is null ? null : new[] { "Antigravity.exe", "Antigravity IDE.exe" }
+                                    .Select(name => Path.Combine(install, name)).FirstOrDefault(File.Exists);
+                                component.AsarInspection = AntigravityAsarService.Inspect(component.Path, executable, ct);
+                            }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or OverflowException)
+                            {
+                                component.Details = "ASAR не удалось безопасно проверить: " + ex.Message;
+                                result.Logs.Add(component.Name + ": " + component.Details);
+                            }
                             component.Details = component.PatchReason;
+                            if (component.AsarInspection is not null) component.Details += " " + component.AsarInspection.Summary;
                             component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
                             component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                             component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
@@ -319,7 +334,7 @@ public static class AntigravityPatcherService
                     result.Summary = "Найдено несколько установок Antigravity. Для компонентов IDE выберите нужный каталог кнопкой папки. " +
                         "Отдельный CLI можно патчить независимо. Установки: " + string.Join("; ", result.Installations) + ". " + result.Summary;
                 if (result.Ide.State == "PackedUnsupported")
-                    result.Summary += " Интерфейс app.asar: патч не поддерживается. Региональная доступность аккаунта не подтверждена; патча Language Server может быть недостаточно.";
+                    result.Summary += " Интерфейс app.asar: только чтение; совместимое изменение не поддерживается. Региональная доступность аккаунта не подтверждена; патча Language Server может быть недостаточно.";
                 return result;
             }, ct).ConfigureAwait(false);
         }
