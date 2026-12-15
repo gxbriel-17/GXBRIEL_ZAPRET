@@ -11,6 +11,7 @@ public enum RepairOutcome
     UnsupportedNoWrite,
     ProcessesRunning,
     RestoredExact,
+    RestoredUnverified,
     Failed
 }
 
@@ -109,13 +110,13 @@ public static class AntigravityRepairService
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            return new AntigravityRepairReport(RepairOutcome.Failed, restored,
+            return new AntigravityRepairReport(RepairOutcome.RestoredUnverified, restored,
                 $"Файлы восстановлены по SHA-256, но повторная проверка установки завершилась ошибкой: {ex.Message}");
         }
 
         if (!postRestore.Succeeded || postRestore.Components.Any(c => c.IsFound && c.State == "Error"))
         {
-            return new AntigravityRepairReport(RepairOutcome.Failed, postRestore,
+            return new AntigravityRepairReport(RepairOutcome.RestoredUnverified, postRestore,
                 $"Файлы восстановлены по SHA-256, но повторная проверка установки не завершилась успешно: {postRestore.Summary}");
         }
 
