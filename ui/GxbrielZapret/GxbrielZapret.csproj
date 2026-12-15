@@ -61,6 +61,7 @@
   <ItemGroup>
     <!-- Open internal types to test project -->
     <InternalsVisibleTo Include="GxbrielZapret.Tests" />
+    <InternalsVisibleTo Include="GxbrielZapret.CrashWorker" />
   </ItemGroup>
 
   <ItemGroup>

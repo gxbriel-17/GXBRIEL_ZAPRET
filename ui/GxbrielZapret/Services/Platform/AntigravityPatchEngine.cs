@@ -17,6 +17,7 @@ internal static class AntigravityPatchEngine
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly TimeSpan OperationLockTimeout = TimeSpan.FromSeconds(5);
+    internal static Action<string>? TransactionCheckpointForTests { get; set; }
 
     public static AntigravityPatchPlan Analyze(Stream stream, string component)
     {
@@ -119,10 +120,28 @@ internal static class AntigravityPatchEngine
         output.Flush(flushToDisk: true);
     }
 
+    private static void RemoveTransactionTemps(string directory, string pattern)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (string temporary in Directory.EnumerateFiles(directory, pattern, SearchOption.TopDirectoryOnly))
+            File.Delete(temporary);
+    }
+
+    private static void CleanupTransactionTemps(string target)
+    {
+        string targetDirectory = Path.GetDirectoryName(target)!;
+        RemoveTransactionTemps(targetDirectory, Path.GetFileName(target) + ".gx-*.tmp");
+
+        string store = Store(target);
+        RemoveTransactionTemps(store, "current.json.*.tmp");
+        RemoveTransactionTemps(store, "*.bin.*.tmp");
+    }
+
     private static void EnsureBackup(string target, string backup, string expectedHash)
     {
         if (File.Exists(backup) && Hash(backup) == expectedHash) return;
 
+        RemoveTransactionTemps(Path.GetDirectoryName(backup)!, Path.GetFileName(backup) + ".*.tmp");
         string temporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -184,6 +203,7 @@ internal static class AntigravityPatchEngine
         if (component != "VsCode") throw new InvalidOperationException("Изменение Language Server, IDE и CLI отключено; доступны диагностика и безопасное восстановление.");
         using var operationLock = AcquireOperationLock(path, ct);
         RejectLink(path);
+        CleanupTransactionTemps(path);
         string originalHash = Hash(path);
         AntigravityPatchPlan plan;
         using (var source = File.OpenRead(path)) plan = Analyze(source, component);
@@ -213,7 +233,9 @@ internal static class AntigravityPatchEngine
                 if (Hash(path) != originalHash) throw new IOException("Установщик обновился до записи. Операция отменена.");
                 File.Move(manifestTemp, manifest, true);
                 committed = true;
+                TransactionCheckpointForTests?.Invoke("Apply.ManifestCommitted");
                 File.Replace(temporary, path, null);
+                TransactionCheckpointForTests?.Invoke("Apply.TargetReplaced");
                 if (Hash(path) != JsonDocument.Parse(File.ReadAllText(manifest)).RootElement.GetProperty("PatchedHash").GetString())
                     throw new IOException("Проверка установленного файла после записи не прошла.");
             }
@@ -236,6 +258,7 @@ internal static class AntigravityPatchEngine
         path = Path.GetFullPath(path);
         using var operationLock = AcquireOperationLock(path, ct);
         RejectLink(path);
+        CleanupTransactionTemps(path);
         var saved = ReadBackup(path, component) ?? throw new InvalidOperationException("Нет проверенной резервной копии для текущей версии. Откат старой версии запрещён.");
         string temporary = path + ".gx-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -244,7 +267,9 @@ internal static class AntigravityPatchEngine
             if (Hash(temporary) != saved.OriginalHash) throw new IOException("Резервная копия повреждена.");
             ct.ThrowIfCancellationRequested();
             if (Hash(path) != saved.PatchedHash) throw new IOException("Приложение обновилось. Откат отменён.");
+            TransactionCheckpointForTests?.Invoke("Restore.TempReady");
             File.Replace(temporary, path, null);
+            TransactionCheckpointForTests?.Invoke("Restore.TargetReplaced");
             if (Hash(path) != saved.OriginalHash) throw new IOException("После атомарного восстановления контрольная сумма не совпала.");
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }

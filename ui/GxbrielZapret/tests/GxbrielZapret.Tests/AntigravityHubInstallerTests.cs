@@ -84,6 +84,183 @@ public sealed class AntigravityHubInstallerTests
     }
 
     [Fact]
+    public async Task KillingApplyAfterManifestCommitLeavesOriginalAndRetryRestoresConsistentState()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-crash-apply-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string appData = System.IO.Path.Combine(directory, "backups");
+        byte[] original = new UTF8Encoding(false).GetBytes(Source);
+        System.IO.File.WriteAllBytes(path, original);
+        string originalHash = AntigravityPatchEngine.Hash(path);
+        string backup = BackupPath(path, appData, originalHash);
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", appData);
+        try
+        {
+            await KillCrashWorkerAtCheckpoint("apply", path, "Apply.ManifestCommitted", directory, appData);
+
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.Equal(original, System.IO.File.ReadAllBytes(backup));
+            Assert.False(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Single(System.IO.Directory.GetFiles(directory, "extension.js.gx-*.tmp"));
+
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            Assert.Empty(System.IO.Directory.GetFiles(directory, "extension.js.gx-*.tmp"));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.Empty(System.IO.Directory.GetFiles(directory, "extension.js.gx-*.tmp"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task KillingApplyAfterAtomicReplaceLeavesValidBackupAndAllowsExactRestore()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-crash-apply-replace-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string appData = System.IO.Path.Combine(directory, "backups");
+        byte[] original = new UTF8Encoding(false).GetBytes(Source);
+        System.IO.File.WriteAllBytes(path, original);
+        string originalHash = AntigravityPatchEngine.Hash(path);
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", appData);
+        try
+        {
+            await KillCrashWorkerAtCheckpoint("apply", path, "Apply.TargetReplaced", directory, appData);
+
+            using (var patched = System.IO.File.OpenRead(path))
+                Assert.Equal("Patched", AntigravityPatchEngine.Analyze(patched, "VsCode").State);
+            Assert.Equal(original, System.IO.File.ReadAllBytes(BackupPath(path, appData, originalHash)));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            using (AntigravityPatchEngine.AcquireOperationLock(path, default)) { }
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task KillingRestoreAfterAtomicReplaceLeavesVerifiedOriginalAndReleasesLock()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-crash-restore-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string appData = System.IO.Path.Combine(directory, "backups");
+        byte[] original = new UTF8Encoding(false).GetBytes(Source);
+        System.IO.File.WriteAllBytes(path, original);
+        string originalHash = AntigravityPatchEngine.Hash(path);
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", appData);
+        try
+        {
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            await KillCrashWorkerAtCheckpoint("restore", path, "Restore.TargetReplaced", directory, appData);
+
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.False(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            using (AntigravityPatchEngine.AcquireOperationLock(path, default)) { }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task KillingRestoreBeforeReplaceLeavesPatchedTargetAndRetryCleansOrphanTemp()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-crash-restore-temp-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string appData = System.IO.Path.Combine(directory, "backups");
+        byte[] original = new UTF8Encoding(false).GetBytes(Source);
+        System.IO.File.WriteAllBytes(path, original);
+        string originalHash = AntigravityPatchEngine.Hash(path);
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", appData);
+        try
+        {
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+            await KillCrashWorkerAtCheckpoint("restore", path, "Restore.TempReady", directory, appData);
+
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Single(System.IO.Directory.GetFiles(directory, "extension.js.gx-*.tmp"));
+
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.Empty(System.IO.Directory.GetFiles(directory, "extension.js.gx-*.tmp"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    private static string BackupPath(string target, string appData, string originalHash)
+    {
+        string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(target).ToUpperInvariant())));
+        return System.IO.Path.Combine(appData, "antigravity", "backups", identity, originalHash + ".bin");
+    }
+
+    private static async Task KillCrashWorkerAtCheckpoint(string operation, string target, string checkpoint, string directory, string appData)
+    {
+        var testOutput = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        string configuration = testOutput.Parent!.Name;
+        string testsDirectory = testOutput.Parent!.Parent!.Parent!.Parent!.FullName;
+        string worker = System.IO.Path.Combine(testsDirectory, "AntigravityCrashWorker", "bin", configuration,
+            "net10.0-windows", "win-x64", "GxbrielZapret.CrashWorker.exe");
+        Assert.True(System.IO.File.Exists(worker), $"Crash worker was not built: {worker}");
+        string marker = System.IO.Path.Combine(directory, "checkpoint.txt");
+        var start = new ProcessStartInfo(worker)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        start.ArgumentList.Add(operation);
+        start.ArgumentList.Add(target);
+        start.ArgumentList.Add(checkpoint);
+        start.ArgumentList.Add(marker);
+        start.Environment["GXBRIEL_ZAPRET_APPDATA_ROOT"] = appData;
+
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start Antigravity crash worker.");
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (!System.IO.File.Exists(marker) && !child.HasExited && DateTime.UtcNow < deadline)
+                await Task.Delay(25);
+            Assert.True(System.IO.File.Exists(marker),
+                $"Crash worker exited or timed out before {checkpoint} (exit: {(child.HasExited ? child.ExitCode.ToString() : "running")}).");
+
+            child.Kill(entireProcessTree: true);
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                await child.WaitForExitAsync();
+            }
+        }
+    }
+
+    [Fact]
     public void RestoreCancellationLeavesCurrentPatchedFileAndBackupAvailable()
     {
         string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-cancel-" + Guid.NewGuid().ToString("N"));
