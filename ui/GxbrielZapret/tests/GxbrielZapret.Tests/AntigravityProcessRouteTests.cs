@@ -13,10 +13,10 @@ public sealed class AntigravityProcessRouteTests
         Assert.True(index is > 0, "Windows should resolve the configured route for a public IPv4 destination.");
     }
     [Fact]
-    public void WindowsRouteLookupReturnsInterfaceForPublicIpv6Address()
+    public void WindowsRouteLookupReturnsInterfaceForIpv6Loopback()
     {
-        uint? index = AntigravityProcessRouteDiagnostics.ResolveRouteInterfaceIndex(System.Net.IPAddress.Parse("2001:4860:4860::8888"));
-        Assert.True(index is > 0, "Windows should resolve the configured IPv6 route for a public destination.");
+        uint? index = AntigravityProcessRouteDiagnostics.ResolveRouteInterfaceIndex(System.Net.IPAddress.IPv6Loopback);
+        Assert.True(index is > 0, "Windows should resolve its IPv6 loopback route without requiring public IPv6 connectivity.");
     }
     [Fact]
     public void ParsesEstablishedIpv4OwnerPidRow()
