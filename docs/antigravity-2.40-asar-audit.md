@@ -18,7 +18,7 @@ Audit date: 2026-12-15. The installed client remained running during inspection;
 | Archive mutation | None |
 | Official eligibility evidence | `ACCOUNT_INELIGIBLE`, direct, fresh at 2026-12-15 13:29:00 UTC in an official Language Server log |
 | Model request / model access | Not tested |
-| Process route | During the user login attempt, active Antigravity and Language Server TCP connections were observed using the Windows `AmneziaVPN` interface. This proves interface selection for those connections only; it does not prove TLS, API success, or model access. A later idle snapshot had no active client connections. |
+| Process route | A prior login-attempt snapshot associated active Antigravity and Language Server TCP connections with `AmneziaVPN` using their owner PIDs and the Windows route table. This establishes the selected Windows route for those observed sockets, not packet capture through WFP or model access. The updated checker uses each socket's local source address for its route lookup; the client must be running to remeasure. |
 
 The inspector validates the ASAR Pickle bounds, rejects unsafe paths and links, reads the package version, verifies each file's SHA-256 whole-file and block hashes, and reports Electron fuses from the executable. When the client reports an ASAR, the WPF component row retains the existing unsupported-for-write state and displays this audit in its details. Restore remains governed by the pre-existing path-bound backup hash checks.
 
@@ -33,6 +33,8 @@ The current Release build's transport-only relay harness was run without credent
 While the harness ran, Windows reported an established TCP connection owned by the harness PID to the Google peer on port 443. `Find-NetRoute` for that observed peer selected interface `AmneziaVPN` (interface index 8). This is live route evidence for GX's diagnostic relay process on this machine. No Antigravity process existed during this measurement, so the official client's route remains unverified.
 
 A separate Release `--antigravity-status` run completed read-only against installed Antigravity 2.40.0.0: aggregate `READ_ONLY_DIAGNOSTIC`, ASAR 1,197/1,197 verified, and `HashesUnchanged=true`. Language Server and CLI were detected as original/unpatched with no valid GX backup; ASAR writes remain unsupported. The model remains untested and this status run did not inspect account logs.
+
+The process-route checker now pairs Windows `GetExtendedTcpTable` owner-PID rows with the selected installation and asks `GetBestRoute2` using that connection's local source address and remote peer. TCP/IPv6 parsing follows the documented `MIB_TCP6ROW_OWNER_PID` layout. IPv4 and IPv6 loopback route tests pass without requiring an internet or IPv6 default route. A fresh read-only run at `2026-12-15T14:40:17Z` again found Antigravity 2.40.0.0 and unchanged file hashes, but returned `APP_NOT_RUNNING`; therefore the new source-bound checker has not yet remeasured the official client route on this machine.
 
 ## Upstream format and version references
 

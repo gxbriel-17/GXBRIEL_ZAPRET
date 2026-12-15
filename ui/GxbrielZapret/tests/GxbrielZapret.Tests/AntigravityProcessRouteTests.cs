@@ -7,22 +7,27 @@ namespace GxbrielZapret.Tests;
 public sealed class AntigravityProcessRouteTests
 {
     [Fact]
-    public void WindowsRouteLookupReturnsInterfaceForPublicAddress()
+    public void SourceBoundRouteLookupResolvesIpv4LoopbackWithoutExternalNetwork()
     {
-        uint? index = AntigravityProcessRouteDiagnostics.ResolveRouteInterfaceIndex(System.Net.IPAddress.Parse("8.8.8.8"));
-        Assert.True(index is > 0, "Windows should resolve the configured route for a public IPv4 destination.");
+        uint? index = AntigravityProcessRouteDiagnostics.ResolveRouteInterfaceIndex(
+            System.Net.IPAddress.Loopback, System.Net.IPAddress.Loopback);
+        Assert.True(index is > 0, "Windows should resolve a source-bound IPv4 loopback route.");
     }
+
     [Fact]
-    public void WindowsRouteLookupReturnsInterfaceForIpv6Loopback()
+    public void SourceBoundRouteLookupResolvesIpv6LoopbackWithoutExternalNetwork()
     {
-        uint? index = AntigravityProcessRouteDiagnostics.ResolveRouteInterfaceIndex(System.Net.IPAddress.IPv6Loopback);
-        Assert.True(index is > 0, "Windows should resolve its IPv6 loopback route without requiring public IPv6 connectivity.");
+        uint? index = AntigravityProcessRouteDiagnostics.ResolveRouteInterfaceIndex(
+            System.Net.IPAddress.IPv6Loopback, System.Net.IPAddress.IPv6Loopback);
+        Assert.True(index is > 0, "Windows should resolve a source-bound IPv6 loopback route.");
     }
+
     [Fact]
     public void ParsesEstablishedIpv4OwnerPidRow()
     {
         byte[] row = new byte[24];
         BinaryPrimitives.WriteUInt32LittleEndian(row, 5);
+        System.Net.IPAddress.Parse("192.0.2.10").GetAddressBytes().CopyTo(row, 4);
         System.Net.IPAddress.Parse("8.8.8.8").GetAddressBytes().CopyTo(row, 12);
         BinaryPrimitives.WriteUInt16BigEndian(row.AsSpan(16), 443);
         BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(20), 1234);
@@ -30,6 +35,7 @@ public sealed class AntigravityProcessRouteTests
         Assert.True(AntigravityProcessRouteDiagnostics.TryParseTcp4Row(row, out var parsed));
         Assert.NotNull(parsed);
         Assert.Equal(1234, parsed.ProcessId);
+        Assert.Equal(System.Net.IPAddress.Parse("192.0.2.10"), parsed.LocalAddress);
         Assert.Equal(System.Net.IPAddress.Parse("8.8.8.8"), parsed.RemoteAddress);
         Assert.Equal((ushort)443, parsed.RemotePort);
     }
@@ -38,18 +44,20 @@ public sealed class AntigravityProcessRouteTests
     public void ParsesEstablishedIpv6OwnerPidRowAndRejectsNonEstablishedRows()
     {
         byte[] row = new byte[56];
-        BinaryPrimitives.WriteUInt32LittleEndian(row, 5);
-        System.Net.IPAddress.Parse("2001:4860:4860::8888").GetAddressBytes().CopyTo(row, 28);
-        BinaryPrimitives.WriteUInt16BigEndian(row.AsSpan(48), 443);
+        System.Net.IPAddress.Parse("2001:db8::10").GetAddressBytes().CopyTo(row, 0);
+        System.Net.IPAddress.Parse("2001:4860:4860::8888").GetAddressBytes().CopyTo(row, 24);
+        BinaryPrimitives.WriteUInt16BigEndian(row.AsSpan(44), 443);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(48), 5);
         BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(52), 5678);
 
         Assert.True(AntigravityProcessRouteDiagnostics.TryParseTcp6Row(row, out var parsed));
         Assert.NotNull(parsed);
         Assert.Equal(5678, parsed.ProcessId);
+        Assert.Equal(System.Net.IPAddress.Parse("2001:db8::10"), parsed.LocalAddress);
         Assert.Equal(System.Net.IPAddress.Parse("2001:4860:4860::8888"), parsed.RemoteAddress);
         Assert.Equal((ushort)443, parsed.RemotePort);
 
-        BinaryPrimitives.WriteUInt32LittleEndian(row, 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(48), 4);
         Assert.False(AntigravityProcessRouteDiagnostics.TryParseTcp6Row(row, out _));
     }
     [Fact]
