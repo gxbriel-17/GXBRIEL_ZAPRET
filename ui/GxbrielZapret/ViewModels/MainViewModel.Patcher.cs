@@ -158,7 +158,7 @@ public sealed partial class MainViewModel
                 var selected = PatcherComponents.Where(c => (target == "All" || c.Key == target) && (action == "Patch" ? c.CanPatch : c.CanRestore)).ToArray();
                 if (selected.Length == 0) { PatcherStatusMessage = "Нет подходящих компонентов для этой операции."; return; }
                 string text = string.Join(Environment.NewLine, selected.Select(c => c.Path)) +
-                    "\n\nПеред изменением файлов будет отправлен запрос на обычное закрытие Antigravity. Сохраните работу; принудительное завершение не используется. Откат доступен только для проверенной резервной копии текущей версии.";
+                    "\n\nПеред изменением файлов будет отправлен запрос на обычное закрытие Antigravity. Сохраните работу; принудительное завершение не используется. Откат доступен только из копии, привязанной к точному пути и SHA-256 целевого файла; совместимость версии всей установки отдельно не проверена.";
                 if (MessageBox.Show(text, action == "Patch" ? "Применить патч Antigravity?" : "Восстановить исходные файлы?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
                 PatcherStatusMessage = "Ожидаю закрытия Antigravity…";
                 var remaining = await AntigravityPatcherService.RequestCloseProcessesAsync(operationRoot, _patcherCts.Token);

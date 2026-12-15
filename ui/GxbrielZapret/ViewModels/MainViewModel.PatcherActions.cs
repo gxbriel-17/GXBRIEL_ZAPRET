@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
         "Нет совместимых компонентов для применения. Проверьте файлы и каталог установки.";
     public string PatcherRestoreAllReason => !CanRunPatcher ? "Дождитесь завершения текущей проверки или операции." :
         _patcherSelectionRequired ? "Найдено несколько установок Antigravity. Выберите нужный каталог кнопкой папки." :
-        PatcherComponents.Any(c => c.CanRestore) ? "Восстановить только компоненты с проверенной исходной копией текущей версии." :
+        PatcherComponents.Any(c => c.CanRestore) ? "Восстановить только компоненты с копией, привязанной к точному пути и SHA-256 файла. Совместимость версии установки не подтверждена." :
         "Нет проверенных исходных копий GX. Для восстановления ранее установленного патча используйте официальный установщик Antigravity.";
     public string PatcherActionSummary => PatcherComponents.All(c => c.State == "NotChecked") ? "Файлы ещё не проверены." :
         $"Найдено: {PatcherComponents.Count(c => c.IsFound)} · Патч обнаружен: {PatcherComponents.Count(c => c.IsPatched)} · " +

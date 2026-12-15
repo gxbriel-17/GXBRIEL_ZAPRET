@@ -46,9 +46,9 @@ public sealed class AntigravityComponentStatus
     public string RestoreReason => Loc.T(State == "NotChecked" ? "Сначала проверьте файлы компонента." :
         !IsFound ? "Компонент не найден: восстанавливать нечего." :
         State == "Error" ? "Проверка завершилась ошибкой. Повторите её перед изменением файлов." :
-        CanRestore ? "Восстановить проверенную копию текущей версии." :
+        CanRestore ? "Восстановить копию, привязанную к текущему пути и SHA-256 файла. Версия установки не проверена." :
         IsPatched ? "Нет исходной копии GX для этого патча. Для восстановления используйте официальный установщик Antigravity." :
-        "Нет проверенной резервной копии текущей версии.");
+        "Нет проверенной резервной копии для текущего пути и SHA-256 файла.");
     public string ActionExplanation => !string.IsNullOrWhiteSpace(OperationError) ? "Операция не выполнена: " + OperationError :
         !IsFound || State is "Unknown" or "Error" or "NotChecked" or "ExternalPatch" or "ExternalPartial" ? PatchReason :
         State == "LegacyModified" && HasBackup ? Loc.T("Обнаружена проверенная копия GX: доступно точное восстановление.") : PatchReason;
