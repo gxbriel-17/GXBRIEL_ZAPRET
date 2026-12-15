@@ -91,6 +91,48 @@ public sealed class AntigravityHubInstallerTests
         }
     }
 
+    [Fact]
+    public async Task RestoredTargetDoesNotHideCorruptBackupBlob()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-restored-corrupt-backup-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            string backupRoot = System.IO.Path.Combine(directory, "backups");
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", backupRoot);
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            string originalHash = AntigravityPatchEngine.Hash(path);
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+
+            string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(path).ToUpperInvariant())));
+            string backupDirectory = System.IO.Path.Combine(backupRoot, "antigravity", "backups", identity);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(backupDirectory, originalHash + ".bin"), "corrupt");
+
+            bool targetMatchesOriginal;
+            Assert.Equal(AntigravityBackupState.Invalid, AntigravityPatchEngine.InspectBackup(path, "VsCode", out targetMatchesOriginal));
+            Assert.True(targetMatchesOriginal);
+            var inspected = await AntigravityPatcherService.GetStatusAsync(root: directory);
+            Assert.Equal(AntigravityBackupState.Invalid, inspected.VsCode.BackupState);
+            Assert.False(inspected.VsCode.HasBackup);
+            Assert.True(inspected.VsCode.TargetMatchesSavedOriginal);
+            Assert.Contains("SHA-256", inspected.VsCode.RestoreReason);
+
+            var repeatedRestore = await AntigravityPatcherService.RestoreAsync("VsCode", root: directory);
+            Assert.True(repeatedRestore.Succeeded);
+            Assert.Equal(0, repeatedRestore.ChangedCount);
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.Equal(AntigravityBackupState.Invalid, repeatedRestore.VsCode.BackupState);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
     [Theory]
     [InlineData("malformed-json")]
     [InlineData("oversized-manifest")]

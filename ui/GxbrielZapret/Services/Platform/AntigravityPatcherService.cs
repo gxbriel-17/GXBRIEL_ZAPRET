@@ -16,6 +16,7 @@ public sealed class AntigravityComponentStatus
     public string? Architecture { get; set; }
     public bool HasBackup { get; set; }
     public AntigravityBackupState BackupState { get; set; } = AntigravityBackupState.Missing;
+    public bool TargetMatchesSavedOriginal { get; set; }
     public string Details { get; set; } = "";
     public string PatchRule { get; set; } = "";
     public string OperationError { get; set; } = "";
@@ -49,7 +50,7 @@ public sealed class AntigravityComponentStatus
         State == "Error" ? "Проверка завершилась ошибкой. Повторите её перед изменением файлов." :
         BackupState == AntigravityBackupState.Invalid ? "Резервная копия найдена, но не прошла проверку пути или SHA-256. Автоматическое восстановление отключено." :
         BackupState == AntigravityBackupState.Unavailable ? "Не удалось проверить резервную копию из-за ошибки доступа к файлам." :
-        BackupState == AntigravityBackupState.Restored ? "Текущий файл совпадает с сохранённым исходником; восстановление не требуется." :
+        TargetMatchesSavedOriginal ? "Текущий файл совпадает с сохранённым исходником; восстановление не требуется." :
         CanRestore ? "Восстановить копию, привязанную к текущему пути и SHA-256 файла. Версия установки не проверена." :
         IsPatched ? "Нет исходной копии GX для этого патча. Для восстановления используйте официальный установщик Antigravity." :
         "Нет проверенной резервной копии для текущего пути и SHA-256 файла.");
@@ -197,13 +198,14 @@ public static class AntigravityPatcherService
                             continue;
                         }
                         using (var file = File.OpenRead(component.Path)) SetPlan(component, AntigravityPatchEngine.Analyze(file, component.Key));
-                        component.BackupState = AntigravityPatchEngine.GetBackupState(component.Path, component.Key);
+                        component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out bool targetMatchesSavedOriginal);
+                        component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                         component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
                         if (component.IsPatched && !component.HasBackup) component.Details += " Нет проверенной копии GX для отката.";
                         if (action == "Status" || !selected || result.SelectionRequired && !(target == "Agy" && component.IsStandaloneCli)) continue;
                         if (action == "Restore" && target == "All" && !component.HasBackup)
                         {
-                            if (component.BackupState == AntigravityBackupState.Restored)
+                            if (component.TargetMatchesSavedOriginal)
                             {
                                 matched++;
                                 result.Logs.Add(component.Name + ": текущий файл совпадает с OriginalHash в manifest; файл не изменён.");
@@ -226,7 +228,7 @@ public static class AntigravityPatcherService
                         bool needed = action == "Patch" ? !component.IsPatched : component.HasBackup;
                         if (!needed)
                         {
-                            if (action == "Restore" && component.BackupState == AntigravityBackupState.Restored)
+                            if (action == "Restore" && component.TargetMatchesSavedOriginal)
                                 result.Logs.Add(component.Name + ": текущий файл совпадает с OriginalHash в manifest; файл не изменён.");
                             else if (action == "Restore") { failed = true; result.Logs.Add(component.Name + ": нет проверенной копии для отката."); }
                             continue;
@@ -235,7 +237,8 @@ public static class AntigravityPatcherService
                         if (action == "Patch") AntigravityPatchEngine.Apply(component.Path, component.Key, ct);
                         else AntigravityPatchEngine.Restore(component.Path, component.Key, ct);
                         using (var check = File.OpenRead(component.Path)) SetPlan(component, AntigravityPatchEngine.Analyze(check, component.Key));
-                        component.BackupState = AntigravityPatchEngine.GetBackupState(component.Path, component.Key);
+                        component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
+                        component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                         component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
                         if (action == "Patch" && !component.IsPatched) throw new IOException("Сигнатура после записи не подтверждена.");
                         result.ChangedCount++;
@@ -335,7 +338,8 @@ public static class AntigravityPatcherService
         {
             using var file = File.OpenRead(component.Path!);
             SetPlan(component, AntigravityPatchEngine.Analyze(file, component.Key));
-            component.BackupState = AntigravityPatchEngine.GetBackupState(component.Path!, component.Key);
+            component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path!, component.Key, out bool targetMatchesSavedOriginal);
+            component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
             component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or BadImageFormatException or ArgumentException)

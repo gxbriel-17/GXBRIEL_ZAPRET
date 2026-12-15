@@ -195,8 +195,12 @@ internal static class AntigravityPatchEngine
         return GetBackupState(path, component) == AntigravityBackupState.Valid;
     }
 
-    internal static AntigravityBackupState GetBackupState(string path, string component)
+    internal static AntigravityBackupState GetBackupState(string path, string component) =>
+        InspectBackup(path, component, out _);
+
+    internal static AntigravityBackupState InspectBackup(string path, string component, out bool targetMatchesOriginal)
     {
+        targetMatchesOriginal = false;
         try
         {
             string manifest = Path.Combine(Store(path), "current.json");
@@ -218,8 +222,8 @@ internal static class AntigravityPatchEngine
                 return AntigravityBackupState.Invalid;
 
             string targetHash = Hash(path);
-            if (targetHash == saved.OriginalHash) return AntigravityBackupState.Restored;
-            if (targetHash != saved.PatchedHash) return AntigravityBackupState.Invalid;
+            targetMatchesOriginal = targetHash == saved.OriginalHash;
+            if (!targetMatchesOriginal && targetHash != saved.PatchedHash) return AntigravityBackupState.Invalid;
 
             string backup = Path.Combine(Path.GetDirectoryName(manifest)!, saved.OriginalHash + ".bin");
             FileAttributes backupAttributes;
@@ -229,7 +233,8 @@ internal static class AntigravityPatchEngine
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return AntigravityBackupState.Unavailable; }
             if ((backupAttributes & FileAttributes.Directory) != 0) return AntigravityBackupState.Invalid;
-            return Hash(backup) == saved.OriginalHash ? AntigravityBackupState.Valid : AntigravityBackupState.Invalid;
+            if (Hash(backup) != saved.OriginalHash) return AntigravityBackupState.Invalid;
+            return targetMatchesOriginal ? AntigravityBackupState.Restored : AntigravityBackupState.Valid;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         { return AntigravityBackupState.Unavailable; }
