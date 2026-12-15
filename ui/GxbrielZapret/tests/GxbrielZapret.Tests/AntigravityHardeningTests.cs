@@ -89,11 +89,11 @@ public sealed class AntigravityHardeningTests
             Assert.Equal(ideLog, freshest);
 
             string diag = AntigravityServerDiagnostic.Read(tempRoot, DateTime.UtcNow);
-            Assert.Contains("отказ по местоположению", diag, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("RegionNotSupported", diag, StringComparison.OrdinalIgnoreCase);
 
             // Stale log (> 30 min) must not report active region denial
             string staleDiag = AntigravityServerDiagnostic.Read(tempRoot, DateTime.UtcNow.AddHours(2));
-            Assert.Contains("устарел", staleDiag, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("NOT_TESTED", staleDiag, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -113,14 +113,14 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
-    public void PatcherAggregateState_ReportsAllPatchedPartialUnknownNotRequired_Gxb190()
+    public void PatcherAggregateState_NeverReportsEligibilityMutationAsSuccess_Gxb190()
     {
         var allPatched = new[]
         {
             new AntigravityComponentStatus { Key = "LanguageServer", Path = "a", State = "Patched" },
             new AntigravityComponentStatus { Key = "Ide", Path = "b", State = "Patched" }
         };
-        Assert.Equal("ALL_PATCHED", AntigravityPatcherService.ComputeAggregateState(allPatched));
+        Assert.Equal("LEGACY_MODIFIED", AntigravityPatcherService.ComputeAggregateState(allPatched));
 
         var partial = new[]
         {

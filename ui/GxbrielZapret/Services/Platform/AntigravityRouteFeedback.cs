@@ -9,14 +9,13 @@ internal enum AntigravityRouteFeedbackResult { None, SwitchRoute, Exhausted }
 internal sealed class AntigravityRouteFeedback
 {
     private readonly string _path;
-    private readonly Func<long> _clock;
-    private long _offset, _windowStart, _nextSwitchAt;
-    private int _switches;
+    private long _offset;
     private string _partial = "";
 
     internal AntigravityRouteFeedback(string path, Func<long>? clock = null)
     {
-        _path = path; _clock = clock ?? (() => Environment.TickCount64);
+        _ = clock; // Kept for fixture compatibility; region evidence no longer controls routes.
+        _path = path;
         Reset();
     }
 
@@ -24,7 +23,7 @@ internal sealed class AntigravityRouteFeedback
     {
         try { _offset = File.Exists(_path) ? new FileInfo(_path).Length : 0; }
         catch { _offset = 0; }
-        _partial = ""; _windowStart = _clock(); _nextSwitchAt = 0; _switches = 0;
+        _partial = "";
     }
 
     internal AntigravityRouteFeedbackResult Poll()
@@ -44,14 +43,10 @@ internal sealed class AntigravityRouteFeedback
             int lastLine = text.LastIndexOf('\n');
             _partial = lastLine >= 0 ? text[(lastLine + 1)..] : text;
             if (_partial.Length > 1024) _partial = _partial[^1024..];
+            // A server eligibility/region decision is account/service policy, not transport
+            // health. Never change routes or replay a request in response to that evidence.
             if (lastLine < 0 || !HasRegionFailure(text[..(lastLine + 1)])) return AntigravityRouteFeedbackResult.None;
-            long now = _clock();
-            if (now < _nextSwitchAt) return AntigravityRouteFeedbackResult.None;
-            if (now - _windowStart >= 120000) { _windowStart = now; _switches = 0; }
-            _nextSwitchAt = now + 30000;
-            if (_switches >= AntigravitySmartDns.Providers.Length - 1) return AntigravityRouteFeedbackResult.Exhausted;
-            _switches++;
-            return AntigravityRouteFeedbackResult.SwitchRoute;
+            return AntigravityRouteFeedbackResult.None;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return AntigravityRouteFeedbackResult.None; }
     }

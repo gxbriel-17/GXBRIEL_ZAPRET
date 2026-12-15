@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Win32;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -26,20 +28,47 @@ public sealed record AntigravityDoctorReport(
     DateTime TimestampUtc,
     IReadOnlyList<DoctorStepResult> Steps,
     bool TransportOk,
-    bool ModelVerified)
+    bool ModelVerified,
+    EligibilityEvidence? Eligibility = null,
+    string GxVersion = "unknown")
 {
     public string ExportRedactedSummary()
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Antigravity Doctor ({TimestampUtc:yyyy-MM-dd HH:mm:ss}Z)");
+        sb.AppendLine($"GXBRIEL: {AntigravityReportSanitizer.Sanitize(GxVersion)}");
         sb.AppendLine($"Transport: {(TransportOk ? "OK" : "NOT_VERIFIED")} | Model: {(ModelVerified ? "VERIFIED" : "UNVERIFIED")}");
+        if (Eligibility is not null)
+            sb.AppendLine($"Eligibility: {Eligibility.Category} | {AntigravityReportSanitizer.Sanitize(Eligibility.Code)} | {Eligibility.Confidence} | {AntigravityReportSanitizer.Sanitize(Eligibility.Source)} | {Eligibility.ObservedAtUtc:O}");
         foreach (var step in Steps)
         {
-            sb.AppendLine($"- [{step.Status}] {step.Step} ({step.Code}): {step.Detail}");
+            sb.AppendLine($"- [{step.Status}] {step.Step} ({step.Code}): {AntigravityReportSanitizer.Sanitize(step.Detail)}");
             if (!string.IsNullOrWhiteSpace(step.NextAction))
-                sb.AppendLine($"  -> {step.NextAction}");
+                sb.AppendLine($"  -> {AntigravityReportSanitizer.Sanitize(step.NextAction)}");
         }
         return sb.ToString();
+    }
+}
+
+internal static class AntigravityReportSanitizer
+{
+    private static readonly Regex Secret = new("(?i)(\\\"?(?:authorization|cookie|set-cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|password|secret|account[_-]?id|user[_-]?id)\\\"?)\\s*[:=]\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;}\\]]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Bearer = new("(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Email = new("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex WindowsPath = new("(?i)\\b[A-Z]:\\\\(?:[^\\s<>:\"|?*]+\\\\)*[^\\s<>:\"|?*]*", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex UrlCredentials = new("(?i)(https?://)[^/@\\s:]+:[^/@\\s]+@", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    internal static string Sanitize(string value)
+    {
+        try
+        {
+            value = Bearer.Replace(value, "Bearer [REDACTED]");
+            value = Secret.Replace(value, "$1=[REDACTED]");
+            value = UrlCredentials.Replace(value, "$1[REDACTED]@");
+            value = Email.Replace(value, "[EMAIL]");
+            return WindowsPath.Replace(value, "[PATH]");
+        }
+        catch (RegexMatchTimeoutException) { return "[REDACTED: diagnostic data could not be safely sanitized]"; }
     }
 }
 
@@ -56,45 +85,82 @@ public static class AntigravityDoctorService
     {
         var steps = new List<DoctorStepResult>();
 
-        // 1. Installation & Patch Signatures
-        var patchStatus = await AntigravityPatcherService.GetStatusAsync(ct, installationRoot).ConfigureAwait(false);
-        var patchStepStatus = patchStatus.PatchAggregateState switch
+        // 1. Installation discovery and compatibility
+        AntigravityStatusResult patchStatus;
+        try { patchStatus = await AntigravityPatcherService.GetStatusAsync(ct, installationRoot).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
         {
-            "ALL_PATCHED" or "NOT_REQUIRED" => DoctorStepStatus.Ok,
-            "PARTIAL" => DoctorStepStatus.Warning,
-            _ => DoctorStepStatus.Warning
-        };
+            patchStatus = new AntigravityStatusResult { PatchAggregateState = "UNKNOWN", Summary = "Installation inspection failed." };
+        }
         steps.Add(new DoctorStepResult(
-            "Установка и патч",
-            patchStepStatus,
+            "Установка",
+            patchStatus.Components.Any(c => c.State is "Error" or "Unknown" or "PackedUnsupported") ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
+            patchStatus.Installations.Count > 1 ? "MULTIPLE_INSTALLATIONS" : patchStatus.Components.Any(c => c.IsFound) ? "VERSION_MATRIX_NOT_VERIFIED" : "NOT_DETECTED",
+            $"Версия приложения: {patchStatus.ApplicationVersion ?? "unknown"}; компоненты: {string.Join(", ", patchStatus.Components.Where(c => c.IsFound).Select(c => c.Name + "=" + (c.Version ?? "unknown") + "/" + (c.Architecture ?? "unknown") + "/" + c.State))}; найдено компонентов: {patchStatus.Components.Count(c => c.IsFound)}; каталогов: {patchStatus.Installations.Count}. Подтверждённой матрицы совместимости для этих выпусков нет.",
+            patchStatus.SelectionRequired ? "Выберите конкретную установку для полной проверки." : ""));
+
+        AntigravityNetworkProbeResult? directNetwork = null;
+        try
+        {
+            directNetwork = await AntigravityNetworkDiagnostics.RunDirectAsync(ct).ConfigureAwait(false);
+            bool anyTls = directNetwork.IPv4.TlsVerified || directNetwork.IPv6.TlsVerified;
+            bool httpResponded = directNetwork.Http == "HTTP_RESPONSE" && directNetwork.HttpStatus.HasValue;
+            var directStatus = httpResponded ? DoctorStepStatus.Ok : anyTls || directNetwork.Dns == "RESOLVED" ? DoctorStepStatus.Warning : DoctorStepStatus.Failed;
+            steps.Add(new DoctorStepResult("Network · direct",
+                directStatus,
+                $"DNS={directNetwork.Dns}; IPv4={directNetwork.IPv4.Code}; IPv6={directNetwork.IPv6.Code}; HTTP={directNetwork.Http}{(directNetwork.HttpStatus is null ? "" : "/" + directNetwork.HttpStatus)}",
+                directNetwork.TransportNote,
+                httpResponded ? "Получен анонимный HTTP-ответ. Он подтверждает только транспорт, не доступ аккаунта или генерацию модели." :
+                    "Транспортный этап не завершён полностью; HTTP, IPv4 и IPv6 показаны раздельно."));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            steps.Add(new DoctorStepResult("Network · direct", DoctorStepStatus.Warning, "PROBE_FAILED",
+                "Прямая сетевая проверка завершилась ошибкой. Остальные этапы диагностики продолжаются.", "Повторите проверку сети отдельно."));
+        }
+
+        // 2. Patch integrity is a separate stage; local signatures never imply service access.
+        steps.Add(new DoctorStepResult(
+            "Patch integrity",
+            patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error") ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
             patchStatus.PatchAggregateState,
-            $"Состояние: {patchStatus.PatchAggregateState}, компонентов: {patchStatus.Components.Count(c => c.IsFound)}",
-            patchStatus.PatchAggregateState == "UNKNOWN" ? "Не записывайте неизвестные файлы; при необходимости обновите матрицу или используйте Direct/Proxy." : ""));
+            string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={(c.HasBackup ? "valid" : "none")}")),
+            patchStatus.Components.Any(c => c.CanRestore) ? "Можно восстановить точную проверенную резервную копию соответствующего файла." : "Изменение файлов отключено; используйте официальный установщик для восстановления."));
 
         // 2. Running processes & proxy inheritance
         var running = AntigravityPatcherService.GetRunningProcessNames(installationRoot);
         string proxyDiag = AntigravityProxyDiagnostic.Read();
         steps.Add(new DoctorStepResult(
             "Процесс и окружение",
-            running.Count > 0 ? DoctorStepStatus.Ok : DoctorStepStatus.Unverified,
+            DoctorStepStatus.Unverified,
             running.Count > 0 ? "APP_RUNNING" : "APP_NOT_RUNNING",
             running.Count > 0
                 ? $"Запущено процессов: {running.Count}. {proxyDiag}"
                 : $"Целевой процесс не запущен. {proxyDiag}",
             running.Count > 0 ? "После смены прокси перезапустите Antigravity для применения переменных окружения." : "Запустите Antigravity через GX для передачи маршрута."));
 
+        steps.Add(ReadWindowsProxySetting());
+
         // 3. Proxy protocol check (if configured)
         if (!string.IsNullOrWhiteSpace(configuredProxy) && Uri.TryCreate(configuredProxy.Trim(), UriKind.Absolute, out var proxyUri))
         {
-            var probe = await AntigravityProxyManager.ProbeEndpointAsync(
-                "Configured Proxy", proxyUri.Host, proxyUri.Port, proxyUri.Scheme, ct).ConfigureAwait(false);
-            var proxyStepStatus = probe.Stage == ProxyProbeStage.ProtocolVerified ? DoctorStepStatus.Ok : DoctorStepStatus.Failed;
-            steps.Add(new DoctorStepResult(
-                "Протокол прокси",
-                proxyStepStatus,
-                probe.Stage.ToString().ToUpperInvariant(),
-                probe.Detail,
-                proxyStepStatus == DoctorStepStatus.Failed ? "Проверьте порт и тип протокола (HTTP CONNECT / SOCKS5) локального прокси." : ""));
+            try
+            {
+                var probe = await AntigravityProxyManager.ProbeEndpointAsync(
+                    "Configured Proxy", proxyUri.Host, proxyUri.Port, proxyUri.Scheme, ct).ConfigureAwait(false);
+                var proxyStepStatus = probe.Stage == ProxyProbeStage.ProtocolVerified ? DoctorStepStatus.Ok : DoctorStepStatus.Failed;
+                steps.Add(new DoctorStepResult(
+                    "Протокол прокси", proxyStepStatus, probe.Stage.ToString().ToUpperInvariant(), probe.Detail,
+                    proxyStepStatus == DoctorStepStatus.Failed ? "Проверьте порт и тип протокола (HTTP CONNECT / SOCKS5) локального прокси." : ""));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception)
+            {
+                steps.Add(new DoctorStepResult("Протокол прокси", DoctorStepStatus.Warning, "PROXY_PROBE_FAILED",
+                    "Проверка протокола прокси завершилась ошибкой. Остальные этапы продолжаются.", "Повторите проверку прокси отдельно."));
+            }
         }
         else
         {
@@ -107,38 +173,78 @@ public static class AntigravityDoctorService
         }
 
         // 4. Google TLS/HTTPS reachability
-        bool transportOk = false;
+        bool transportOk = directNetwork is not null && (directNetwork.IPv4.TlsVerified || directNetwork.IPv6.TlsVerified);
         if (!string.IsNullOrWhiteSpace(configuredProxy))
         {
-            var (ok, msg) = await AntigravityProxyManager.TestProxyAsync(configuredProxy, ct).ConfigureAwait(false);
-            transportOk = ok;
-            steps.Add(new DoctorStepResult(
-                "Google API TLS/HTTPS",
-                ok ? DoctorStepStatus.Ok : DoctorStepStatus.Failed,
-                ok ? "GOOGLE_TLS_OK" : "GOOGLE_TLS_FAIL",
-                msg,
-                ok ? "" : "Проверьте маршрут/VPN/SmartDNS до cloudaicompanion-pa.googleapis.com."));
+            try
+            {
+                var (ok, msg) = await AntigravityProxyManager.TestProxyAsync(configuredProxy, ct).ConfigureAwait(false);
+                transportOk = ok;
+                steps.Add(new DoctorStepResult("Google API TLS/HTTPS", ok ? DoctorStepStatus.Ok : DoctorStepStatus.Failed,
+                    ok ? "GOOGLE_TLS_OK" : "GOOGLE_TLS_FAIL", msg,
+                    ok ? "" : "Проверьте маршрут/VPN/SmartDNS до cloudaicompanion-pa.googleapis.com."));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception)
+            {
+                transportOk = false;
+                steps.Add(new DoctorStepResult("Google API TLS/HTTPS", DoctorStepStatus.Warning, "GOOGLE_PROXY_TEST_FAILED",
+                    "Проверка HTTPS через прокси завершилась ошибкой. Eligibility и остальные проверки продолжаются.",
+                    "Повторите проверку прокси отдельно."));
+            }
         }
         else
         {
             steps.Add(new DoctorStepResult(
                 "Google API TLS/HTTPS",
                 DoctorStepStatus.Unverified,
-                "DIRECT_NOT_PROBED",
-                "Транспорт через прокси не проверялся (прямой режим).",
+                "PROXY_NOT_CONFIGURED",
+                "Прокси не настроен. Прямая проверка показана в отдельном этапе.",
                 ""));
         }
 
         // 5. Server log / model verification (honest: TLS != Model)
-        string serverDiag = AntigravityServerDiagnostic.Read();
-        bool regionDenied = serverDiag.Contains("отказ по местоположению", StringComparison.OrdinalIgnoreCase);
+        EligibilityEvidence evidence;
+        try { evidence = AntigravityServerDiagnostic.ReadEvidence(); }
+        catch (Exception)
+        {
+            evidence = new(EligibilityCategory.NotTested, "none", "Official client log unavailable", DateTime.UtcNow,
+                "ELIGIBILITY_NOT_TESTED", "Не удалось прочитать журнал. Проверьте eligibility в официальном интерфейсе.", false);
+        }
         steps.Add(new DoctorStepResult(
-            "Ответ модели",
-            regionDenied ? DoctorStepStatus.Failed : DoctorStepStatus.Unverified,
-            regionDenied ? "REGION_DENIED" : "MODEL_UNVERIFIED",
-            serverDiag,
-            regionDenied ? "Сервер отклонил регион — смените маршрут/прокси и перезапустите Antigravity." : "Выполните короткий запрос в самом Antigravity для подтверждения ответа модели."));
+            "Google Eligibility",
+            evidence.Category is EligibilityCategory.RegionNotSupported or EligibilityCategory.AccountIneligible or EligibilityCategory.ValidationRequired ? DoctorStepStatus.Failed : DoctorStepStatus.Unverified,
+            evidence.Category.ToString().ToUpperInvariant(),
+            AntigravityServerDiagnostic.Describe(evidence),
+            evidence.SafeAction));
 
-        return new AntigravityDoctorReport(DateTime.UtcNow, steps, transportOk, ModelVerified: false);
+        steps.Add(new DoctorStepResult("Model availability", DoctorStepStatus.Unverified, "NOT_TESTED",
+            "Реальный ответ модели не тестировался. OAuth и транспорт не доказывают доступ к генерации.",
+            "Проверьте короткий запрос самостоятельно в официальном интерфейсе Antigravity."));
+
+        string gxVersion = typeof(AntigravityDoctorService).Assembly.GetName().Version?.ToString() ?? "unknown";
+        return new AntigravityDoctorReport(DateTime.UtcNow, steps, transportOk, ModelVerified: false, evidence, gxVersion);
+    }
+
+    internal static DoctorStepResult ReadWindowsProxySetting()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings", writable: false);
+            bool enabled = Convert.ToInt32(key?.GetValue("ProxyEnable", 0) ?? 0) == 1;
+            string? configured = key?.GetValue("ProxyServer") as string;
+            if (enabled && !string.IsNullOrWhiteSpace(configured))
+                return new("Windows system proxy", DoctorStepStatus.Unverified, "WININET_PROXY_CONFIGURED",
+                    "В пользовательских настройках Windows включён прокси. Адрес и учётные данные скрыты; прохождение трафика через него не проверялось.",
+                    "Сравните с настройками Antigravity и проверьте прокси отдельно.");
+            return new("Windows system proxy", DoctorStepStatus.Unverified, enabled ? "WININET_PROXY_ADDRESS_MISSING" : "WININET_PROXY_DISABLED_OR_UNSET",
+                enabled ? "Прокси Windows включён, но адрес не прочитан. Эффективный маршрут не подтверждён." : "Пользовательский WinINET proxy не включён. Это не исключает VPN, PAC или системный WinHTTP proxy.",
+                "Сетевые параметры автоматически не меняются.");
+        }
+        catch (Exception)
+        {
+            return new("Windows system proxy", DoctorStepStatus.Unverified, "WININET_PROXY_UNAVAILABLE",
+                "Настройки пользовательского WinINET proxy недоступны для чтения; маршрут не проверен.", "Проверьте системные настройки Windows вручную.");
+        }
     }
 }

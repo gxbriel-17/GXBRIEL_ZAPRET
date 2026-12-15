@@ -78,18 +78,18 @@ internal sealed class AntigravityUpdateMonitor
             if (autoPatch && autoComponent is not null)
             {
                 _delivered = false;
-                string? operationRoot = autoComponent.IsStandaloneCli ? Path.GetDirectoryName(autoComponent.Path!) : root;
-                if (_running(operationRoot))
-                    return new(status, "Автопатч ожидает закрытия Antigravity. Работающие процессы автоматически не завершаются.", false, true);
-                var applied = await (_apply is not null ? _apply(operationRoot, ct) : AntigravityPatcherService.PatchAsync(autoComponent.Key, ct, operationRoot)).ConfigureAwait(false);
-                if (!applied.Succeeded || !applied.Components.Any(c => c.Key == autoComponent.Key && c.IsPatched))
-                    return new(applied, "Автопатч не подтверждён. Проверка будет повторена: " + applied.Summary, false, true);
-                status = applied;
-                after = await Task.Run(() => Capture(root), ct).ConfigureAwait(false);
-                status = await _inspect(root, ct).ConfigureAwait(false);
-                var verified = await Task.Run(() => Capture(root), ct).ConfigureAwait(false);
-                if (!after.SequenceEqual(verified) || !status.Succeeded || !status.Components.Any(c => c.Key == autoComponent.Key && c.IsPatched))
-                    return new(null, "Файлы изменились после автопатча. Ожидаю стабильную версию для повторной проверки.", false, true);
+                if (_running(root))
+                    return new(status, "Автоматическое применение проверенного правила установщика Hub ожидает закрытия Antigravity.", false, true);
+                var applied = await (_apply is not null ? _apply(root, ct) : AntigravityPatcherService.PatchAsync("VsCode", ct, root)).ConfigureAwait(false);
+                if (!applied.Succeeded || !applied.VsCode.IsPatched)
+                    return new(applied, "Автоприменение правила Hub не подтверждено. Файлы проверяются повторно; eligibility не изменялась.", false, true);
+                Stamp[] appliedFiles = await Task.Run(() => Capture(root), ct).ConfigureAwait(false);
+                var verified = await _inspect(root, ct).ConfigureAwait(false);
+                Stamp[] verifiedFiles = await Task.Run(() => Capture(root), ct).ConfigureAwait(false);
+                if (!verifiedFiles.SequenceEqual(appliedFiles) || !verified.Succeeded || !verified.VsCode.IsPatched)
+                    return new(null, "Файлы изменились после записи. Повторная проверка ожидает стабильной установки.", false, true);
+                status = verified;
+                after = verifiedFiles;
                 automaticApplied = true;
             }
 
@@ -97,8 +97,7 @@ internal sealed class AntigravityUpdateMonitor
             bool notify = false;
             if (automaticApplied)
             {
-                string name = autoComponent?.Key switch { "VsCode" => "установщика Hub", "Agy" => "CLI agy", _ => "Language Server" };
-                message = $"Совместимый патч {name} автоматически записан и проверен. Резервная копия сохранена. Вход и ответ модели не проверены.";
+                message = "Проверенное правило установщика Hub применено и повторно проверено. Ответ модели и eligibility не проверялись.";
                 notify = true;
             }
             else if (changed && _snapshot is not null && !acknowledge)
@@ -109,15 +108,15 @@ internal sealed class AntigravityUpdateMonitor
                 message = lost.Length > 0
                     ? "После изменения файлов патч больше не подтверждён: " + string.Join(", ", lost) + ". " +
                         (unknown ? "Есть неизвестная версия: автоматическое изменение запрещено." :
-                         status.Components.Any(c => c.CanPatch) ? "Совместимые компоненты можно пропатчить повторно." : "Проверьте каталог установки.")
+                    status.Components.Any(c => c.CanPatch) ? "Обнаружено обновление: можно применить только точное правило установщика Hub." : status.Components.Any(c => c.CanRestore) ? "Доступно точное восстановление проверенной копии." : "Изменение отключено; неизвестное состояние требует официального установщика.")
                     : unknown ? "Файлы Antigravity изменились. Есть неизвестная версия: автоматическое изменение запрещено."
-                    : "Файлы Antigravity изменились; совместимость перепроверена. Ответ модели не проверен.";
+                    : "Файлы Antigravity изменились; совместимость перепроверена. Доступно только проверенное правило установщика Hub. Ответ модели не проверен.";
                 notify = true;
             }
             if (status.SelectionRequired)
             {
-                message = (automaticApplied ? message + " " : "") + "Найдено несколько установок: выберите каталог для компонентов IDE. Отдельный CLI проверяется независимо.";
-                if (!automaticApplied) notify = false;
+                message += (message.Length > 0 ? " " : "") + "Найдено несколько установок: выберите каталог для диагностики конкретной IDE.";
+                notify = false;
             }
             var next = new Snapshot(1, scope, after, status.Components.ToDictionary(c => c.Key, c => c.State), message);
             // Commit the checkpoint only after a successful inspection and atomic persistence.
@@ -130,8 +129,6 @@ internal sealed class AntigravityUpdateMonitor
     }
 
     private static AntigravityComponentStatus? AutoComponent(AntigravityStatusResult status) =>
-        !status.SelectionRequired && status.LanguageServer.CanPatch ? status.LanguageServer :
-        status.Agy.CanPatch && status.Agy.PatchRule == "cli-eligibility-schema-v2" && (!status.SelectionRequired || status.Agy.IsStandaloneCli) ? status.Agy :
         !status.SelectionRequired && status.VsCode.CanPatch && status.VsCode.PatchRule == "hub-installer-1.11-v1" ? status.VsCode : null;
 
     private static Stamp[] Capture(string? root) => (!string.IsNullOrWhiteSpace(root) && !Directory.Exists(root)

@@ -1,0 +1,64 @@
+# Antigravity Health Check: source audit and implementation decisions
+
+**Reviewed:** 2026-12-15`n**Scope:** source and test trees reachable from each named repository's current public default branch. This is a source review, not a runtime acceptance test. No competitor code was copied.
+
+## Findings at a glance
+
+| Capability | GXBRIEL (before this change) | Competitors (verified in source) | Conclusion |
+|---|---|---|---|
+| Installation discovery | Standard Windows locations, manual root and multiple-install selection; previously mixed read-only discovery with patch compatibility. | BenSouchet checks two Windows install paths and one workbench file. yhan-sun checks a few Unix paths and `PATH`. | Keep GX's manual and multi-install selection; report each component independently and never infer compatibility from discovery. |
+| Version support | App executable version was displayed, but native component compatibility was inferred from byte signatures and could authorize writes. | yhan-sun scans x86-64 and ARM64 patterns; the inspected code does not establish compatibility with a product version. | Disable native/auth-gate writes; exact installer rule is the only remaining opt-in file mutation. Unknown schemas are `Unknown`/NO WRITE. |
+| Modular checks | Separate patcher, discovery, proxy and route services existed; Doctor results were not shown as a dedicated UI flow. | Vezlin separates `collect -> analyze -> report -> render/repair`; BenSouchet uses typed blocks and a runner. | Add a Doctor stage list and pure evidence classification; retain component services instead of a rewrite. |
+| Backups | GX stores a target-bound manifest and content-addressed original, checks SHA-256 and current target hash. | BenSouchet backs files up once and records timestamps/metadata, but inspected backup code has no digest or version validation. yhan-sun uses a `.bak` file and can scan it for the original pattern, without a hash or atomic restore in the inspected path. | Keep GX's exact-hash restore and strengthen its tests; never transplant weaker in-place backup patterns. |
+| Safe restore / atomic writes | Temporary file plus same-volume replace; exact current and backup hashes required. | BenSouchet restore uses direct `copyFileSync`; yhan-sun writes the patched binary in place. | GX is stronger on integrity and write atomicity in the inspected paths. |
+| Network diagnostics | Proxy test existed; new Doctor probes DNS, TCP, TLS and unauthenticated HTTP directly for IPv4/IPv6, and separately reports configured proxy and WinINET setting. | Vezlin has bounded independent diagnostic collectors with transport-stage classification. | Adopt bounded independent evidence and distinguish transport from account/model access. VPN, PAC, WinHTTP and the effective Antigravity route remain unverified. |
+| Eligibility analysis | Previously changed server-related fields and could treat local patch state as success. | Vezlin's Doctor defines a separate `GoogleAccount` diagnostic zone, but its patcher also performs eligibility bypasses. yhan-sun directly patches a native eligibility branch. | Keep Google denial explicit and diagnostic-only. No competitor bypass/ID/OAuth implementation is used. |
+| Diagnostic reports | Existing product report; no dedicated Antigravity Doctor report in UI. | Vezlin uses an allowlist, bounded reads and suppresses raw errors; BenSouchet has structured runtime logs. | Add redacted Antigravity report with per-stage status, sanitized details and explicit `NOT_TESTED` model state. |
+| Tests | GX has .NET tests for patch, recovery, monitor, routing and diagnostics; this change adds classifier/privacy cases. | BenSouchet includes Node tests for block order and retry behavior. Vezlin has a Rust `tests/` tree, fixtures and CI checks. The inspected yhan-sun root has no test directory. | Grow deterministic fixture coverage around state classification and backup integrity; do not claim every OS/network failure mode is simulated yet. |
+
+## Project-by-project source notes
+
+### `vezlin1/antigravity-bypass-russia`
+
+- `src/doctor.rs` describes a deterministic pipeline that analyzes the same JSON diagnostics used by live collection and fixtures. It separates zones including `GoogleAccount`, and makes changes opt-in with backup/rollback expectations. Source: [doctor.rs](https://github.com/vezlin1/antigravity-bypass-russia/blob/main/src/doctor.rs).
+- `src/diagnostics.rs` uses bounded reads, independent sections with a shared deadline, and omits raw error text from reports. It also inspects routes, DNS and local configuration, which are outside GX's Antigravity-only scope. Source: [diagnostics.rs](https://github.com/vezlin1/antigravity-bypass-russia/blob/main/src/diagnostics.rs).
+- The repository has a `tests/` tree. The source additionally implements regional and network bypass behavior. We did **not** port those behaviors: their purpose includes bypassing Google-side eligibility, which conflicts with this task's invariant.
+- The current branch has ongoing source/test activity in December 2026; repository history was inspected through the public commits endpoint. Activity is not evidence that a particular bypass works against Google's service.
+
+### `BenSouchet/antigravity-patcher`
+
+- `src/core/install.ts` has a small modular install detector, but only checks `%LOCALAPPDATA%\\Programs\\Antigravity` and `%PROGRAMFILES%\\Antigravity`; it uses forced `taskkill /F` before mutation. Source: [install.ts](https://github.com/BenSouchet/antigravity-patcher/blob/main/src/core/install.ts).
+- `src/core/runner.ts` executes selected blocks in declared order and wires backup/restore helpers. Source: [runner.ts](https://github.com/BenSouchet/antigravity-patcher/blob/main/src/core/runner.ts).
+- `src/core/backup-service.ts` saves file copies and timestamps, skipping a second backup when metadata already has an entry. The inspected implementation does not hash the copy or restore via an atomic replacement; it copies directly over the target. Source: [backup-service.ts](https://github.com/BenSouchet/antigravity-patcher/blob/main/src/core/backup-service.ts).
+- The public tests include block-order and retry tests. They verify orchestration metadata/behavior, not real Google model access. The latest commit visible during review was a README update dated 2026-03-12; no claim is made about later private or unlisted work.
+
+### `yhan-sun/antigravity-patcher`
+
+- `patch_antigravity.py` searches a small set of Unix paths and `PATH`, scans native bytes for x86-64 and ARM64 patterns, and creates a `.bak` only if one does not already exist. The write path applies patch bytes to the live file rather than staging and atomically replacing it. Source: [patch_antigravity.py](https://github.com/yhan-sun/antigravity-patcher/blob/main/patch_antigravity.py).
+- The inspected repository root has scripts and READMEs but no `tests/` directory. A backup filename and recognized byte pattern alone do not prove that the backup is intact or corresponds to the installed version.
+- The latest public commit inspected was a README update dated 2026-07-16. This project directly alters an eligibility gate; none of that code is reused.
+
+### `AvenCores/open-antigravity-patcher`
+
+- The requested owner/repository returned GitHub 404 for metadata, commits and page access during this review. A similarly named `trustybird/AvenCores-open-antigravity-patcher` mirror/release exists, but its code cannot be attributed to the requested repository. No feature comparison is claimed for AvenCores.
+
+### `daoif/anti-power`
+
+- GitHub redirects the old repository to `mikessslxxx/anti-power`. Its current README describes a desktop session manager for App/CLI/VS Code, with session browsing, transcript export and cleanup; it is not currently an Antigravity patcher. The README says legacy patches were removed beginning with v4.0.0. Sources: [redirected repository](https://github.com/mikessslxxx/anti-power), [README section on legacy patches](https://github.com/mikessslxxx/anti-power#legacy-patches).
+- Session export/cleanup is user-data management, not a feature to add to Health Check. Its GPL-3.0 license and separate MIT-licensed directory are not relevant because no code was copied.
+
+## GXBRIEL changes informed by the audit
+
+1. Pure classification of official-client evidence is separated from file mutation; log evidence is bounded and timestamped lines older than the freshness window are ignored.
+2. Health Check exposes independent stage statuses and report copy, with IPv4/IPv6 DNS/TCP/TLS/HTTP transport separated from eligibility and model availability.
+3. Report export is allowlist-shaped and sanitizes tokens, cookies, account identifiers, emails, URL credentials and local paths.
+4. Recovery remains exact-hash based and uses temporary files plus atomic replacement. Unrecognized component versions receive no writes.
+5. Native Language Server, CLI and IDE eligibility/auth-gate mutations have been removed. The single remaining installer rule is narrowly scoped to a validated Hub binary/minimum version and does not claim model access.
+
+## Gaps that remain explicit
+
+- We do not verify Google's entitlement with the user's account or send a model prompt. Model availability remains `NOT_TESTED` until the user confirms a real response inside the official client.
+- The direct probe does not prove which route the Antigravity process uses. The WinINET setting is informational; VPN/PAC/WinHTTP and all per-machine/effective routing cases are not fully validated.
+- Application version is recorded, but component-to-component release compatibility and official vendor signatures are not available for every discovered installation.
+- The requested AvenCores repository was unavailable, and its features must not be inferred from a similarly named mirror.
+- Network failure-injection coverage and recovery process-interruption tests remain narrower than the full matrix in GXB-194; the automated suite is deterministic and does not require Google credentials.

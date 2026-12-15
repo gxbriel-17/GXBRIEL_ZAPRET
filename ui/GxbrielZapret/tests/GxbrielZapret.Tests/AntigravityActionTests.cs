@@ -46,8 +46,8 @@ public sealed class AntigravityActionTests : IDisposable
     [InlineData("NotFound", false, false, false)]
     [InlineData("Patched", false, false, false)]
     [InlineData("Patched", true, false, true)]
-    [InlineData("Unpatched", false, true, false)]
-    [InlineData("Partial", false, true, false)]
+    [InlineData("Unpatched", false, false, false)]
+    [InlineData("Partial", false, false, false)]
     [InlineData("Unknown", false, false, false)]
     [InlineData("Error", true, false, false)]
     [InlineData("ExternalPatch", false, false, false)]
@@ -68,11 +68,23 @@ public sealed class AntigravityActionTests : IDisposable
     public void AlreadyPatchedAndNoBackupClearlyExplainsWhyBothActionsAreUnavailable()
     {
         var component = new AntigravityComponentStatus { State = "Patched", Path = Write("main.js") };
-        Assert.Equal("Уже применён", component.PatchLabel);
-        Assert.Contains("Нет исходной копии", component.ActionExplanation);
-        Assert.Contains("официальный установщик", component.RestoreReason);
+        Assert.Equal("Только диагностика", component.PatchLabel);
+        Assert.Contains("Нет проверенной резервной копии", component.RestoreReason);
         Assert.False(component.CanPatch);
         Assert.False(component.CanRestore);
+    }
+
+    [Fact]
+    public void OnlyKnownHubUpdaterRuleCanBeAppliedAndItDoesNotClaimModelAccess()
+    {
+        var component = new AntigravityComponentStatus { Key = "VsCode", State = "Unpatched", PatchRule = "hub-installer-1.11-v1", Path = Write("extension.js") };
+        Assert.True(component.CanPatch);
+        var patched = new AntigravityComponentStatus { Key = "VsCode", State = "Patched", PatchRule = "hub-installer-1.11-v1", Path = Write("patched.js") };
+        Assert.True(patched.IsPatched);
+        Assert.Contains("model access not tested", patched.StateDisplay);
+        Assert.Contains("не проверены", patched.PatchReason);
+        var other = new AntigravityComponentStatus { Key = "LanguageServer", State = "Unpatched", PatchRule = "authresult-schema-v1", Path = Write("server.exe") };
+        Assert.False(other.CanPatch);
     }
 
     [Fact]
@@ -153,15 +165,6 @@ public sealed class AntigravityActionTests : IDisposable
         string component = Write("standalone/agy.exe");
         Assert.True(AntigravityProcesses.BelongsTo(component, [component]));
         Assert.False(AntigravityProcesses.BelongsTo(Path.Combine(_root, "standalone", "language_server.exe"), [component]));
-    }
-
-    [Fact]
-    public void CacheCleanupWithNoVerifiedInstallationDoesNotDeleteAnyProfile()
-    {
-        string component = Write("fixture/main.js");
-        string cache = Write("roaming/Antigravity/Code Cache/keep.bin");
-        AntigravityPatchEngine.ClearV8Caches(component, Path.Combine(_root, "roaming"));
-        Assert.True(File.Exists(cache));
     }
 
     [Fact]

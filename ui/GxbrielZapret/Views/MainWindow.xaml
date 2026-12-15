@@ -2229,16 +2229,45 @@
                             <TextBlock Text="{Binding PatcherServerStatus}" TextWrapping="Wrap" Margin="0,0,0,8" FontSize="12" Foreground="{StaticResource WarnBrush}"/>
                             <TextBlock Text="{Binding PatcherLauncherDisplay}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PatcherLauncherDisplay}" FontFamily="{StaticResource MonoFont}" Margin="0,0,0,6" FontSize="10.5" Foreground="{StaticResource FgMutedBrush}"/>
                             <TextBlock Text="{Binding PatcherCheckedAt}" Margin="0,0,0,8" FontSize="11" Foreground="{StaticResource FgMutedBrush}"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button Content="Запустить Antigravity Health Check" Command="{Binding RunAntigravityHealthCheckCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,6,4"/>
+                                <Button Content="Скопировать обезличенный отчёт" Command="{Binding CopyAntigravityHealthReportCommand}" Style="{StaticResource GhostButton}" Margin="0,0,0,4"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding AntigravityHealthSummary}" TextWrapping="Wrap" Margin="0,0,0,6" FontSize="11" Foreground="{StaticResource FgMutedBrush}"/>
+                            <Expander Header="Результаты Health Check" IsExpanded="False" Margin="0,0,0,10">
+                                <ItemsControl ItemsSource="{Binding AntigravityHealthSteps}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Expander IsExpanded="False" Margin="0,0,0,4">
+                                                <Expander.Header>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Status}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text=" · " Foreground="{StaticResource FgMutedBrush}"/>
+                                                        <TextBlock Text="{Binding Step}"/>
+                                                        <TextBlock Text=" · " Foreground="{StaticResource FgMutedBrush}"/>
+                                                        <TextBlock Text="{Binding Code}" FontFamily="{StaticResource MonoFont}" FontSize="10"/>
+                                                    </StackPanel>
+                                                </Expander.Header>
+                                                <StackPanel Margin="8,4,4,8">
+                                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="11"/>
+                                                    <TextBlock Text="{Binding NextAction}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource FgMutedBrush}" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Expander>
                             <CheckBox Content="{loc:Loc 'Следить за обновлениями Antigravity'}" IsChecked="{Binding PatcherMonitorEnabled}" Margin="0,0,0,10"/>
-                            <CheckBox Content="Автоматически применять совместимый патч после обновления" IsChecked="{Binding PatcherAutoPatchEnabled}" Margin="0,0,0,10" ToolTip="После завершения обновления и закрытия Antigravity. Процессы не завершаются автоматически; неизвестная структура файла не изменяется."/>
+                            <TextBlock Text="Изменение ограничено точным правилом установщика Hub. Проверки eligibility и ответа Google не меняются." TextWrapping="Wrap" Margin="0,0,0,10" FontSize="11" Foreground="{StaticResource FgMutedBrush}"/>
+                            <CheckBox Content="Автоматически применять правило Hub после обновления" IsChecked="{Binding PatcherAutoPatchEnabled}" Margin="0,0,0,10" ToolTip="Автоприменение разрешено только для одной проверенной схемы установщика Hub, при закрытых процессах и успешной post-write проверке. Eligibility не меняется."/>
                             <CheckBox Content="Запускать без прокси" Foreground="{StaticResource FgBrush}" IsChecked="{Binding PatcherDirectConnection}" IsEnabled="{Binding CanEditPatcherProxy}" Margin="0,0,0,10"
                                       ToolTip="Исключает AG_LS_PROXY только при запуске Antigravity из GX. При серверном отказе по местоположению прямое подключение может оставаться недоступным. Эта галочка не включает прокси или VPN."/>
                             <!-- Optional user-supplied route; the built-in route has priority. -->
                             <Expander Header="Свой прокси · дополнительные настройки" IsExpanded="False" Margin="0,0,0,12">
                             <Border IsEnabled="{Binding CanEditPatcherProxy}" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,8,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="AG_LS_PROXY · Прокси для моделей Gemini (обход блокировки региона Google)" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,0,4"/>
-                                    <TextBlock Text="Для работы моделей AI без ошибки «User location is not supported» укажите адрес рабочего HTTP или SOCKS5 прокси (V2Ray, Clash, NekoBox и др.)." FontSize="11" Foreground="{StaticResource FgMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                    <TextBlock Text="AG_LS_PROXY · пользовательский HTTP или SOCKS5 прокси" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Прокси меняет сетевой транспорт процесса. Он не меняет eligibility аккаунта и не подтверждает доступ к моделям." FontSize="11" Foreground="{StaticResource FgMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                     
                                     <ItemsControl ItemsSource="{Binding DetectedLocalProxies}" Visibility="{Binding HasDetectedLocalProxies, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
                                         <ItemsControl.ItemsPanel>
@@ -2285,6 +2314,7 @@
                                                     <WrapPanel>
                                                         <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                         <TextBlock Text="{Binding Version}" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource FgMutedBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding Architecture}" Margin="6,0,0,0" FontSize="11" Foreground="{StaticResource FgMutedBrush}" VerticalAlignment="Center"/>
                                                     </WrapPanel>
                                                 <TextBlock Text="{Binding StateDisplay}" Foreground="{Binding StateColor}" FontSize="11" Margin="0,5,0,5"/>
                                                 <TextBlock Text="{Binding Path, TargetNullValue=''}" FontFamily="{StaticResource MonoFont}" FontSize="10.5" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FgMutedBrush}" ToolTip="{Binding Path}"/>

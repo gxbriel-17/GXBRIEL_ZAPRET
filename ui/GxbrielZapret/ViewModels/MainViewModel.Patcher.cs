@@ -99,12 +99,14 @@ public sealed partial class MainViewModel
          RestoreComponentCommand, BrowseAntigravityCommand, LaunchAntigravityCommand, CancelPatcherCommand, ResetAntigravityRootCommand,
          SelectInstallationCommand, TerminateAntigravityProcessesCommand, RestartAntigravityCommand, ForceCloseAntigravityCommand,
          SavePatcherProxyCommand, TestPatcherProxyCommand, ClearPatcherProxyCommand, ScanLocalProxiesCommand,
-         ToggleBuiltinAntigravityCommand, CheckBuiltinAntigravityCommand, NextBuiltinAntigravityRouteCommand];
+         ToggleBuiltinAntigravityCommand, CheckBuiltinAntigravityCommand, NextBuiltinAntigravityRouteCommand,
+         RunAntigravityHealthCheckCommand, CopyAntigravityHealthReportCommand];
 
     private void InitializePatcherCommands()
     {
         InitializePatcherProxyCommands();
         InitializeBuiltinAntigravityCommands();
+        InitializeAntigravityHealthCommands();
         CheckPatcherStatusCommand = new RelayCommand(async _ => await RefreshPatcherStatusAsync(), _ => CanRunPatcher);
         PatchAllComponentsCommand = new RelayCommand(async _ => await PatchComponentAsync("All"), _ => CanRunPatcher && !_patcherSelectionRequired && PatcherComponents.Any(c => c.CanPatch));
         RestoreAllComponentsCommand = new RelayCommand(async _ => await RestoreComponentAsync("All"), _ => CanRunPatcher && !_patcherSelectionRequired && PatcherComponents.Any(c => c.CanRestore));

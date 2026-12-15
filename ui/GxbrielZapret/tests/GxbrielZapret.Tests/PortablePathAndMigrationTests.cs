@@ -10,20 +10,17 @@ public class PortablePathAndMigrationTests
     [Fact]
     public void AppManifest_RequestsAdministrator_OnExeLaunch()
     {
-        string manifestPath = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..", "..", "..", "..", "..",
-            "app.manifest"));
-        if (!File.Exists(manifestPath))
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        string? manifestPath = null;
+        while (directory is not null)
         {
-            manifestPath = Path.GetFullPath(Path.Combine(
-                AppContext.BaseDirectory,
-                "..", "..", "..", "..",
-                "app.manifest"));
+            string candidate = Path.Combine(directory.FullName, "app.manifest");
+            if (File.Exists(candidate)) { manifestPath = candidate; break; }
+            directory = directory.Parent;
         }
 
-        Assert.True(File.Exists(manifestPath), manifestPath);
-        string manifest = File.ReadAllText(manifestPath);
+        Assert.NotNull(manifestPath);
+        string manifest = File.ReadAllText(manifestPath!);
 
         Assert.Contains("requestedExecutionLevel", manifest);
         Assert.Contains("level=\"requireAdministrator\"", manifest);

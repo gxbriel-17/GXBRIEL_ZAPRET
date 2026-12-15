@@ -60,6 +60,30 @@ public sealed class AntigravityHubInstallerTests
         Assert.Equal(Source, patched.Replace(AntigravityHubInstaller.Guard, ""));
     }
 
+    [Fact]
+    public async Task RecheckAndRepairAppliesOnlyValidatedHubRuleAndVerifiesBackup()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-repair-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(directory, "resources", "app", "extensions", "agy", "vscode"));
+        string component = System.IO.Path.Combine(directory, "resources", "app", "extensions", "agy", "vscode", "extension.js");
+        System.IO.File.WriteAllText(component, Source, new UTF8Encoding(false));
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            var report = await AntigravityRepairService.RecheckAndRepairAsync(directory);
+            Assert.Equal(RepairOutcome.RepairedAndVerified, report.Outcome);
+            Assert.True(report.Status.VsCode.IsPatched);
+            Assert.True(report.Status.VsCode.HasBackup);
+            Assert.Contains("не проверены", report.Message);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
     [Theory]
     [InlineData("duplicate")]
     [InlineData("renamed")]
