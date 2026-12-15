@@ -54,10 +54,14 @@ internal static class AntigravityServerDiagnostic
         return best;
     }
 
-    internal static EligibilityEvidence ReadEvidence(string? appDataOverride = null, DateTime? utcNow = null)
+    internal static EligibilityEvidence ReadEvidence(
+        string? appDataOverride = null,
+        DateTime? utcNow = null,
+        string? localAppDataOverride = null,
+        string? userProfileOverride = null)
     {
         DateTime now = utcNow ?? DateTime.UtcNow;
-        string? file = FindFreshestLog(ResolveLogCandidates(appDataOverride));
+        string? file = FindFreshestLog(ResolveLogCandidates(appDataOverride, localAppDataOverride, userProfileOverride));
         if (file is null) return Classify(string.Empty, "Official client log", now, false);
         try
         {
@@ -73,7 +77,12 @@ internal static class AntigravityServerDiagnostic
         { return Classify(string.Empty, "Official client log unavailable", now, false); }
     }
 
-    internal static string Read(string? appDataOverride = null, DateTime? utcNow = null) => Describe(ReadEvidence(appDataOverride, utcNow));
+    internal static string Read(
+        string? appDataOverride = null,
+        DateTime? utcNow = null,
+        string? localAppDataOverride = null,
+        string? userProfileOverride = null) =>
+        Describe(ReadEvidence(appDataOverride, utcNow, localAppDataOverride, userProfileOverride));
 
     internal static string Describe(string text) => Describe(Classify(text, "Official client log", DateTime.UtcNow, true));
 

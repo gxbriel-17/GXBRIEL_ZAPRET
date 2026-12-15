@@ -97,7 +97,7 @@ public sealed class AntigravityEligibilityDiagnosticTests
             }
             File.SetLastWriteTimeUtc(path, now);
 
-            var evidence = AntigravityServerDiagnostic.ReadEvidence(root, now);
+            var evidence = AntigravityServerDiagnostic.ReadEvidence(root, now, root, root);
 
             Assert.Equal(EligibilityCategory.EligibilityUnknown, evidence.Category);
             Assert.Equal("NO_ELIGIBILITY_EVIDENCE", evidence.Code);
