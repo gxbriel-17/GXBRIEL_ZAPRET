@@ -60,13 +60,19 @@ internal static class ScreenshotHarness
             {
                 vm.IsSimpleMode = false;
                 vm.SetSimulatedStateForHarness(Services.Engine.EngineState.Stopped);
-                foreach (var size in new[] { (1280, 720), (880, 580), (1920, 1080) })
+                vm.SelectedTabIndex = 0;
+                await SettleAndSnap(window, Path.Combine(outDir, "review-advanced-stopped.png"));
+                vm.SetSimulatedStateForHarness(Services.Engine.EngineState.Running);
+                await SettleAndSnap(window, Path.Combine(outDir, "review-advanced-running.png"));
+                vm.SetSimulatedStateForHarness(Services.Engine.EngineState.Stopped);
+                foreach (var size in new[] { (1280, 720), (880, 560), (1920, 1080) })
                 {
                     window.Width = size.Item1;
                     window.Height = size.Item2;
                     foreach (int tab in new[] { 0, 1, 2, 3, 4, MainViewModel.PatcherTabIndex, MainViewModel.SettingsTabIndex })
                     {
                         vm.SelectedTabIndex = tab;
+                        if (tab == 4) window.DismissInAppToastForHarness();
                         await SettleAndSnap(window, Path.Combine(outDir, $"review-{tab}-{size.Item1}x{size.Item2}.png"));
                         if (tab == MainViewModel.SettingsTabIndex)
                         {
