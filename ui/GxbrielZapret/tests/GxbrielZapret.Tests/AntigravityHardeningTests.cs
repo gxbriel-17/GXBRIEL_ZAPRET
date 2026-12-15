@@ -68,6 +68,29 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
+    public void DoctorDoesNotPresentFirstCandidateBackupStateAsWholeInstallIntegrity()
+    {
+        var status = new AntigravityStatusResult
+        {
+            SelectionRequired = true,
+            Installations = ["C:\\Apps\\Antigravity", "D:\\Portable\\Antigravity"],
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Path = "C:\\Apps\\Antigravity\\language_server.exe",
+                State = "LegacyModified", HasBackup = true
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildPatchIntegrityStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("TARGET_SELECTION_REQUIRED", step.Code);
+        Assert.Contains("первого автоматически найденного каталога", step.Detail);
+        Assert.Contains("остальных установок", step.Detail);
+        Assert.Contains("Выберите целевую установку", step.NextAction);
+    }
+
+    [Fact]
     public async Task ProxyProbe_DistinguishesHttpSocks5AndNonProxyListeners_Gxb189()
     {
         // 1. Real loopback HTTP CONNECT listener

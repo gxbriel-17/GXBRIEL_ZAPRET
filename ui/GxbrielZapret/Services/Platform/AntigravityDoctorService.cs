@@ -123,6 +123,29 @@ public static class AntigravityDoctorService
         }
     }
 
+    internal static DoctorStepResult BuildPatchIntegrityStep(AntigravityStatusResult patchStatus, bool inspectionFailed = false)
+    {
+        if (inspectionFailed)
+            return new DoctorStepResult("Patch integrity", DoctorStepStatus.Warning, "PATCH_INTEGRITY_NOT_CHECKED",
+                "Состояние файлов и резервных копий неизвестно: проверка установки не завершилась.",
+                "Целостность резервных копий не подтверждена; используйте официальный установщик для восстановления.");
+
+        if (patchStatus.SelectionRequired)
+            return new DoctorStepResult("Patch integrity", DoctorStepStatus.Warning, "TARGET_SELECTION_REQUIRED",
+                "Показаны только компоненты первого автоматически найденного каталога; состояние остальных установок и их резервных копий не проверено.",
+                "Выберите целевую установку и повторите Health Check.");
+
+        return new DoctorStepResult(
+            "Patch integrity",
+            patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error")
+                ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
+            patchStatus.PatchAggregateState,
+            string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={(c.HasBackup ? "valid" : "none")}")),
+            patchStatus.Components.Any(c => c.CanRestore)
+                ? "Можно восстановить точную проверенную резервную копию соответствующего файла."
+                : "Целостность резервных копий не подтверждена; используйте официальный установщик для восстановления.");
+    }
+
     public static async Task<AntigravityDoctorReport> RunAsync(
         string? installationRoot = null,
         string? configuredProxy = null,
@@ -164,16 +187,7 @@ public static class AntigravityDoctorService
         }
 
         // 2. Patch integrity is a separate stage; local signatures never imply service access.
-        steps.Add(new DoctorStepResult(
-            "Patch integrity",
-            installationInspectionFailed || patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error")
-                ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
-            installationInspectionFailed ? "PATCH_INTEGRITY_NOT_CHECKED" : patchStatus.PatchAggregateState,
-            installationInspectionFailed ? "Состояние файлов и резервных копий неизвестно: проверка установки не завершилась." :
-                string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={(c.HasBackup ? "valid" : "none")}")),
-            !installationInspectionFailed && patchStatus.Components.Any(c => c.CanRestore)
-                ? "Можно восстановить точную проверенную резервную копию соответствующего файла."
-                : "Целостность резервных копий не подтверждена; используйте официальный установщик для восстановления."));
+        steps.Add(BuildPatchIntegrityStep(patchStatus, installationInspectionFailed));
 
         // 2. Running processes & proxy inheritance
         string proxyDiag = AntigravityProxyDiagnostic.Read();
