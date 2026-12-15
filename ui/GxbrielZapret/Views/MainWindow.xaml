@@ -359,11 +359,11 @@
                                 </Border>
                                 <Button Content="{loc:Loc 'Настроить сервисы'}" Command="{Binding OpenServiceSelectionCommand}" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Margin="0,0,0,10"
                                         Visibility="{Binding ShowServiceSetupButton, Converter={StaticResource BoolToVis}}"/>
-                                <!-- ================= TIER 1: MAIN STATUS (LEFT) + TELEGRAM (RIGHT) ================= -->
-                                <controls:ResponsiveColumnsPanel MinColumnWidth="390" Gap="14">
+                                <!-- A focused service overview: connection first, then its related Telegram controls. -->
+                                <controls:ResponsiveColumnsPanel MinColumnWidth="490" Gap="12">
 
                                     <!-- LEFT COLUMN: MAIN STATUS PANEL -->
-                                    <Border Grid.Column="0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" ClipToBounds="True" Visibility="{Binding HasSelectedServices, Converter={StaticResource BoolToVis}}">
+                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" ClipToBounds="True" Visibility="{Binding HasSelectedServices, Converter={StaticResource BoolToVis}}">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
@@ -593,7 +593,7 @@
                                     </Border>
 
                                     <!-- RIGHT COLUMN: TELEGRAM -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
+                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
                                         <StackPanel>
                                             <!-- Top Header & State Toggle -->
                                             <DockPanel>
@@ -703,10 +703,10 @@
                                     </Border>
                                 </controls:ResponsiveColumnsPanel>
 
-                                <controls:ResponsiveColumnsPanel x:Name="HomeTools" Margin="0,16,0,0" MinColumnWidth="310" Gap="14" Visibility="{Binding IsAdvancedMode, Converter={StaticResource BoolToVis}}">
+                                <controls:ResponsiveColumnsPanel x:Name="HomeTools" Margin="0,12,0,0" MinColumnWidth="490" Gap="12" Visibility="{Binding IsAdvancedMode, Converter={StaticResource BoolToVis}}">
 
                                     <!-- CARD 1: ТЕКУЩАЯ СТРАТЕГИЯ -->
-                                    <Border Grid.Column="0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <Grid>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -741,7 +741,7 @@
                                     </Border>
 
                                     <!-- CARD 2: ДОСТУПНОСТЬ СЕРВИСОВ -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Command="{Binding RunDiagnosticsCommand}" Style="{StaticResource GhostButton}"
@@ -816,7 +816,7 @@
                                     </Border>
 
                                     <!-- CARD 3: ЦЕЛЬ И АВТОПОДБОР -->
-                                    <Border Grid.Column="4" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="4" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="7,2" VerticalAlignment="Center">
@@ -900,8 +900,8 @@
                                     </Border>
                                 </controls:ResponsiveColumnsPanel>
 
-                                <!-- ================= TIER 3: WIDE MONOLITHIC PANEL (NETWORK HEALTH & TELEMETRY) ================= -->
-                                <Border Margin="0,10,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,14">
+                                <!-- Network context follows the actionable service and strategy controls. -->
+                                <Border Margin="0,8,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,12">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>

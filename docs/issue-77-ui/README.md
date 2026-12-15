@@ -13,6 +13,8 @@ The existing UI consists of the simple/advanced home, the 39-entry strategy cata
 | P1 | Tab entrance animation did not reset before repeated transitions | Reset opacity/translation then run a short ease-out fade and slide on every selection |
 | P1 | Strategy rows lacked a shared hover/selected treatment | Added restrained card rows, animated 1 px hover lift, and selected accent outline |
 | P1 | 760 px width clipped the strategy inspector | Set the minimum window width to 880 px and use that actual lower bound in screenshot review |
+| P1 | The home page read as several equally weighted dashboard tiles | Rebalanced the service overview into a clear connection/Telegram row, followed by strategy, reachability, and Auto Mode; the layout drops to one column when the window narrows |
+| P2 | Large work areas felt static while navigating between controls | Added a restrained 160–180 ms eased hover lift to interactive cards, alongside the existing button press and tab entrance transitions |
 | P2 | Old pink/near-black tokens and heavy shadow values diverged from graphite reference | Replaced shared palette with graphite surfaces and violet accent; softened shared shadows |
 
 ## Screenshots
@@ -24,7 +26,7 @@ Real WPF screenshots were rendered from the app using `Harness/ScreenshotHarness
 | Advanced home, 1280×720 | ![Before: advanced home](screenshots/before/home-advanced-1280x720.png) | ![After: advanced home](screenshots/after/home-advanced-1280x720.png) |
 | Strategies, 1280×720 | ![Before: strategies](screenshots/before/strategies-1280x720.png) | ![After: strategies](screenshots/after/strategies-1280x720.png) |
 
-Additional post-redesign captures include the display settings page at 1920×1080. The harness covers main tabs and settings sections at 880×560, 1280×720, and 1920×1080, plus simple-mode stopped/running states.
+The redesigned home at the other tested window sizes: [880×580](screenshots/after/home-advanced-880x580.png) and [1920×1080](screenshots/after/home-advanced-1920x1080.png). The screenshot harness renders the real WPF window at 880×580 (the OS enforces the app's 560 px minimum height plus non-client frame), 1280×720, and 1920×1080; it also captures main tabs, settings sections, and simple-mode stopped/running states.
 
 ## Verification
 
