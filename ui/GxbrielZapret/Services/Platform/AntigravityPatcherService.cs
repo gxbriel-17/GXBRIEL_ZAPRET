@@ -458,6 +458,10 @@ public static class AntigravityPatcherService
             return "NOT_REQUIRED";
         if (found.All(c => c.State is "NotRequired" or "PackedCompanion" || c.State == "Patched" && c.Key == "VsCode" && c.PatchRule == "hub-installer-1.11-v1"))
             return found.Any(c => c.State == "Patched") ? "LOCAL_RULES_VERIFIED" : "NOT_REQUIRED";
+        if (found.All(c => c.State is "NotRequired" or "PackedCompanion" ||
+            c.State == "Unpatched" && c.PatchRule == "eligibility-read-only-v1" ||
+            c.State == "PackedUnsupported" && c.AsarInspection is not null))
+            return "READ_ONLY_DIAGNOSTIC";
         bool legacyModified = found.Any(c => c.State is "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial" || c.State == "Patched" && !(c.Key == "VsCode" && c.PatchRule == "hub-installer-1.11-v1"));
         bool ambiguous = found.Any(c => c.State is "Unknown" or "PackedUnsupported" or "Error" or "Partial" or "Unpatched");
         if (ambiguous) return legacyModified ? "PARTIAL" : "UNKNOWN";

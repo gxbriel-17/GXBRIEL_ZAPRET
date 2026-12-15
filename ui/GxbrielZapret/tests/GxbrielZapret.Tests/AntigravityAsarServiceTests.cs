@@ -106,6 +106,7 @@ public sealed class AntigravityAsarServiceTests : IDisposable
         Assert.NotNull(result.Ide.AsarInspection);
         Assert.Equal("2.40.0", result.Ide.AsarInspection!.PackageVersion);
         Assert.False(result.Ide.CanPatch);
+        Assert.Equal("READ_ONLY_DIAGNOSTIC", result.PatchAggregateState);
         Assert.Equal(before, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
     }
 
