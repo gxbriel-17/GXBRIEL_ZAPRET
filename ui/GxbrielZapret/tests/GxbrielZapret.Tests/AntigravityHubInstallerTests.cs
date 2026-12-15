@@ -132,6 +132,36 @@ public sealed class AntigravityHubInstallerTests
     }
 
     [Fact]
+    public void RestoreCancellationWhileAnotherOperationOwnsTheLockPreservesTarget()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-lock-cancel-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+
+            using (AntigravityPatchEngine.AcquireOperationLock(path, default))
+            using (var cancellation = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+                Assert.ThrowsAny<System.OperationCanceledException>(() => AntigravityPatchEngine.Restore(path, "VsCode", cancellation.Token));
+
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+            Assert.Equal(Source, System.IO.File.ReadAllText(path));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public void InterruptedApplyAfterManifestCommitCanRetryWithoutDamagingInstall()
     {
         string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-interrupted-apply-" + Guid.NewGuid().ToString("N"));

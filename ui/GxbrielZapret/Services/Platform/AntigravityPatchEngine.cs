@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
@@ -15,6 +16,7 @@ internal sealed record AntigravityBackup(int Version, string Target, string Orig
 internal static class AntigravityPatchEngine
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly TimeSpan OperationLockTimeout = TimeSpan.FromSeconds(5);
 
     public static AntigravityPatchPlan Analyze(Stream stream, string component)
     {
@@ -100,6 +102,25 @@ internal static class AntigravityPatchEngine
     private static string Store(string path) => Path.Combine(AppPaths.AppDataRoot, "antigravity", "backups",
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))));
 
+    internal static FileStream AcquireOperationLock(string path, CancellationToken ct)
+    {
+        string directory = Store(Path.GetFullPath(path));
+        Directory.CreateDirectory(directory);
+        string lockPath = Path.Combine(directory, "operation.lock");
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+            {
+                if (elapsed.Elapsed >= OperationLockTimeout)
+                    throw new IOException("Другой экземпляр GXBRIEL изменяет этот компонент. Повторите операцию позже.", ex);
+                Thread.Sleep(25);
+            }
+        }
+    }
+
     internal static bool CanRestore(string path, string component)
     {
         try { return ReadBackup(path, component) is not null; }
@@ -120,8 +141,9 @@ internal static class AntigravityPatchEngine
     internal static void Apply(string path, string component, CancellationToken ct)
     {
         path = Path.GetFullPath(path);
-        RejectLink(path);
         if (component != "VsCode") throw new InvalidOperationException("Изменение Language Server, IDE и CLI отключено; доступны диагностика и безопасное восстановление.");
+        using var operationLock = AcquireOperationLock(path, ct);
+        RejectLink(path);
         string originalHash = Hash(path);
         AntigravityPatchPlan plan;
         using (var source = File.OpenRead(path)) plan = Analyze(source, component);
@@ -171,6 +193,8 @@ internal static class AntigravityPatchEngine
 
     internal static void Restore(string path, string component, CancellationToken ct)
     {
+        path = Path.GetFullPath(path);
+        using var operationLock = AcquireOperationLock(path, ct);
         RejectLink(path);
         var saved = ReadBackup(path, component) ?? throw new InvalidOperationException("Нет проверенной резервной копии для текущей версии. Откат старой версии запрещён.");
         string temporary = path + ".gx-" + Guid.NewGuid().ToString("N") + ".tmp";
