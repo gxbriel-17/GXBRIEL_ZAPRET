@@ -109,6 +109,23 @@ public sealed class AntigravityAsarServiceTests : IDisposable
         Assert.Equal(before, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
     }
 
+    [Fact]
+    public async Task Status_MalformedPackedArchive_ExplainsWhyInspectionFailed()
+    {
+        string root = Path.Combine(_root, "Antigravity");
+        string resources = Path.Combine(root, "resources");
+        Directory.CreateDirectory(resources);
+        File.WriteAllBytes(Path.Combine(root, "Antigravity.exe"), []);
+        File.WriteAllBytes(Path.Combine(resources, "app.asar"), new byte[16]);
+
+        AntigravityStatusResult result = await AntigravityPatcherService.GetStatusAsync(root: root);
+
+        Assert.Equal("PackedUnsupported", result.Ide.State);
+        Assert.Null(result.Ide.AsarInspection);
+        Assert.Contains("ASAR не удалось безопасно проверить", result.Ide.Details);
+        Assert.Contains(result.Logs, line => line.Contains("ASAR не удалось безопасно проверить", StringComparison.Ordinal));
+    }
+
     private string WriteFixture()
     {
         byte[] package = Encoding.UTF8.GetBytes("{\"name\":\"antigravity\",\"version\":\"2.40.0\"}");

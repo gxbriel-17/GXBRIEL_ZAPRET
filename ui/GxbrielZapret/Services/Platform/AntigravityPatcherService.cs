@@ -206,6 +206,7 @@ public static class AntigravityPatcherService
                         if (component.Key == "Ide" && Path.GetExtension(component.Path).Equals(".asar", StringComparison.OrdinalIgnoreCase))
                         {
                             component.State = "PackedUnsupported";
+                            string? inspectionFailure = null;
                             try
                             {
                                 string? executable = install is null ? null : new[] { "Antigravity.exe", "Antigravity IDE.exe" }
@@ -215,11 +216,12 @@ public static class AntigravityPatcherService
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or OverflowException)
                             {
-                                component.Details = "ASAR не удалось безопасно проверить: " + ex.Message;
-                                result.Logs.Add(component.Name + ": " + component.Details);
+                                inspectionFailure = "ASAR не удалось безопасно проверить: " + ex.Message;
+                                result.Logs.Add(component.Name + ": " + inspectionFailure);
                             }
                             component.Details = component.PatchReason;
                             if (component.AsarInspection is not null) component.Details += " " + component.AsarInspection.Summary;
+                            else if (inspectionFailure is not null) component.Details += " " + inspectionFailure;
                             component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
                             component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                             component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
