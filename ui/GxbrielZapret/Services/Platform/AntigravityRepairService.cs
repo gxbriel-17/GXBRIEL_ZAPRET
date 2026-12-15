@@ -93,11 +93,37 @@ public static class AntigravityRepairService
         }
 
         var restored = await AntigravityPatcherService.RestoreAsync("All", ct, installationRoot).ConfigureAwait(false);
+        if (!restored.Succeeded)
+        {
+            return new AntigravityRepairReport(RepairOutcome.Failed, restored, restored.Summary);
+        }
+
+        // RestoreAsync verifies each replaced file against the saved original hash. Run a fresh
+        // installation scan as a separate recovery-report stage so the report does not confuse
+        // per-file rollback success with whole-install compatibility or health.
+        AntigravityStatusResult postRestore;
+        try
+        {
+            postRestore = await AntigravityPatcherService.GetStatusAsync(ct, installationRoot).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            return new AntigravityRepairReport(RepairOutcome.Failed, restored,
+                $"Файлы восстановлены по SHA-256, но повторная проверка установки завершилась ошибкой: {ex.Message}");
+        }
+
+        if (!postRestore.Succeeded || postRestore.Components.Any(c => c.IsFound && c.State == "Error"))
+        {
+            return new AntigravityRepairReport(RepairOutcome.Failed, postRestore,
+                $"Файлы восстановлены по SHA-256, но повторная проверка установки не завершилась успешно: {postRestore.Summary}");
+        }
+
+        string componentStates = string.Join("; ", postRestore.Components.Where(c => c.IsFound)
+            .Select(c => $"{c.Name}: {c.State}"));
         return new AntigravityRepairReport(
-            restored.Succeeded ? RepairOutcome.RestoredExact : RepairOutcome.Failed,
-            restored,
-            restored.Succeeded
-                ? $"Исходные файлы восстановлены по резервной копии (изменено: {restored.ChangedCount})."
-                : restored.Summary);
+            RepairOutcome.RestoredExact,
+            postRestore,
+            $"Точная копия восстановлена с проверкой SHA-256 (изменено: {restored.ChangedCount}). Повторно проверены компоненты: {componentStates}. Общая совместимость установки этим не подтверждена.");
     }
 }

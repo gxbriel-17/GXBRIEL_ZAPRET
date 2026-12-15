@@ -511,6 +511,37 @@ public sealed class AntigravityHubInstallerTests
         }
     }
 
+    [Fact]
+    public async Task RestoreExactRunsFreshInstallationInspectionAndReportsItsScope()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-restore-report-" + Guid.NewGuid().ToString("N"));
+        string extensionDirectory = System.IO.Path.Combine(directory, "resources", "app", "extensions", "agy", "vscode");
+        System.IO.Directory.CreateDirectory(extensionDirectory);
+        string component = System.IO.Path.Combine(extensionDirectory, "extension.js");
+        System.IO.File.WriteAllText(component, Source, new UTF8Encoding(false));
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            var applied = await AntigravityPatcherService.PatchAsync("VsCode", root: directory);
+            Assert.True(applied.Succeeded, applied.Summary);
+            Assert.True(applied.VsCode.IsPatched);
+
+            var report = await AntigravityRepairService.RestoreExactAsync(directory);
+
+            Assert.Equal(RepairOutcome.RestoredExact, report.Outcome);
+            Assert.Equal("Unpatched", report.Status.VsCode.State);
+            Assert.Equal(Source, System.IO.File.ReadAllText(component));
+            Assert.Contains("Повторно проверены компоненты", report.Message);
+            Assert.Contains("Общая совместимость установки этим не подтверждена", report.Message);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
     [Theory]
     [InlineData("duplicate")]
     [InlineData("renamed")]
