@@ -62,3 +62,5 @@
 - Application version is recorded, but component-to-component release compatibility and official vendor signatures are not available for every discovered installation.
 - The requested AvenCores repository was unavailable, and its features must not be inferred from a similarly named mirror.
 - Network failure-injection coverage and recovery process-interruption tests remain narrower than the full matrix in GXB-194; the automated suite is deterministic and does not require Google credentials.
+- The PR CI validates the repository release workflow and the local test suite, but those passing gates do not prove every requested diagnostic matrix item. Specifically, TCP timeout, TLS failure, proxy reachable/API unreachable, component version mismatch, concurrent update during restore, interrupted atomic replace, and post-restore whole-install integrity need dedicated deterministic cases.
+- Current recovery tests prove exact backup hash rejection and a successful restore round trip. They do not inject I/O/replace failures or process interruption. Do not interpret the existing tests as proving crash-consistency for every filesystem failure.
