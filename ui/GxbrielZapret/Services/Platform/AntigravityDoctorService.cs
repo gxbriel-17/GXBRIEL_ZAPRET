@@ -80,7 +80,7 @@ public static class AntigravityDoctorService
 {
     internal static DoctorStepResult BuildInstallationStep(AntigravityStatusResult patchStatus)
     {
-        bool multiple = patchStatus.SelectionRequired || patchStatus.Installations.Count > 1;
+        bool multiple = patchStatus.SelectionRequired;
         string components = string.Join(", ", patchStatus.Components.Where(c => c.IsFound)
             .Select(c => c.Name + "=" + (c.Version ?? "unknown") + "/" + (c.Architecture ?? "unknown") + "/" + c.State));
         string detail = $"Версия приложения: {patchStatus.ApplicationVersion ?? "unknown"}; компоненты: {components}; " +

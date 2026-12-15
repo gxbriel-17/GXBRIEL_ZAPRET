@@ -37,6 +37,22 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
+    public void DoctorDoesNotAskForSelectionWhenTargetWasExplicitlyChosen()
+    {
+        var status = new AntigravityStatusResult
+        {
+            SelectionRequired = false,
+            Installations = ["C:\\Apps\\Antigravity", "D:\\Portable\\Antigravity"]
+        };
+
+        var step = AntigravityDoctorService.BuildInstallationStep(status);
+
+        Assert.Equal(DoctorStepStatus.Unverified, step.Status);
+        Assert.Equal("NOT_DETECTED", step.Code);
+        Assert.Empty(step.NextAction);
+    }
+
+    [Fact]
     public async Task ProxyProbe_DistinguishesHttpSocks5AndNonProxyListeners_Gxb189()
     {
         // 1. Real loopback HTTP CONNECT listener
