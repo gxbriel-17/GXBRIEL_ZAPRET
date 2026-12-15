@@ -90,6 +90,7 @@ public sealed class AntigravityStatusResult
     public string? ApplicationVersion { get; set; }
     public IReadOnlyList<string> Installations { get; set; } = [];
     public string PatchAggregateState { get; set; } = "UNKNOWN";
+    public string? ApplicationArchitecture { get; set; }
     public IReadOnlyList<AntigravityComponentStatus> Components => [LanguageServer, Ide, VsCode, Agy];
 }
 
@@ -138,6 +139,7 @@ public static class AntigravityPatcherService
                 {
                     string? appExe = new[] { "Antigravity.exe", "Antigravity IDE.exe" }.Select(n => Path.Combine(result.InstallationRoot, n)).FirstOrDefault(File.Exists);
                     result.ApplicationVersion = appExe is null ? null : ReadFileVersion(appExe);
+                    result.ApplicationArchitecture = appExe is null ? null : ReadPeArchitecture(appExe);
                 }
                 result.Agy.RequiredForIde = result.InstallationRoot is not null &&
                     File.Exists(Path.Combine(result.InstallationRoot, "resources/app/extensions/agy/vscode/extension.js"));
@@ -345,6 +347,11 @@ public static class AntigravityPatcherService
     private static string? ReadComponentArchitecture(string key, string path)
     {
         if (key is not ("LanguageServer" or "Agy")) return key is "Ide" or "VsCode" ? "JavaScript / bundle" : null;
+        return ReadPeArchitecture(path);
+    }
+
+    private static string ReadPeArchitecture(string path)
+    {
         try
         {
             using var stream = File.OpenRead(path);

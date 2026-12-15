@@ -80,11 +80,17 @@ public static class AntigravityDoctorService
     internal static DoctorStepResult BuildInstallationStep(AntigravityStatusResult patchStatus, bool inspectionFailed = false)
     {
         bool multiple = patchStatus.SelectionRequired;
+        var languageServer = patchStatus.LanguageServer;
+        bool architectureDiffers = patchStatus.ApplicationArchitecture is "x64" or "x86" or "ARM64" &&
+            languageServer.IsFound && languageServer.Architecture is "x64" or "x86" or "ARM64" &&
+            !string.Equals(patchStatus.ApplicationArchitecture, languageServer.Architecture, StringComparison.Ordinal);
         string components = string.Join(", ", patchStatus.Components.Where(c => c.IsFound)
             .Select(c => c.Name + "=" + (c.Version ?? "unknown") + "/" + (c.Architecture ?? "unknown") + "/" + c.State));
-        string detail = $"Версия приложения: {patchStatus.ApplicationVersion ?? "unknown"}; компоненты: {components}; " +
+        string detail = $"Версия приложения: {patchStatus.ApplicationVersion ?? "unknown"}; архитектура приложения: {patchStatus.ApplicationArchitecture ?? "unknown"}; компоненты: {components}; " +
             $"найдено компонентов: {patchStatus.Components.Count(c => c.IsFound)}; каталогов: {patchStatus.Installations.Count}. " +
             "Подтверждённой матрицы совместимости для этих выпусков нет.";
+        if (architectureDiffers)
+            detail += $" Архитектуры приложения ({patchStatus.ApplicationArchitecture}) и Language Server ({languageServer.Architecture}) различаются; влияние на совместимость не подтверждено.";
         if (multiple)
             detail += " Автоматически выбран первый каталог; результаты не относятся ко всем установкам и не подтверждают выбранную пользователем целевую установку.";
 
@@ -95,11 +101,11 @@ public static class AntigravityDoctorService
 
         return new DoctorStepResult(
             "Установка",
-            multiple || patchStatus.Components.Any(c => c.State is "Error" or "Unknown" or "PackedUnsupported")
+            multiple || architectureDiffers || patchStatus.Components.Any(c => c.State is "Error" or "Unknown" or "PackedUnsupported")
                 ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
-            multiple ? "MULTIPLE_INSTALLATIONS" : patchStatus.Components.Any(c => c.IsFound) ? "VERSION_MATRIX_NOT_VERIFIED" : "NOT_DETECTED",
+            multiple ? "MULTIPLE_INSTALLATIONS" : architectureDiffers ? "ARCHITECTURE_DIFFERENCE_UNVERIFIED" : patchStatus.Components.Any(c => c.IsFound) ? "VERSION_MATRIX_NOT_VERIFIED" : "NOT_DETECTED",
             detail,
-            multiple ? "Выберите конкретную установку и повторите Health Check." : "");
+            multiple ? "Выберите конкретную установку и повторите Health Check." : architectureDiffers ? "Проверьте поддерживаемую Google комбинацию сборок; переустановка из официального источника предпочтительна при сбоях." : "");
     }
 
     internal static DoctorStepResult BuildProcessStep(Func<IReadOnlyList<string>> readProcesses, string proxyDiagnostic)

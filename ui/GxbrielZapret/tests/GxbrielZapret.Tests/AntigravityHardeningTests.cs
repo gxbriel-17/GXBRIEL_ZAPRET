@@ -53,6 +53,31 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
+    public void DoctorReportsArchitectureDifferenceWithoutCallingItIncompatible()
+    {
+        var status = new AntigravityStatusResult
+        {
+            ApplicationVersion = "2.40.0.0",
+            ApplicationArchitecture = "x64",
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Name = "Antigravity · Language Server",
+                Path = "C:\\Apps\\Antigravity\\language_server.exe",
+                Version = "unknown", Architecture = "ARM64", State = "Unknown"
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildInstallationStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("ARCHITECTURE_DIFFERENCE_UNVERIFIED", step.Code);
+        Assert.Contains("x64", step.Detail);
+        Assert.Contains("ARM64", step.Detail);
+        Assert.Contains("влияние на совместимость не подтверждено", step.Detail);
+        Assert.DoesNotContain("несовместим", step.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void DoctorKeepsInstallationAndProcessInspectionFailuresExplicitAndIndependent()
     {
         var install = AntigravityDoctorService.BuildInstallationStep(new AntigravityStatusResult(), inspectionFailed: true);
