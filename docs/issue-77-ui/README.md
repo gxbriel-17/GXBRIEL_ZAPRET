@@ -32,8 +32,8 @@ The redesigned home at the other tested window sizes: [880×580](screenshots/aft
 
 - `dotnet build ui/GxbrielZapret/GxbrielZapret.csproj -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -p:PublishSingleFile=false -p:EnableCompressionInSingleFile=false -p:IncludeBlockcheck2Payload=false` — passed, no warnings or errors.
 - Filtered UI, recovery, service-selection, and reference-strategy tests — 61 passed.
-- Local full suite — 712 passed, 7 skipped, 2 failed: one test collided with the already-running app while reading its Discord list; the Blockcheck2 cache integration check could not find the installed runtime. A rerun with isolated app data is pending.
-- GitHub Actions Windows workflow on PR #78 — passed on the prior UI commit, including its autonomous full test suite and core-without-Blockcheck2 check. The latest UI polish commit is running through CI; release-only packaging/signing/publication steps are skipped for pull requests.
+- Local full suite — 712 passed, 7 skipped, 2 failed: one test initially collided with the already-running app while reading its Discord list; the Blockcheck2 cache integration check could not find the installed runtime. Re-running the affected Antigravity routing tests with isolated app data passed 4/4.
+- GitHub Actions Windows workflow on PR #78 — passed on the latest UI commit, including its autonomous full test suite and core-without-Blockcheck2 check. Release-only packaging/signing/publication steps are skipped for pull requests.
 - `git diff --check` — passed.
 
 ## Design system

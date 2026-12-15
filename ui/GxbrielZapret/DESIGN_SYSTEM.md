@@ -22,11 +22,11 @@ Typography uses bundled Hanken Grotesk for interface text, Space Grotesk for hea
 ## Components and behavior
 
 - `PrimaryButton`, `SecondaryButton`, `GhostButton`, and destructive controls express action importance; preserve their commands and enabled state.
-- `Card` and `CardInteractive` use a neutral fill and a one-pixel border. Avoid decorative glow and large shadows.
+- `Card` and `CardInteractive` use a neutral fill and a one-pixel border. Interactive cards lift by two device-independent pixels over 160–180 ms with an ease-out curve; keep this motion subtle and avoid decorative glow or large shadows.
 - Shared `TextBox`, `NavButton`, list, checkbox, and tab styles provide consistent focus and hover states.
 - Green, amber, red, and service-brand colors may be used for genuine state or service identification, never as invented live metrics.
 - Keep the title bar and navigation available while page content scrolls. Use local `ScrollViewer`s for long pages and lists.
-- The shell supports a 760 × 560 minimum client window. Layout uses device-independent units, `UseLayoutRounding`, and the existing DPI-aware manifest and scale setting.
+- The shell enforces an 880 px minimum width and 560 px minimum height. Responsive panels flow to one column as needed, and a lone final panel fills its row; long pages use local scrolling. Layout uses device-independent units, `UseLayoutRounding`, and the existing DPI-aware manifest and scale setting.
 - Keep navigation commands, tab ordering, bindings, view-model state, and runtime operations unchanged during visual work.
 
 ## Screen inventory and audit priorities
