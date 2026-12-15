@@ -97,6 +97,9 @@ public sealed class AntigravityStatusResult
 public static class AntigravityPatcherService
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
+    internal static bool RequiresExplicitRestoreTarget(string target, bool selectionRequired) =>
+        target == "All" && selectionRequired;
+
     public static Task<AntigravityStatusResult> GetStatusAsync(CancellationToken ct = default, string? root = null) => ExecuteAsync("Status", "All", root, ct);
     public static async Task<AntigravityStatusResult> PatchAsync(string target = "All", CancellationToken ct = default, string? root = null)
     {
@@ -168,6 +171,12 @@ public static class AntigravityPatcherService
                 }
                 bool failed = false;
                 int matched = 0;
+                bool ambiguousBulkRestore = action == "Restore" && RequiresExplicitRestoreTarget(target, result.SelectionRequired);
+                if (ambiguousBulkRestore)
+                {
+                    failed = true;
+                    result.Logs.Add("Restore All остановлен: найдено несколько установок; выберите конкретный каталог. Файлы не изменены.");
+                }
                 foreach (var component in result.Components)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -200,7 +209,7 @@ public static class AntigravityPatcherService
                             component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                             component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
                             result.Logs.Add(component.Name + ": " + component.Details);
-                            bool canOperate = selected && (!result.SelectionRequired || target == "Agy" && component.IsStandaloneCli);
+                            bool canOperate = selected && !ambiguousBulkRestore && (!result.SelectionRequired || target == "Agy" && component.IsStandaloneCli);
                             if (action == "Restore" && canOperate)
                             {
                                 if (component.HasBackup)
@@ -239,6 +248,7 @@ public static class AntigravityPatcherService
                         component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                         component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
                         if (component.IsPatched && !component.HasBackup) component.Details += " Нет проверенной копии GX для отката.";
+                        if (ambiguousBulkRestore) continue;
                         if (action == "Status" || !selected || result.SelectionRequired && !(target == "Agy" && component.IsStandaloneCli)) continue;
                         if (action == "Restore" && target == "All" && !component.HasBackup)
                         {

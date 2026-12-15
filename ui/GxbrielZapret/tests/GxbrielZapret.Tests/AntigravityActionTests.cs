@@ -67,6 +67,15 @@ public sealed class AntigravityActionTests : IDisposable
     }
 
     [Fact]
+    public void RestoreAllRequiresAnExplicitInstallationWhenDiscoveryIsAmbiguous()
+    {
+        Assert.True(AntigravityPatcherService.RequiresExplicitRestoreTarget("All", selectionRequired: true));
+        Assert.False(AntigravityPatcherService.RequiresExplicitRestoreTarget("All", selectionRequired: false));
+        Assert.False(AntigravityPatcherService.RequiresExplicitRestoreTarget("Agy", selectionRequired: true));
+        Assert.False(AntigravityPatcherService.RequiresExplicitRestoreTarget("VsCode", selectionRequired: true));
+    }
+
+    [Fact]
     public void AlreadyPatchedAndNoBackupClearlyExplainsWhyBothActionsAreUnavailable()
     {
         var component = new AntigravityComponentStatus { State = "Patched", Path = Write("main.js") };
