@@ -225,6 +225,11 @@ public static class AntigravityPatcherService
                                     matched++;
                                     result.Logs.Add(component.Name + ": нет проверенной копии; app.asar не изменён.");
                                 }
+                                else if (target == "All")
+                                {
+                                    failed = true;
+                                    result.Logs.Add(component.Name + ": app.asar не анализировался и проверенной копии нет; полнота Restore All не подтверждена.");
+                                }
                             }
                             else if (action != "Status" && target == component.Key) { failed = true; matched++; }
                             continue;
@@ -243,10 +248,10 @@ public static class AntigravityPatcherService
                                 result.Logs.Add(component.Name + ": текущий файл совпадает с OriginalHash в manifest; файл не изменён.");
                                 continue;
                             }
-                            if (component.State is "Patched" or "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial")
+                            if (component.State is "Patched" or "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial" or "Unknown" or "Error" or "PackedUnsupported")
                             {
                                 failed = true;
-                                result.Logs.Add(component.Name + ": обнаружено изменение без проверенной резервной копии; восстановление неполное.");
+                                result.Logs.Add(component.Name + ": состояние изменено или не удалось проверить без валидной резервной копии; полнота восстановления не подтверждена.");
                             }
                             continue;
                         }
@@ -294,8 +299,8 @@ public static class AntigravityPatcherService
                 result.PatchAggregateState = ComputeAggregateState(result.Components);
                 result.Succeeded = !failed && (action == "Status" || matched > 0);
                 result.Summary = action == "Status" ? $"Найдено компонентов: {result.Components.Count(c => c.IsFound)} [{result.PatchAggregateState}]. Ответ модели не проверен." :
-                    matched == 0 ? "Подходящих компонентов не найдено. Файлы не изменены." :
                     failed ? $"Операция выполнена не полностью [{result.PatchAggregateState}]. Изменено файлов: {result.ChangedCount}. Подробности в журнале." :
+                    matched == 0 ? "Подходящих компонентов не найдено. Файлы не изменены." :
                     $"Проверено компонентов: {matched} [{result.PatchAggregateState}]. Изменено файлов: {result.ChangedCount}. Ответ модели не проверен.";
                 result.Summary += " " + result.ProxyDiagnostic;
                 if (result.InstallationRoot is not null) result.Summary += " Проверяется установка: " + result.InstallationRoot + ".";

@@ -322,6 +322,27 @@ public sealed class AntigravityActionTests : IDisposable
     }
 
     [Fact]
+    public async Task RestoreAllDoesNotClaimSuccessWhenPackedAsarHasNoVerifiedBackup()
+    {
+        string installRoot = Path.Combine(_root, "packed-no-backup-install");
+        Directory.CreateDirectory(installRoot);
+        File.WriteAllText(Path.Combine(installRoot, "Antigravity.exe"), "fixture");
+        string path = Write("packed-no-backup-install/resources/app.asar");
+        byte[] contents = "uninspected-asar-fixture"u8.ToArray();
+        File.WriteAllBytes(path, contents);
+        string originalHash = Convert.ToHexString(SHA256.HashData(contents));
+
+        var restored = await AntigravityPatcherService.RestoreAsync(root: installRoot);
+
+        Assert.False(restored.Succeeded);
+        Assert.Equal(0, restored.ChangedCount);
+        Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+        Assert.Contains("Операция выполнена не полностью", restored.Summary);
+        Assert.Contains(restored.Logs, line => line.Contains("полнота Restore All не подтверждена", StringComparison.Ordinal));
+        Assert.Equal("PackedUnsupported", restored.Ide.State);
+    }
+
+    [Fact]
     public void HubInstallerExtensionSelectsGeminiBinAgyEvenIfOtherCliExistsFirst()
     {
         string ideRoot = Path.Combine(_root, "ide-with-cli");

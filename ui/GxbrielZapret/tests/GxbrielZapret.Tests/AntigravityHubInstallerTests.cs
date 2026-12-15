@@ -133,6 +133,42 @@ public sealed class AntigravityHubInstallerTests
         }
     }
 
+    [Fact]
+    public async Task RestoreAllReportsPartialWhenAnUnknownComponentHasNoVerifiedBackup()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-restore-all-unknown-component-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string extension = System.IO.Path.Combine(directory, "extension.js");
+        string languageServer = System.IO.Path.Combine(directory, "language_server.exe");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            System.IO.File.WriteAllText(extension, Source, new UTF8Encoding(false));
+            string originalHash = AntigravityPatchEngine.Hash(extension);
+            AntigravityPatchEngine.Apply(extension, "VsCode", default);
+            System.IO.File.Copy(typeof(AntigravityHubInstallerTests).Assembly.Location, languageServer);
+
+            var before = await AntigravityPatcherService.GetStatusAsync(root: directory);
+            Assert.Equal("Unknown", before.LanguageServer.State);
+            Assert.True(before.VsCode.CanRestore);
+
+            var restored = await AntigravityPatcherService.RestoreAsync(root: directory);
+
+            Assert.False(restored.Succeeded);
+            Assert.Equal(1, restored.ChangedCount);
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(extension));
+            Assert.Equal("Unknown", restored.LanguageServer.State);
+            Assert.Contains(restored.Logs, line => line.Contains("полнота восстановления не подтверждена", StringComparison.Ordinal));
+            Assert.Contains("не полностью", restored.Summary);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
     [Theory]
     [InlineData("malformed-json")]
     [InlineData("oversized-manifest")]
