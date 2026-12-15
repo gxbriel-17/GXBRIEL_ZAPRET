@@ -102,11 +102,14 @@ internal static class AntigravityPatchEngine
     private static string Store(string path) => Path.Combine(AppPaths.AppDataRoot, "antigravity", "backups",
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))));
 
+    internal static string GetOperationLockPath(string path) =>
+        Path.Combine(Store(Path.GetFullPath(path)), "operation.lock");
+
     internal static FileStream AcquireOperationLock(string path, CancellationToken ct)
     {
-        string directory = Store(Path.GetFullPath(path));
+        string lockPath = GetOperationLockPath(path);
+        string directory = Path.GetDirectoryName(lockPath)!;
         Directory.CreateDirectory(directory);
-        string lockPath = Path.Combine(directory, "operation.lock");
         var elapsed = Stopwatch.StartNew();
         while (true)
         {

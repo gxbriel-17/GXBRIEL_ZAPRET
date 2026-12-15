@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -156,6 +157,65 @@ public sealed class AntigravityHubInstallerTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task OperationLockSerializesAgainstAnotherProcessAndReleasesAfterExit()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-process-lock-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        Process? child = null;
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+
+            string powershell = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe");
+            Assert.True(System.IO.File.Exists(powershell), "Windows PowerShell is required for the cross-process lock test.");
+            var start = new ProcessStartInfo(powershell)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-NonInteractive");
+            start.ArgumentList.Add("-Command");
+            start.ArgumentList.Add("$s=[System.IO.File]::Open($env:GXBRIEL_OPERATION_LOCK_PATH,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None); [Console]::Out.WriteLine('LOCKED'); [Console]::Out.Flush(); Start-Sleep -Seconds 30; $s.Dispose()");
+            start.Environment["GXBRIEL_OPERATION_LOCK_PATH"] = AntigravityPatchEngine.GetOperationLockPath(path);
+            child = Process.Start(start) ?? throw new InvalidOperationException("Could not start lock-holder process.");
+
+            string? ready = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            Assert.Equal("LOCKED", ready);
+            using (var cancellation = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+                Assert.ThrowsAny<System.OperationCanceledException>(() => AntigravityPatchEngine.AcquireOperationLock(path, cancellation.Token));
+
+            child.Kill(entireProcessTree: true);
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            using (AntigravityPatchEngine.AcquireOperationLock(path, default)) { }
+
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+            Assert.Equal(Source, System.IO.File.ReadAllText(path));
+        }
+        finally
+        {
+            if (child is { HasExited: false })
+            {
+                child.Kill(entireProcessTree: true);
+                await child.WaitForExitAsync();
+            }
+            child?.Dispose();
             Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
             System.IO.Directory.Delete(directory, true);
         }
