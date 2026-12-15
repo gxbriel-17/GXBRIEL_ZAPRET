@@ -1,6 +1,7 @@
 # Antigravity Health Check: source audit and implementation decisions
 
-**Reviewed:** 2026-12-15`n**Scope:** source and test trees reachable from each named repository's current public default branch. This is a source review, not a runtime acceptance test. No competitor code was copied.
+**Reviewed:** 2026-12-15
+**Scope:** source and test trees reachable from each named repository's current public default branch. This is a source review, not a runtime acceptance test. No competitor code was copied.
 
 ## Findings at a glance
 
@@ -61,6 +62,6 @@
 - The direct probe does not prove which route the Antigravity process uses. The WinINET setting is informational; VPN/PAC/WinHTTP and all per-machine/effective routing cases are not fully validated.
 - Application version is recorded, but component-to-component release compatibility and official vendor signatures are not available for every discovered installation.
 - The requested AvenCores repository was unavailable, and its features must not be inferred from a similarly named mirror.
-- Network failure-injection coverage and recovery process-interruption tests remain narrower than the full matrix in GXB-194; the automated suite is deterministic and does not require Google credentials.
-- The PR CI validates the repository release workflow and the local test suite, but those passing gates do not prove every requested diagnostic matrix item. Specifically, TCP timeout, TLS failure, proxy reachable/API unreachable, component version mismatch, concurrent update during restore, interrupted atomic replace, and post-restore whole-install integrity need dedicated deterministic cases.
-- Current recovery tests prove exact backup hash rejection and a successful restore round trip. They do not inject I/O/replace failures or process interruption. Do not interpret the existing tests as proving crash-consistency for every filesystem failure.
+- Deterministic tests cover independent address-family outcomes, injected TCP/TLS/HTTP failures, cancellation, stale log evidence, backup hash rejection, restore cancellation and target updates. They do not exercise real external Google access or require Google credentials.
+- The PR CI validates the repository release workflow and test suite, but those passing gates do not prove every requested diagnostic matrix item. A real proxy-reachable/API-unreachable integration case, component version mismatch behavior, injected atomic-replace failure/process interruption, and post-restore whole-install integrity still need dedicated deterministic cases.
+- Current recovery tests prove exact backup hash rejection, a successful restore round trip, cancellation before replacement, and rejection when the vendor target changes. They do not inject I/O/replace failures or process interruption. Do not interpret the existing tests as proving crash-consistency for every filesystem failure.
