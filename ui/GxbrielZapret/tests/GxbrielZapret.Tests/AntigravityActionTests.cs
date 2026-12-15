@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -38,6 +39,70 @@ public sealed class AntigravityActionTests : IDisposable
         Assert.Contains(30, tree);
         Assert.DoesNotContain(40, tree);
         Assert.DoesNotContain(50, tree);
+    }
+
+    [Fact]
+    public async Task ForceCloseStopsSelectedInstallParentAndHelperButLeavesOtherInstallRunning()
+    {
+        string testOutput = AppContext.BaseDirectory;
+        string configuration = new DirectoryInfo(testOutput).Parent!.Name;
+        string testsDirectory = new DirectoryInfo(testOutput).Parent!.Parent!.Parent!.Parent!.FullName;
+        string workerDir = Path.Combine(testsDirectory, "AntigravityCrashWorker", "bin", configuration, "net10.0-windows", "win-x64");
+        string workerExe = Path.Combine(workerDir, "GxbrielZapret.CrashWorker.exe");
+        Assert.True(File.Exists(workerExe), $"Crash worker was not built: {workerExe}");
+
+        string install = Path.Combine(_root, "selected-install");
+        string otherInstall = Path.Combine(_root, "other-install");
+        Directory.CreateDirectory(install);
+        Directory.CreateDirectory(otherInstall);
+        CopyWorkerAs(workerDir, install, "Antigravity");
+        CopyWorkerAs(workerDir, install, "helper");
+        CopyWorkerAs(workerDir, otherInstall, "language_server");
+
+        using var parent = Process.Start(WorkerStart(Path.Combine(install, "Antigravity.exe"), "process-tree",
+            Path.Combine(install, "helper.exe"), Path.Combine(_root, "child.pid")))
+            ?? throw new InvalidOperationException("Could not start fixture install process.");
+        using var unrelated = Process.Start(WorkerStart(Path.Combine(otherInstall, "language_server.exe"), "wait"))
+            ?? throw new InvalidOperationException("Could not start unrelated fixture process.");
+        try
+        {
+            string marker = Path.Combine(_root, "child.pid");
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!File.Exists(marker) && !parent.HasExited) await Task.Delay(25, deadline.Token);
+            Assert.True(File.Exists(marker), $"The fixture parent did not start its helper (exited={parent.HasExited}, code={(parent.HasExited ? parent.ExitCode : -1)}; helperExists={File.Exists(Path.Combine(install, "helper.exe"))}).");
+            int childPid = int.Parse(File.ReadAllText(marker), System.Globalization.CultureInfo.InvariantCulture);
+            using var child = Process.GetProcessById(childPid);
+            Assert.Equal(Path.Combine(install, "helper.exe"), child.MainModule!.FileName);
+
+            var remaining = await AntigravityProcesses.TerminateAsync(install, deadline.Token);
+
+            Assert.Empty(remaining);
+            await parent.WaitForExitAsync(deadline.Token);
+            await child.WaitForExitAsync(deadline.Token);
+            Assert.False(unrelated.HasExited);
+        }
+        finally
+        {
+            if (!parent.HasExited) parent.Kill(entireProcessTree: true);
+            if (!unrelated.HasExited) unrelated.Kill(entireProcessTree: true);
+        }
+    }
+
+    private static void CopyWorkerAs(string sourceDirectory, string destinationDirectory, string baseName)
+    {
+        string appHost = Path.Combine(sourceDirectory, "GxbrielZapret.CrashWorker.exe");
+        File.Copy(appHost, Path.Combine(destinationDirectory, baseName + ".exe"), overwrite: true);
+        foreach (string source in Directory.EnumerateFiles(sourceDirectory))
+        {
+            File.Copy(source, Path.Combine(destinationDirectory, Path.GetFileName(source)), overwrite: true);
+        }
+    }
+
+    private static ProcessStartInfo WorkerStart(string path, params string[] args)
+    {
+        var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string arg in args) start.ArgumentList.Add(arg);
+        return start;
     }
     [Theory]
     [InlineData(false)]
