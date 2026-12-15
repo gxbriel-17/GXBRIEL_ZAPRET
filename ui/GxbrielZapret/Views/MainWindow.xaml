@@ -2318,7 +2318,7 @@
                                                     </WrapPanel>
                                                 <TextBlock Text="{Binding StateDisplay}" Foreground="{Binding StateColor}" FontSize="11" Margin="0,5,0,5"/>
                                                 <TextBlock Text="{Binding Path, TargetNullValue=''}" FontFamily="{StaticResource MonoFont}" FontSize="10.5" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FgMutedBrush}" ToolTip="{Binding Path}"/>
-                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{StaticResource FgMutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                                <TextBlock Text="{Binding Details}" ToolTip="{Binding AsarInspection.Summary}" FontSize="11" Foreground="{StaticResource FgMutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                                 <TextBlock Text="{Binding ActionExplanation}" FontSize="11" Foreground="{StaticResource FgMutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Vertical" Margin="14,0,0,0" VerticalAlignment="Center">

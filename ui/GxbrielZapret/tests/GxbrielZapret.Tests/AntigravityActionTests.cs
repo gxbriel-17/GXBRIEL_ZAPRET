@@ -21,6 +21,24 @@ public sealed class AntigravityActionTests : IDisposable
         Write("second-app/Antigravity.exe");
         Assert.True(AntigravityDiscovery.RequiresSelection([app, ide, Path.Combine(_root, "second-app")]));
     }
+
+    [Fact]
+    public void ProcessCloseTreeIncludesOnlyDescendantsOfTheSelectedInstallationProcesses()
+    {
+        var parentByPid = new Dictionary<int, int>
+        {
+            [20] = 10, [30] = 20, // selected Electron process and its helper
+            [40] = 80,           // unrelated application
+            [50] = 99            // unrelated process tree
+        };
+
+        var tree = AntigravityProcesses.GetDescendantPids([10], parentByPid);
+
+        Assert.Contains(20, tree);
+        Assert.Contains(30, tree);
+        Assert.DoesNotContain(40, tree);
+        Assert.DoesNotContain(50, tree);
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

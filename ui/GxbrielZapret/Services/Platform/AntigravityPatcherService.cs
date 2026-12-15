@@ -41,7 +41,7 @@ public sealed class AntigravityComponentStatus
         "Patched" or "LegacyModified" => "Обнаружено изменение старым патчером. Оно не подтверждает доступ и не будет повторно применено.",
         "Unknown" => "Версия не поддерживается: запись запрещена до проверки сигнатуры.",
         "ExternalPatch" or "ExternalPartial" => "Обнаружен другой способ патча. Накладывать патч GX поверх него нельзя.",
-        "PackedUnsupported" when AsarInspection is not null => $"Интерфейс упакован в app.asar ({AsarInspection.PackageVersion ?? "версия не определена"}). ASAR проверен только для чтения: integrity {AsarInspection.IntegrityVerifiedCount}/{AsarInspection.FileCount}, ошибок {AsarInspection.IntegrityFailureCount}, пропусков {AsarInspection.IntegritySkippedCount}; Electron fuses: embedded integrity — {AsarInspection.EmbeddedIntegrityFuse}, only-load-ASAR — {AsarInspection.OnlyLoadAppFromAsarFuse}. Изменение app.asar не поддерживается. Проверка ASAR не подтверждает доступ аккаунта или ответ модели.",
+        "PackedUnsupported" when AsarInspection is not null => "Интерфейс упакован в app.asar; совместимое локальное изменение для этой версии не подтверждено. ASAR проверен только для чтения. Проверка не подтверждает доступ аккаунта или ответ модели.",
         "PackedUnsupported" => "Интерфейс упакован в app.asar. Совместимый патч интерфейса для этой сборки отсутствует. Патч Language Server не подтверждает доступность аккаунта в регионе.",
         "PackedCompanion" => "Для распознанной схемы правило применяется к Language Server. Архив app.asar отдельно не изменяется. Вход и ответ модели не проверены.",
         "Error" => "Проверка завершилась ошибкой. Повторите её перед изменением файлов.",
@@ -219,9 +219,9 @@ public static class AntigravityPatcherService
                                 inspectionFailure = "ASAR не удалось безопасно проверить: " + ex.Message;
                                 result.Logs.Add(component.Name + ": " + inspectionFailure);
                             }
-                            component.Details = component.PatchReason;
-                            if (component.AsarInspection is not null) component.Details += " " + component.AsarInspection.Summary;
-                            else if (inspectionFailure is not null) component.Details += " " + inspectionFailure;
+                            component.Details = component.AsarInspection?.DisplaySummary ?? component.PatchReason;
+                            if (component.AsarInspection is null && inspectionFailure is not null)
+                                component.Details += " " + inspectionFailure;
                             component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
                             component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                             component.HasBackup = component.BackupState == AntigravityBackupState.Valid;

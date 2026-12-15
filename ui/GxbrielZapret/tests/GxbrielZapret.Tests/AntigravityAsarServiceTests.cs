@@ -72,6 +72,16 @@ public sealed class AntigravityAsarServiceTests : IDisposable
     }
 
     [Fact]
+    public void Inspect_RejectsExcessiveDirectoryDepth()
+    {
+        string nested = "{\"files\":{\"leaf\":{\"size\":0,\"offset\":\"0\"}}}";
+        for (int i = 0; i < 140; i++) nested = "{\"files\":{\"d\":" + nested + "}}";
+        string path = WriteArchive("{\"files\":{\"root\":" + nested + "}}", []);
+
+        Assert.Throws<InvalidDataException>(() => AntigravityAsarService.Inspect(path));
+    }
+
+    [Fact]
     public void Inspect_InstalledAntigravity240_WhenExplicitlyRequested()
     {
         string? path = Environment.GetEnvironmentVariable("GXBRIEL_ANTIGRAVITY_ASAR");
@@ -105,6 +115,8 @@ public sealed class AntigravityAsarServiceTests : IDisposable
         Assert.Equal("PackedUnsupported", result.Ide.State);
         Assert.NotNull(result.Ide.AsarInspection);
         Assert.Equal("2.40.0", result.Ide.AsarInspection!.PackageVersion);
+        Assert.Contains("целостность 1197/1197", result.Ide.Details, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(result.Ide.AsarInspection.Sha256, result.Ide.Details, StringComparison.Ordinal);
         Assert.False(result.Ide.CanPatch);
         Assert.Equal("READ_ONLY_DIAGNOSTIC", result.PatchAggregateState);
         Assert.Equal(before, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));

@@ -24,6 +24,10 @@ public sealed record AntigravityAsarInspection(
     string OnlyLoadAppFromAsarFuse,
     string Summary)
 {
+    public string DisplaySummary =>
+        $"ASAR v{PackageVersion ?? "?"}: целостность {IntegrityVerifiedCount}/{FileCount}, ошибок {IntegrityFailureCount}, пропусков {IntegritySkippedCount}. " +
+        $"Electron fuses: embedded integrity — {EmbeddedIntegrityFuse}, only-ASAR — {OnlyLoadAppFromAsarFuse}.";
+
     public bool AllFileIntegrityVerified => FileCount > 0 &&
         IntegrityMetadataCount == FileCount && IntegrityVerifiedCount == FileCount &&
         IntegrityFailureCount == 0 && IntegritySkippedCount == 0;
@@ -33,6 +37,7 @@ public static class AntigravityAsarService
 {
     private const int MaxHeaderBytes = 64 * 1024 * 1024;
     private const int MaxFileCount = 200_000;
+    private const int MaxDirectoryDepth = 128;
     private const long MaxTotalIntegrityBytes = 1024L * 1024 * 1024;
 
     private sealed record Entry(string Path, long Size, long Offset, bool Unpacked, JsonElement Integrity, bool HasIntegrity);
@@ -59,14 +64,15 @@ public static class AntigravityAsarService
         if (payloadSize != headerPickleSize - 4 || jsonSize > payloadSize - 4 || jsonSize > int.MaxValue)
             throw new InvalidDataException("ASAR pickle заголовка некорректен.");
         ReadOnlySpan<byte> jsonBytes = pickle.AsSpan(8, (int)jsonSize);
-        using JsonDocument document = JsonDocument.Parse(jsonBytes.ToArray());
+        using JsonDocument document = JsonDocument.Parse(jsonBytes.ToArray(),
+            new JsonDocumentOptions { MaxDepth = MaxDirectoryDepth * 4 });
         JsonElement root = document.RootElement;
         if (!root.TryGetProperty("files", out JsonElement files) || files.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("В ASAR отсутствует корневой каталог files.");
 
         long dataOffset = checked(8L + headerPickleSize);
         var entries = new List<Entry>();
-        ReadDirectory(files, "", entries, MaxFileCount);
+        ReadDirectory(files, "", entries, MaxFileCount, 0);
         string unpackedRoot = fullPath + ".unpacked";
         int unpackedCount = 0, metadataCount = 0, verifiedCount = 0, failures = 0, skipped = 0;
         long bytesToVerify = 0;
@@ -149,8 +155,9 @@ public static class AntigravityAsarService
         };
     }
 
-    private static void ReadDirectory(JsonElement directory, string parent, List<Entry> entries, int maxFiles)
+    private static void ReadDirectory(JsonElement directory, string parent, List<Entry> entries, int maxFiles, int depth)
     {
+        if (depth > MaxDirectoryDepth) throw new InvalidDataException("Глубина каталогов ASAR превышает безопасный предел.");
         foreach (JsonProperty property in directory.EnumerateObject())
         {
             string name = property.Name;
@@ -164,7 +171,7 @@ public static class AntigravityAsarService
             if (value.TryGetProperty("files", out JsonElement children))
             {
                 if (children.ValueKind != JsonValueKind.Object) throw new InvalidDataException("ASAR directory имеет неверный формат.");
-                ReadDirectory(children, relative, entries, maxFiles);
+                ReadDirectory(children, relative, entries, maxFiles, depth + 1);
                 continue;
             }
             if (entries.Count >= maxFiles) throw new InvalidDataException("ASAR содержит слишком много файлов.");
@@ -248,7 +255,7 @@ public static class AntigravityAsarService
     {
         if (!files.TryGetProperty("package.json", out JsonElement package)) return null;
         var entries = new List<Entry>();
-        ReadDirectory(files, "", entries, MaxFileCount);
+        ReadDirectory(files, "", entries, MaxFileCount, 0);
         Entry? entry = entries.FirstOrDefault(e => e.Path == "package.json");
         if (entry is null || entry.Size is < 1 or > 1024 * 1024) return null;
         using Stream source = entry.Unpacked ? OpenUnpacked(unpackedRoot, entry.Path) : OpenPackedSlice(archive, dataOffset, archiveLength, entry);
