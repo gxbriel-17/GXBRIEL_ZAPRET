@@ -93,7 +93,7 @@ public sealed class AntigravityHardeningTests
     [Fact]
     public void WindowsProxySnapshotReportsPacAndWinHttpWithoutClaimingEffectiveRoute()
     {
-        var step = AntigravityDoctorService.BuildWindowsProxyStep(
+        var step = AntigravityWindowsProxyDiagnostics.BuildStep(
             winInetAvailable: true,
             winInetEnabled: false,
             winInetAddressConfigured: false,
@@ -117,7 +117,7 @@ public sealed class AntigravityHardeningTests
     [Fact]
     public void WindowsProxySnapshotFailureIsWarningAndStillAvoidsRouteClaims()
     {
-        var step = AntigravityDoctorService.BuildWindowsProxyStep(
+        var step = AntigravityWindowsProxyDiagnostics.BuildStep(
             winInetAvailable: false,
             winInetEnabled: false,
             winInetAddressConfigured: false,
