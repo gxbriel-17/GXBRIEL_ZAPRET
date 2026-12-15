@@ -30,7 +30,8 @@ Additional post-redesign captures include the display settings page at 1920×108
 
 - `dotnet build ui/GxbrielZapret/GxbrielZapret.csproj -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -p:PublishSingleFile=false -p:EnableCompressionInSingleFile=false -p:IncludeBlockcheck2Payload=false` — passed, no warnings or errors.
 - Filtered UI/theme, recovery/persistence, and reference-strategy tests — 35 passed.
-- Full suite — 712 passed, 7 skipped, 2 failed: the test output did not contain `app.manifest`; the Blockcheck2 bundled-runtime cache integration check failed before the runtime was installed. These failures are outside the XAML/theme changes.
+- Local full suite — 712 passed, 7 skipped, 2 failed: the test output did not contain `app.manifest`; the Blockcheck2 bundled-runtime cache integration check failed before the runtime was installed.
+- GitHub Actions Windows workflow on PR #78 — passed, including its autonomous full test suite and core-without-Blockcheck2 check. Release-only packaging/signing/publication steps were skipped as expected for a pull request.
 - `git diff --check` — passed.
 
 ## Design system
