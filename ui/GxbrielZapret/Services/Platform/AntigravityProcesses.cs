@@ -37,9 +37,10 @@ internal static class AntigravityProcesses
         return false;
     }
 
-    private static List<Process> Find(string? root)
+    private static List<Process> Find(string? root, out List<string> unverified)
     {
         var result = new List<Process>();
+        unverified = new List<string>();
         var paths = AntigravityDiscovery.Find(root).Values.ToList();
         string? manualInstall = string.IsNullOrWhiteSpace(root) ? null : AntigravityDiscovery.InstallRootFor(root);
         if (manualInstall is not null)
@@ -48,8 +49,12 @@ internal static class AntigravityProcesses
         foreach (string name in new[] { "Antigravity", "Antigravity IDE", "language_server", "agy", "webm_encoder" })
             foreach (var process in Process.GetProcessesByName(name))
             {
-                if (Belongs(process, paths)) roots.Add(process);
-                else process.Dispose();
+                if (Belongs(process, paths, out string? error)) roots.Add(process);
+                else
+                {
+                    if (error is not null) unverified.Add($"{process.ProcessName} ({process.Id}) — путь не проверен: {error}; процесс не затронут");
+                    process.Dispose();
+                }
             }
         var parents = ReadParents();
         var descendants = GetDescendantPids(roots.Select(p => p.Id), parents).ToHashSet();
@@ -64,8 +69,12 @@ internal static class AntigravityProcesses
                     try
                     {
                         var child = Process.GetProcessById(pair.Key);
-                        if (Belongs(child, paths)) { roots.Add(child); descendants.Add(pair.Key); added = true; }
-                        else child.Dispose();
+                        if (Belongs(child, paths, out string? error)) { roots.Add(child); descendants.Add(pair.Key); added = true; }
+                        else
+                        {
+                            if (error is not null) unverified.Add($"PID {pair.Key} — потомок процесса выбранной установки, путь не проверен: {error}; процесс не затронут");
+                            child.Dispose();
+                        }
                     }
                     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 }
@@ -88,10 +97,11 @@ internal static class AntigravityProcesses
         return descendants;
     }
 
-    private static bool Belongs(Process process, IEnumerable<string> paths)
+    private static bool Belongs(Process process, IEnumerable<string> paths, out string? error)
     {
-        try { return BelongsTo(process.MainModule?.FileName, paths); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { return false; }
+        try { error = null; return BelongsTo(process.MainModule?.FileName, paths); }
+        catch (System.ComponentModel.Win32Exception ex) { error = ex.Message; return false; }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { error = ex.Message; return false; }
     }
 
     private static int Depth(int pid, IReadOnlyDictionary<int, int> parents)
@@ -119,9 +129,11 @@ internal static class AntigravityProcesses
     internal static IReadOnlyList<string> Describe(string? root)
     {
         var result = new List<string>();
-        foreach (var process in Find(root))
+        var processes = Find(root, out var unverified);
+        foreach (var process in processes)
             using (process)
                 try { result.Add(process.ProcessName + " (" + process.Id + ")"); } catch (InvalidOperationException) { }
+        result.AddRange(unverified);
         return result;
     }
 
@@ -133,10 +145,12 @@ internal static class AntigravityProcesses
 
     private static async Task<IReadOnlyList<string>> CloseAsync(string? root, bool force, CancellationToken ct)
     {
+        var closeFailures = new List<string>();
         for (int pass = 0; pass < (force ? 3 : 1); pass++)
         {
-            var processes = await Task.Run(() => Find(root), ct).ConfigureAwait(false);
-            if (processes.Count == 0) return Array.Empty<string>();
+            var processes = await Task.Run(() => Find(root, out _), ct).ConfigureAwait(false);
+            if (processes.Count == 0)
+                return (await Task.Run(() => Describe(root), ct).ConfigureAwait(false)).Concat(closeFailures).Distinct().ToArray();
             try
             {
             await Task.Run(() =>
@@ -159,7 +173,11 @@ internal static class AntigravityProcesses
                         }
                     }
                     catch (InvalidOperationException) { }
-                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        try { if (!process.HasExited) closeFailures.Add($"{process.ProcessName} ({process.Id}) — отказано в завершении: {ex.Message}"); }
+                        catch (InvalidOperationException) { }
+                    }
                 }
             }, ct).ConfigureAwait(false);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -172,11 +190,11 @@ internal static class AntigravityProcesses
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             ct.ThrowIfCancellationRequested();
             var remaining = await Task.Run(() => Describe(root), ct).ConfigureAwait(false);
-            if (remaining.Count == 0 || !force) return remaining;
+            if (remaining.Count == 0 || !force) return remaining.Concat(closeFailures).Distinct().ToArray();
             await Task.Delay(250, ct).ConfigureAwait(false);
             }
             finally { foreach (var process in processes) process.Dispose(); }
         }
-        return await Task.Run(() => Describe(root), ct).ConfigureAwait(false);
+        return (await Task.Run(() => Describe(root), ct).ConfigureAwait(false)).Concat(closeFailures).Distinct().ToArray();
     }
 }
