@@ -71,3 +71,5 @@ The same harness reported `READ_ONLY_DIAGNOSTIC`, `HashesUnchanged=true`, Langua
 Commit `a128ef9` recognizes the exact `ACCOUNT_INELIGIBLE` token and classifies the official location-availability sentence as `RegionNotSupported` before the general account-ineligible phrase. The Health Check page now surfaces that official-client eligibility state in a visible card, separate from network route and model availability. Local verification: 751 passed, 7 skipped, 0 failed; Release WPF build 0 warnings/errors. Windows CI passed at run 49569231879.
 
 No compatible non-auth local change has been confirmed or applied, and model access remains untested. Issue #80 remains open.
+
+At 2026-12-15 15:07 UTC, a separate no-auth system transport check resolved `cloudaicompanion-pa.googleapis.com` to eight IPv4 records (no AAAA records returned), connected to TCP/443, and completed normal TLS certificate validation. No HTTP request, credentials, account data, or model prompt were sent. This establishes system-route DNS/TCP/TLS reachability only; it does not prove the Antigravity process's route, account eligibility, or model availability.
