@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using GxbrielZapret.Services.Platform;
 using GxbrielZapret.ViewModels;
@@ -353,11 +355,12 @@ public sealed class AntigravityActionTests : IDisposable
         Directory.CreateDirectory(desktopRoot);
         File.WriteAllText(Path.Combine(desktopRoot, "Antigravity.exe"), "fixture");
         Write("desktop-install/resources/bin/language_server.exe");
-        Write("desktop-install/resources/app.asar");
+        WriteAsarFixture("desktop-install/resources/app.asar", _root);
 
         var status = await AntigravityPatcherService.GetStatusAsync(default, desktopRoot);
         Assert.Equal("Antigravity · Language Server", status.LanguageServer.Name);
         Assert.Equal("Antigravity · app.asar", status.Ide.Name);
+        Assert.Equal("2.40.0", status.Ide.Version);
         Assert.Equal("Расширение VS Code", status.VsCode.Name);
         Assert.Equal("Antigravity CLI · agy", status.Agy.Name);
     }
@@ -368,7 +371,7 @@ public sealed class AntigravityActionTests : IDisposable
         string installRoot = Path.Combine(_root, "packed-restore-install");
         Directory.CreateDirectory(installRoot);
         File.WriteAllText(Path.Combine(installRoot, "Antigravity.exe"), "fixture");
-        string path = Write("packed-restore-install/resources/app.asar");
+        string path = WriteAsarFixture("packed-restore-install/resources/app.asar", _root);
         byte[] original = "official-asar-fixture"u8.ToArray();
         byte[] modified = "modified-asar-fixture"u8.ToArray();
         File.WriteAllBytes(path, modified);
@@ -419,7 +422,7 @@ public sealed class AntigravityActionTests : IDisposable
         string installRoot = Path.Combine(_root, "packed-no-backup-install");
         Directory.CreateDirectory(installRoot);
         File.WriteAllText(Path.Combine(installRoot, "Antigravity.exe"), "fixture");
-        string path = Write("packed-no-backup-install/resources/app.asar");
+        string path = WriteAsarFixture("packed-no-backup-install/resources/app.asar", _root);
         byte[] contents = "uninspected-asar-fixture"u8.ToArray();
         File.WriteAllBytes(path, contents);
         string originalHash = Convert.ToHexString(SHA256.HashData(contents));
@@ -434,6 +437,24 @@ public sealed class AntigravityActionTests : IDisposable
         Assert.Equal("PackedUnsupported", restored.Ide.State);
     }
 
+    private static string WriteAsarFixture(string relative, string root)
+    {
+        string path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        byte[] package = "{\"version\":\"2.40.0\"}"u8.ToArray();
+        byte[] json = Encoding.UTF8.GetBytes($"{{\"files\":{{\"package.json\":{{\"size\":{package.Length},\"offset\":\"0\"}}}}}}");
+        int aligned = (json.Length + 3) & ~3;
+        byte[] pickle = new byte[8 + aligned];
+        BinaryPrimitives.WriteUInt32LittleEndian(pickle.AsSpan(0, 4), (uint)(pickle.Length - 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(pickle.AsSpan(4, 4), (uint)json.Length);
+        json.CopyTo(pickle.AsSpan(8));
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        Span<byte> prefix = stackalloc byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(prefix[..4], 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(prefix[4..], (uint)pickle.Length);
+        stream.Write(prefix); stream.Write(pickle); stream.Write(package);
+        return path;
+    }
     [Fact]
     public void HubInstallerExtensionSelectsGeminiBinAgyEvenIfOtherCliExistsFirst()
     {

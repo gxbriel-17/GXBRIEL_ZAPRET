@@ -18,13 +18,13 @@ Audit date: 2026-12-15. The installed client remained running during inspection;
 | Archive mutation | None |
 | Official eligibility evidence | `ACCOUNT_INELIGIBLE`, direct, fresh at 2026-12-15 13:29:00 UTC in an official Language Server log |
 | Model request / model access | Not tested |
-| Process route | Not verified; `AG_LS_PROXY` is unset and the physical snapshot had no established non-loopback TCP connections owned by Antigravity |
+| Process route | During the user login attempt, active Antigravity and Language Server TCP connections were observed using the Windows `AmneziaVPN` interface. This proves interface selection for those connections only; it does not prove TLS, API success, or model access. A later idle snapshot had no active client connections. |
 
 The inspector validates the ASAR Pickle bounds, rejects unsafe paths and links, reads the package version, verifies each file's SHA-256 whole-file and block hashes, and reports Electron fuses from the executable. When the client reports an ASAR, the WPF component row retains the existing unsupported-for-write state and displays this audit in its details. Restore remains governed by the pre-existing path-bound backup hash checks.
 
 The two fuse values are evidence about Electron's packaged runtime settings, not evidence of Google account eligibility or model access. The SHA-256 entry checks are performed by this tool; the Electron embedded ASAR header validation is disabled in this installed build. The inspector does not modify the archive.
 
-The Release headless status harness independently classified a fresh official `ACCOUNT_INELIGIBLE` event at `2026-12-15T13:29:00.4981877Z` with direct confidence. This establishes that the local Language Server log contains an official eligibility denial; it does not establish why Google denied the account, does not prove the state of a separate later login, and does not count as a model request. No auth/session data was extracted. A current process-route measurement was unavailable because the Antigravity process tree had zero established non-loopback TCP connections at inspection time; the installed app was idle on its plan-selection screen.
+The Release headless status harness independently classified a fresh official `ACCOUNT_INELIGIBLE` event at `2026-12-15T13:29:00.4981877Z` with direct confidence. This establishes that the local Language Server log contains an official eligibility denial; it does not establish why Google denied the account, does not prove the state of a separate later login, and does not count as a model request. No auth/session data was extracted. The Antigravity process-route check is time-bound: during the user login attempt, established TCP connections owned by the selected app and Language Server resolved to `AmneziaVPN`; later, while the client was idle or closed, no live route could be re-measured. No request payload, token, cookie, or prompt was inspected.
 
 ## Follow-up Windows measurement (2026-12-15 14:13–14:15 UTC)
 
@@ -46,3 +46,10 @@ A separate Release `--antigravity-status` run completed read-only against instal
 ## Scope boundary
 
 This change makes the existing status report more accurate for current packed installs. It does not patch Google auth, eligibility checks, account/region restrictions, model responses, or app.asar. The current installation is not modified while its processes are running. A future archive-writing feature would require a narrowly specified, non-auth change, a closed client, verified backup/rollback, and its own version-specific review and test evidence.
+## Release 4.0.15 read-only acceptance
+
+The Release self-contained EXE was built from the current PR branch and run in headless read-only status mode against the installed Antigravity 2.40.0 path. It exited with code 0 and reported `Mode=ReadOnly`, ASAR v2.40.0, 1,197/1,197 verified files, zero failures, `CanPatch=false`, and `HashesUnchanged=true` for all discovered components. This confirms the Release inspector ran on the real installation and did not change it. The report contains no model response.
+
+The resulting GXBRIEL_ZAPRET 4.0.15.0 EXE also launched as a responding Windows window from `%LOCALAPPDATA%\GXBRIEL_ZAPRET-4.0.15-final`. The protected `Program Files` installation was not replaced because this process did not have an elevated token. This is a user-profile run, not an administrator installation or screenshot acceptance.
+
+At the latest idle headless check, `ProcessRoute=APP_NOT_RUNNING`; the earlier active-login sample remains the only direct route evidence in this audit. A fresh official `ACCOUNT_INELIGIBLE` server event was observed during the user's login attempt. No model request was accepted, so model access remains untested. Issue #80 remains open.

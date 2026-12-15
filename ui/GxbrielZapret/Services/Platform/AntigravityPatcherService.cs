@@ -212,6 +212,7 @@ public static class AntigravityPatcherService
                                 string? executable = install is null ? null : new[] { "Antigravity.exe", "Antigravity IDE.exe" }
                                     .Select(name => Path.Combine(install, name)).FirstOrDefault(File.Exists);
                                 component.AsarInspection = AntigravityAsarService.Inspect(component.Path, executable, ct);
+                                component.Version = component.AsarInspection.PackageVersion ?? component.Version;
                             }
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or OverflowException)

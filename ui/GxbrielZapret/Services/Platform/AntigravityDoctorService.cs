@@ -177,6 +177,22 @@ public static class AntigravityDoctorService
         }
     }
 
+    internal static DoctorStepResult BuildProcessRouteStep(AntigravityProcessRouteEvidence evidence)
+    {
+        DoctorStepStatus status = evidence.Verified ? DoctorStepStatus.Ok :
+            evidence.Code is "ROUTE_TABLE_UNAVAILABLE" or "INSTALLATION_NOT_FOUND" ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified;
+        string next = evidence.Code switch
+        {
+            "MULTIPLE_INSTALLATIONS" => "Выберите установку Antigravity в патчере и повторите Health Check.",
+            "APP_NOT_RUNNING" => "Запустите Antigravity через GX и повторите Health Check.",
+            "NO_ACTIVE_WEB" => "Откройте Antigravity и повторите проверку во время сетевого запроса.",
+            "PROCESS_ROUTE_PARTIAL" => "Повторите проверку при активном соединении; часть маршрутов Windows не удалось разрешить.",
+            "ROUTE_TABLE_UNAVAILABLE" => "Проверьте права чтения сетевой таблицы Windows и повторите проверку.",
+            _ => ""
+        };
+        return new DoctorStepResult("Маршрут клиентского процесса", status, evidence.Code, evidence.Summary, next);
+    }
+
     internal static DoctorStepResult BuildPatchIntegrityStep(AntigravityStatusResult patchStatus, bool inspectionFailed = false)
     {
         if (inspectionFailed)
@@ -240,6 +256,19 @@ public static class AntigravityDoctorService
         // 2. Running processes & proxy inheritance
         string proxyDiag = AntigravityProxyDiagnostic.Read();
         steps.Add(BuildProcessStep(() => AntigravityPatcherService.GetRunningProcessNames(installationRoot), proxyDiag));
+        try
+        {
+            AntigravityProcessRouteEvidence processRoute = await Task.Run(
+                () => AntigravityProcessRouteDiagnostics.Inspect(installationRoot), ct).ConfigureAwait(false);
+            steps.Add(BuildProcessRouteStep(processRoute));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            steps.Add(new DoctorStepResult("Маршрут клиентского процесса", DoctorStepStatus.Warning,
+                "PROCESS_ROUTE_CHECK_FAILED", "Не удалось определить маршрут активных соединений Antigravity.",
+                "Повторите проверку маршрута после запуска Antigravity."));
+        }
 
         steps.Add(ReadWindowsProxySetting());
 
