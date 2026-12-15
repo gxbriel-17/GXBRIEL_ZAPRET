@@ -1,4 +1,6 @@
 using GxbrielZapret.Services.Platform;
+using System.IO;
+using System.Text;
 using Xunit;
 
 namespace GxbrielZapret.Tests;
@@ -71,6 +73,40 @@ public sealed class AntigravityEligibilityDiagnosticTests
             "fixture log", now, fresh: true, referenceUtc: now);
         Assert.Equal(EligibilityCategory.EligibilityUnknown, evidence.Category);
         Assert.Equal("NO_ELIGIBILITY_EVIDENCE", evidence.Code);
+    }
+
+    [Fact]
+    public void LargeTruncatedLogReadsOnlyBoundedTailAndDoesNotTrustOldDenial()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ag-log-" + Guid.NewGuid().ToString("N"));
+        string logDirectory = Path.Combine(root, "Antigravity", "logs");
+        Directory.CreateDirectory(logDirectory);
+        string path = Path.Combine(logDirectory, "language_server.log");
+        DateTime now = new(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            {
+                byte[] staleDenial = Encoding.UTF8.GetBytes("2026-12-15T10:00:00Z LOCATION_NOT_ELIGIBLE\n");
+                stream.Write(staleDenial);
+                stream.Write(Enumerable.Repeat((byte)'x', 300_000).ToArray());
+                // Include invalid UTF-8 and a truncated record in the retained tail.
+                stream.Write(new byte[] { 0xC3, 0x28 });
+                byte[] truncated = Encoding.UTF8.GetBytes("\n2026-12-15T11:59:00Z {\"request\":\"started\"");
+                stream.Write(truncated);
+            }
+            File.SetLastWriteTimeUtc(path, now);
+
+            var evidence = AntigravityServerDiagnostic.ReadEvidence(root, now);
+
+            Assert.Equal(EligibilityCategory.EligibilityUnknown, evidence.Category);
+            Assert.Equal("NO_ELIGIBILITY_EVIDENCE", evidence.Code);
+            Assert.True(evidence.IsFresh);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Theory]
