@@ -91,6 +91,44 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
+    public void WindowsProxySnapshotReportsPacAndWinHttpWithoutClaimingEffectiveRoute()
+    {
+        var step = AntigravityDoctorService.BuildWindowsProxyStep(
+            winInetAvailable: true,
+            winInetEnabled: false,
+            winInetAddressConfigured: false,
+            new WindowsProxySnapshot(
+                CurrentUserConfigAvailable: true,
+                AutoDetectEnabled: true,
+                PacUrlConfigured: true,
+                CurrentUserProxyConfigured: true,
+                WinHttpDefaultConfigAvailable: true,
+                WinHttpDefaultProxyConfigured: true));
+
+        Assert.Equal(DoctorStepStatus.Unverified, step.Status);
+        Assert.Equal("PROXY_CONFIGURATION_SNAPSHOT", step.Code);
+        Assert.Contains("PAC=configured", step.Detail);
+        Assert.Contains("auto-detect=on", step.Detail);
+        Assert.Contains("WinHTTP default: proxy=configured", step.Detail);
+        Assert.Contains("не подтверждает эффективный маршрут Antigravity", step.Detail);
+        Assert.DoesNotContain("://", step.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowsProxySnapshotFailureIsWarningAndStillAvoidsRouteClaims()
+    {
+        var step = AntigravityDoctorService.BuildWindowsProxyStep(
+            winInetAvailable: false,
+            winInetEnabled: false,
+            winInetAddressConfigured: false,
+            new WindowsProxySnapshot(false, false, false, false, false, false));
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("PROXY_CONFIGURATION_UNAVAILABLE", step.Code);
+        Assert.Contains("эффективный маршрут не проверен", step.NextAction);
+    }
+
+    [Fact]
     public async Task ProxyProbe_DistinguishesHttpSocks5AndNonProxyListeners_Gxb189()
     {
         // 1. Real loopback HTTP CONNECT listener
