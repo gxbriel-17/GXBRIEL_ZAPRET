@@ -13,6 +13,7 @@ namespace GxbrielZapret;
 public partial class App : Application
 {
     private SingleInstance? _instance;
+    private bool _readOnlyAntigravityStatus;
 
     public static string StartupMode { get; private set; } = "Window";
     public static int MainWindowShowCount { get; internal set; } = 0;
@@ -20,6 +21,16 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (CommandLine.TryValue(e.Args, "--antigravity-status", Path.Combine(AppPaths.LogsDir, "antigravity-status.json"), out string antigravityReport))
+        {
+            // This diagnostic must not migrate user data or synchronize Hosts before reporting.
+            _readOnlyAntigravityStatus = true;
+            Loc.Init(CommandLine.Value(e.Args, "--lang"));
+            string? root = CommandLine.Value(e.Args, "--antigravity-root");
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Dispatcher.BeginInvoke(async () => await AntigravityReportHarness.RunAsync(antigravityReport, root));
+            return;
+        }
         if (CommandLine.Value(e.Args, "--antigravity-route-report") is { } routeReport)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -111,7 +122,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        CrashLog.RecordLifecycle($"EXIT code={e.ApplicationExitCode}");
+        if (!_readOnlyAntigravityStatus) CrashLog.RecordLifecycle($"EXIT code={e.ApplicationExitCode}");
         // Hosts-based game routing is persistent with Settings.GameRoutingHostsFix and cleaned up when disabled or reset.
         _instance?.Dispose();
         base.OnExit(e);
@@ -178,13 +189,6 @@ public partial class App : Application
         {
             Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Current.Dispatcher.BeginInvoke(async () => await EngineLifecycleHarness.RunAsync(lifecycleReport));
-            return true;
-        }
-        if (CommandLine.TryValue(args, "--antigravity-status", Path.Combine(AppPaths.LogsDir, "antigravity-status.json"), out string antigravityReport))
-        {
-            string? root = CommandLine.Value(args, "--antigravity-root");
-            Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            Current.Dispatcher.BeginInvoke(async () => await AntigravityReportHarness.RunAsync(antigravityReport, root));
             return true;
         }
         bool smoke = CommandLine.TryValue(args, "--blockcheck2-smoke", Path.Combine(AppPaths.LogsDir, "blockcheck2-smoke.json"), out string reportFile);
