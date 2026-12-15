@@ -13,6 +13,15 @@ internal sealed record AntigravityByteChange(long Offset, byte[] Bytes);
 internal sealed record AntigravityPatchPlan(string State, string Details, IReadOnlyList<AntigravityByteChange> Changes, byte[]? Text = null, string RuleId = "");
 internal sealed record AntigravityBackup(int Version, string Target, string OriginalHash, string PatchedHash, string Component);
 
+public enum AntigravityBackupState
+{
+    Missing,
+    Valid,
+    Invalid,
+    Unavailable,
+    Restored
+}
+
 internal static class AntigravityPatchEngine
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -182,8 +191,49 @@ internal static class AntigravityPatchEngine
 
     internal static bool CanRestore(string path, string component)
     {
-        try { return ReadBackup(path, component) is not null; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return false; }
+        return GetBackupState(path, component) == AntigravityBackupState.Valid;
+    }
+
+    internal static AntigravityBackupState GetBackupState(string path, string component)
+    {
+        try
+        {
+            string manifest = Path.Combine(Store(path), "current.json");
+            FileAttributes manifestAttributes;
+            try { manifestAttributes = File.GetAttributes(manifest); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return AntigravityBackupState.Missing; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return AntigravityBackupState.Unavailable; }
+            if ((manifestAttributes & FileAttributes.Directory) != 0) return AntigravityBackupState.Invalid;
+
+            var manifestFile = new FileInfo(manifest);
+            if (manifestFile.Length > 8192) return AntigravityBackupState.Invalid;
+            var saved = JsonSerializer.Deserialize<AntigravityBackup>(File.ReadAllText(manifest));
+            if (saved is not { Version: 1 } || saved.Component != component ||
+                !string.Equals(saved.Target, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ||
+                !Regex.IsMatch(saved.OriginalHash ?? "", "^[A-F0-9]{64}$") ||
+                !Regex.IsMatch(saved.PatchedHash ?? "", "^[A-F0-9]{64}$"))
+                return AntigravityBackupState.Invalid;
+
+            string targetHash = Hash(path);
+            if (targetHash == saved.OriginalHash) return AntigravityBackupState.Restored;
+            if (targetHash != saved.PatchedHash) return AntigravityBackupState.Invalid;
+
+            string backup = Path.Combine(Path.GetDirectoryName(manifest)!, saved.OriginalHash + ".bin");
+            FileAttributes backupAttributes;
+            try { backupAttributes = File.GetAttributes(backup); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return AntigravityBackupState.Invalid; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return AntigravityBackupState.Unavailable; }
+            if ((backupAttributes & FileAttributes.Directory) != 0) return AntigravityBackupState.Invalid;
+            return Hash(backup) == saved.OriginalHash ? AntigravityBackupState.Valid : AntigravityBackupState.Invalid;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        { return AntigravityBackupState.Unavailable; }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException)
+        { return AntigravityBackupState.Invalid; }
     }
 
     private static AntigravityBackup? ReadBackup(string path, string component)

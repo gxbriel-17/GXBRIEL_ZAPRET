@@ -53,7 +53,7 @@
 1. Pure classification of official-client evidence is separated from file mutation; log evidence is bounded and timestamped lines older than the freshness window are ignored.
 2. Health Check exposes independent stage statuses and report copy, with IPv4/IPv6 DNS/TCP/TLS/HTTP transport separated from eligibility and model availability.
 3. Report export is allowlist-shaped and sanitizes tokens, cookies, account identifiers, emails, URL credentials and local paths.
-4. Recovery remains exact-hash based and uses temporary files, per-target OS file locks and atomic replacement. Unrecognized component versions receive no writes.
+4. Recovery remains exact-hash based and uses temporary files, per-target OS file locks and atomic replacement. Health Check distinguishes missing, valid, invalid, unavailable and already-restored backups; invalid copies cannot authorize restore. Unrecognized component versions receive no writes.
 5. Native Language Server, CLI and IDE eligibility/auth-gate mutations have been removed. The single remaining installer rule is narrowly scoped to a validated Hub binary/minimum version and does not claim model access.
 
 ## Gaps that remain explicit

@@ -75,6 +75,20 @@ public sealed class AntigravityActionTests : IDisposable
     }
 
     [Fact]
+    public void InvalidBackupIsExplicitlyUnrestorable()
+    {
+        var component = new AntigravityComponentStatus
+        {
+            State = "LegacyModified",
+            BackupState = AntigravityBackupState.Invalid,
+            Path = Write("modified.js")
+        };
+
+        Assert.False(component.CanRestore);
+        Assert.Contains("не прошла проверку", component.RestoreReason);
+    }
+
+    [Fact]
     public void OnlyKnownHubUpdaterRuleCanBeAppliedAndItDoesNotClaimModelAccess()
     {
         var component = new AntigravityComponentStatus { Key = "VsCode", State = "Unpatched", PatchRule = "hub-installer-1.11-v1", Path = Write("extension.js") };

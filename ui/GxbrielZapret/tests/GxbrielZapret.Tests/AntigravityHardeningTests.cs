@@ -91,6 +91,25 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
+    public void DoctorWarnsForCorruptBackupInsteadOfReportingItAsAbsent()
+    {
+        var status = new AntigravityStatusResult
+        {
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Path = "C:\\Apps\\Antigravity\\language_server.exe",
+                State = "LegacyModified", BackupState = AntigravityBackupState.Invalid
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildPatchIntegrityStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Contains("backup=Invalid", step.Detail);
+        Assert.Contains("Повреждённую", step.NextAction);
+    }
+
+    [Fact]
     public void WindowsProxySnapshotReportsPacAndWinHttpWithoutClaimingEffectiveRoute()
     {
         var step = AntigravityWindowsProxyDiagnostics.BuildStep(

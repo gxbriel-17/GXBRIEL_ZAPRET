@@ -136,11 +136,14 @@ public static class AntigravityDoctorService
 
         return new DoctorStepResult(
             "Patch integrity",
-            patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error")
+            patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error" ||
+                c.BackupState is AntigravityBackupState.Invalid or AntigravityBackupState.Unavailable)
                 ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
             patchStatus.PatchAggregateState,
-            string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={(c.HasBackup ? "valid" : "none")}")),
-            patchStatus.Components.Any(c => c.CanRestore)
+            string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={c.BackupState}")),
+            patchStatus.Components.Any(c => c.BackupState is AntigravityBackupState.Invalid or AntigravityBackupState.Unavailable)
+                ? "Повреждённую или недоступную резервную копию автоматически не применять; восстановление выполняется только из копии с точным SHA-256."
+                : patchStatus.Components.Any(c => c.CanRestore)
                 ? "Можно восстановить точную проверенную резервную копию соответствующего файла."
                 : "Целостность резервных копий не подтверждена; используйте официальный установщик для восстановления.");
     }

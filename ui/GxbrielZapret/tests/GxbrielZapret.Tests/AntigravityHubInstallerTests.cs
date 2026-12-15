@@ -35,12 +35,53 @@ public sealed class AntigravityHubInstallerTests
             Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
             System.IO.File.WriteAllText(path, source, new UTF8Encoding(false));
             string hash = AntigravityPatchEngine.Hash(path);
+            Assert.Equal(AntigravityBackupState.Missing, AntigravityPatchEngine.GetBackupState(path, "VsCode"));
             AntigravityPatchEngine.Apply(path, "VsCode", default);
             Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Equal(AntigravityBackupState.Valid, AntigravityPatchEngine.GetBackupState(path, "VsCode"));
             Assert.NotEqual(hash, AntigravityPatchEngine.Hash(path));
             using (var patched = System.IO.File.OpenRead(path)) Assert.Equal("Patched", AntigravityPatchEngine.Analyze(patched, "VsCode").State);
             AntigravityPatchEngine.Restore(path, "VsCode", default);
             Assert.Equal(hash, AntigravityPatchEngine.Hash(path));
+            Assert.Equal(AntigravityBackupState.Restored, AntigravityPatchEngine.GetBackupState(path, "VsCode"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task CorruptBackupIsDistinguishedFromMissingAndCannotAuthorizeRestore()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-corrupt-backup-state-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            string backupRoot = System.IO.Path.Combine(directory, "backups");
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", backupRoot);
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+            string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(path).ToUpperInvariant())));
+            string backupDirectory = System.IO.Path.Combine(backupRoot, "antigravity", "backups", identity);
+            string manifestPath = System.IO.Path.Combine(backupDirectory, "current.json");
+            using var manifest = JsonDocument.Parse(System.IO.File.ReadAllText(manifestPath));
+            string originalHash = manifest.RootElement.GetProperty("OriginalHash").GetString()!;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(backupDirectory, originalHash + ".bin"), "corrupt");
+
+            Assert.Equal(AntigravityBackupState.Invalid, AntigravityPatchEngine.GetBackupState(path, "VsCode"));
+            Assert.False(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
+
+            var inspected = await AntigravityPatcherService.GetStatusAsync(root: directory);
+            Assert.Equal(AntigravityBackupState.Invalid, inspected.VsCode.BackupState);
+            Assert.False(inspected.VsCode.HasBackup);
+            Assert.False(inspected.VsCode.CanRestore);
         }
         finally
         {
