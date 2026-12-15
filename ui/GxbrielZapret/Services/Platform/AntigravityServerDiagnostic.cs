@@ -118,9 +118,14 @@ internal static class AntigravityServerDiagnostic
             return Evidence(EligibilityCategory.AgeVerificationRequired, "direct", source, at, "AGE_VERIFICATION_REQUIRED", "Проверьте возрастные требования в официальном аккаунте Google.");
         if (s.Contains("ACCOUNT_TYPE_UNSUPPORTED", StringComparison.OrdinalIgnoreCase) || s.Contains("account type is not supported", StringComparison.OrdinalIgnoreCase))
             return Evidence(EligibilityCategory.AccountTypeUnsupported, "direct", source, at, "ACCOUNT_TYPE_UNSUPPORTED", "Проверьте требования к типу аккаунта в официальной документации сервиса.");
-        if (s.Contains("LOCATION_NOT_ELIGIBLE", StringComparison.OrdinalIgnoreCase) || s.Contains("User location is not supported", StringComparison.OrdinalIgnoreCase) || s.Contains("Your location is not eligible", StringComparison.OrdinalIgnoreCase))
+        if (s.Contains("LOCATION_NOT_ELIGIBLE", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("User location is not supported", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Your location is not eligible", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("not currently available in your location", StringComparison.OrdinalIgnoreCase))
             return Evidence(EligibilityCategory.RegionNotSupported, "direct", source, at, "LOCATION_NOT_ELIGIBLE", "серверный отказ по региону подтверждён. Проверьте официальную доступность и обратитесь в поддержку; смена DNS/TLS не подтверждает eligibility.");
-        if (s.Contains("Your current account is not eligible for Antigravity", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(s, "failure_kind.{0,40}ineligible", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
+        if (s.Contains("ACCOUNT_INELIGIBLE", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Your current account is not eligible for Antigravity", StringComparison.OrdinalIgnoreCase) ||
+            Regex.IsMatch(s, "failure_kind.{0,40}ineligible", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
             return Evidence(EligibilityCategory.AccountIneligible, "direct", source, at, "ACCOUNT_INELIGIBLE", "Проверьте eligibility аккаунта в официальном клиенте или обратитесь в поддержку.");
         if (AuthInvalid.IsMatch(s)) return Evidence(EligibilityCategory.AuthenticationFailed, "direct", source, at, "AUTH_STATUS_INVALID", "Войдите заново через официальный клиент; токены не извлекаются и не проверяются отдельно.");
         if (s.Contains("ineligible", StringComparison.OrdinalIgnoreCase))

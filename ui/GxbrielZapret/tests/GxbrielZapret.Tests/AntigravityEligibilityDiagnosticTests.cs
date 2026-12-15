@@ -12,6 +12,8 @@ public sealed class AntigravityEligibilityDiagnosticTests
 
     [Theory]
     [InlineData("Your current account is not eligible for Antigravity", EligibilityCategory.AccountIneligible)]
+    [InlineData("ACCOUNT_INELIGIBLE", EligibilityCategory.AccountIneligible)]
+    [InlineData("Your current account is not eligible for Antigravity, because it is not currently available in your location.", EligibilityCategory.RegionNotSupported)]
     [InlineData("failure_kind=ineligible", EligibilityCategory.AccountIneligible)]
     [InlineData("{\"failure_kind\":\"ineligible\"}", EligibilityCategory.AccountIneligible)]
     [InlineData("VALIDATION_REQUIRED", EligibilityCategory.ValidationRequired)]

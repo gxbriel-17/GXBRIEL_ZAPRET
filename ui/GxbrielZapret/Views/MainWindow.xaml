@@ -2234,6 +2234,12 @@
                                 <Button Content="Скопировать обезличенный отчёт" Command="{Binding CopyAntigravityHealthReportCommand}" Style="{StaticResource GhostButton}" Margin="0,0,0,4"/>
                             </WrapPanel>
                             <TextBlock Text="{Binding AntigravityHealthSummary}" TextWrapping="Wrap" Margin="0,0,0,6" FontSize="11" Foreground="{StaticResource FgMutedBrush}"/>
+                            <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Доступ аккаунта · официальный клиент" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,3"/>
+                                    <TextBlock Text="{Binding AntigravityEligibilitySummary}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource FgMutedBrush}"/>
+                                </StackPanel>
+                            </Border>
                             <Expander Header="Результаты Health Check" IsExpanded="False" Margin="0,0,0,10">
                                 <ItemsControl ItemsSource="{Binding AntigravityHealthSteps}" Margin="0,6,0,0">
                                     <ItemsControl.ItemTemplate>
