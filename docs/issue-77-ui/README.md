@@ -13,7 +13,7 @@ The existing UI consists of the simple/advanced home, the 39-entry strategy cata
 | P1 | Tab entrance animation did not reset before repeated transitions | Reset opacity/translation then run a short ease-out fade and slide on every selection |
 | P1 | Strategy rows lacked a shared hover/selected treatment | Added restrained card rows, animated 1 px hover lift, and selected accent outline |
 | P1 | 760 px width clipped the strategy inspector | Set the minimum window width to 880 px and use that actual lower bound in screenshot review |
-| P1 | The home page read as several equally weighted dashboard tiles | Rebalanced the service overview into a clear connection/Telegram row, followed by strategy, reachability, and Auto Mode; the layout drops to one column when the window narrows |
+| P1 | The home page read as several equally weighted dashboard tiles, with an unbalanced last row at mid widths | Rebalanced the service overview into a clear connection/Telegram row, followed by strategy, reachability, and Auto Mode; the layout drops to one column when narrow, and a lone final panel uses the full row |
 | P2 | Large work areas felt static while navigating between controls | Added a restrained 160–180 ms eased hover lift to interactive cards, alongside the existing button press and tab entrance transitions |
 | P2 | Old pink/near-black tokens and heavy shadow values diverged from graphite reference | Replaced shared palette with graphite surfaces and violet accent; softened shared shadows |
 
@@ -31,9 +31,9 @@ The redesigned home at the other tested window sizes: [880×580](screenshots/aft
 ## Verification
 
 - `dotnet build ui/GxbrielZapret/GxbrielZapret.csproj -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -p:PublishSingleFile=false -p:EnableCompressionInSingleFile=false -p:IncludeBlockcheck2Payload=false` — passed, no warnings or errors.
-- Filtered UI/theme, recovery/persistence, and reference-strategy tests — 35 passed.
-- Local full suite — 712 passed, 7 skipped, 2 failed: the test output did not contain `app.manifest`; the Blockcheck2 bundled-runtime cache integration check failed before the runtime was installed.
-- GitHub Actions Windows workflow on PR #78 — passed, including its autonomous full test suite and core-without-Blockcheck2 check. Release-only packaging/signing/publication steps were skipped as expected for a pull request.
+- Filtered UI, recovery, service-selection, and reference-strategy tests — 61 passed.
+- Local full suite — 712 passed, 7 skipped, 2 failed: one test collided with the already-running app while reading its Discord list; the Blockcheck2 cache integration check could not find the installed runtime. A rerun with isolated app data is pending.
+- GitHub Actions Windows workflow on PR #78 — passed on the prior UI commit, including its autonomous full test suite and core-without-Blockcheck2 check. The latest UI polish commit is running through CI; release-only packaging/signing/publication steps are skipped for pull requests.
 - `git diff --check` — passed.
 
 ## Design system
