@@ -59,6 +59,26 @@ public sealed class AntigravityPatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task PatchAllReportsPartialWhenHubRuleAppliesButOtherFoundComponentsAreReadOnly()
+    {
+        Write("Antigravity.exe", "fixture");
+        string ide = "let a=(resetIsTierGCPTos(),this.account.isGoogleInternal);";
+        Write("resources/app/out/main.js", ide);
+        string hubSource = "Va.checkBinaryVersion=Ib;Va.acquireInstalledBinaryPath=Oc;" +
+            AntigravityHubInstaller.Validation + ";" + AntigravityHubInstaller.Acquisition;
+        string hub = Write("resources/app/extensions/agy/vscode/extension.js", hubSource);
+
+        var result = await AntigravityPatcherService.PatchAsync("All", root: _root);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(1, result.ChangedCount);
+        Assert.Equal("Unpatched", result.Ide.State);
+        Assert.True(result.VsCode.IsPatched);
+        Assert.Contains(result.Logs, line => line.Contains("main.js: пропущен", StringComparison.Ordinal));
+        Assert.Contains("GXBRIEL_AG_VALIDATED_HUB_BINARY_V1", File.ReadAllText(hub), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LegacyEligibilityMutationIsDetectedWithoutGreenSuccess()
     {
         var plan = AntigravityPatchEngine.AnalyzeText(ModifiedIde, "Ide");

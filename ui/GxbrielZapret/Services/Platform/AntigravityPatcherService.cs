@@ -172,6 +172,11 @@ public static class AntigravityPatcherService
                     {
                         if (component.State != "NotRequired") component.Details = component.PatchReason;
                         if (action != "Status" && target == component.Key && component.State != "NotRequired") failed = true;
+                        if (action == "Patch" && target == "All" && component.RequiredForIde)
+                        {
+                            failed = true;
+                            result.Logs.Add(component.Name + ": обязательный компонент не найден; установка проверена не полностью.");
+                        }
                         continue;
                     }
                     try
@@ -191,9 +196,18 @@ public static class AntigravityPatcherService
                         component.HasBackup = AntigravityPatchEngine.CanRestore(component.Path, component.Key);
                         if (component.IsPatched && !component.HasBackup) component.Details += " Нет проверенной копии GX для отката.";
                         if (action == "Status" || !selected || result.SelectionRequired && !(target == "Agy" && component.IsStandaloneCli)) continue;
-                        if (action == "Restore" && target == "All" && !component.HasBackup) continue;
+                        if (action == "Restore" && target == "All" && !component.HasBackup)
+                        {
+                            if (component.State is "Patched" or "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial")
+                            {
+                                failed = true;
+                                result.Logs.Add(component.Name + ": обнаружено изменение без проверенной резервной копии; восстановление неполное.");
+                            }
+                            continue;
+                        }
                         if (action == "Patch" && target == "All" && !component.CanPatch && !component.IsPatched)
                         {
+                            failed = true;
                             result.Logs.Add(component.Name + ": пропущен — " + component.Details);
                             continue;
                         }
