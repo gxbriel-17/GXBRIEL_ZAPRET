@@ -13,6 +13,30 @@ namespace GxbrielZapret.Tests;
 public sealed class AntigravityHardeningTests
 {
     [Fact]
+    public void DoctorMarksAutomaticFirstInstallAsProvisionalWhenMultipleInstallsNeedSelection()
+    {
+        var status = new AntigravityStatusResult
+        {
+            SelectionRequired = true,
+            ApplicationVersion = "2.40.0.0",
+            Installations = ["C:\\Apps\\Antigravity", "D:\\Portable\\Antigravity"],
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Name = "Antigravity · Language Server",
+                Path = "C:\\Apps\\Antigravity\\resources\\bin\\language_server.exe",
+                Version = null, Architecture = "x64", State = "Unpatched"
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildInstallationStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("MULTIPLE_INSTALLATIONS", step.Code);
+        Assert.Contains("результаты не относятся ко всем установкам", step.Detail);
+        Assert.Contains("Выберите конкретную установку", step.NextAction);
+    }
+
+    [Fact]
     public async Task ProxyProbe_DistinguishesHttpSocks5AndNonProxyListeners_Gxb189()
     {
         // 1. Real loopback HTTP CONNECT listener

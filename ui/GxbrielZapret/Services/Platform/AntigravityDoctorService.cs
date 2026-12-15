@@ -78,6 +78,26 @@ internal static class AntigravityReportSanitizer
 /// </summary>
 public static class AntigravityDoctorService
 {
+    internal static DoctorStepResult BuildInstallationStep(AntigravityStatusResult patchStatus)
+    {
+        bool multiple = patchStatus.SelectionRequired || patchStatus.Installations.Count > 1;
+        string components = string.Join(", ", patchStatus.Components.Where(c => c.IsFound)
+            .Select(c => c.Name + "=" + (c.Version ?? "unknown") + "/" + (c.Architecture ?? "unknown") + "/" + c.State));
+        string detail = $"Версия приложения: {patchStatus.ApplicationVersion ?? "unknown"}; компоненты: {components}; " +
+            $"найдено компонентов: {patchStatus.Components.Count(c => c.IsFound)}; каталогов: {patchStatus.Installations.Count}. " +
+            "Подтверждённой матрицы совместимости для этих выпусков нет.";
+        if (multiple)
+            detail += " Автоматически выбран первый каталог; результаты не относятся ко всем установкам и не подтверждают выбранную пользователем целевую установку.";
+
+        return new DoctorStepResult(
+            "Установка",
+            multiple || patchStatus.Components.Any(c => c.State is "Error" or "Unknown" or "PackedUnsupported")
+                ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
+            multiple ? "MULTIPLE_INSTALLATIONS" : patchStatus.Components.Any(c => c.IsFound) ? "VERSION_MATRIX_NOT_VERIFIED" : "NOT_DETECTED",
+            detail,
+            multiple ? "Выберите конкретную установку и повторите Health Check." : "");
+    }
+
     public static async Task<AntigravityDoctorReport> RunAsync(
         string? installationRoot = null,
         string? configuredProxy = null,
@@ -93,12 +113,7 @@ public static class AntigravityDoctorService
         {
             patchStatus = new AntigravityStatusResult { PatchAggregateState = "UNKNOWN", Summary = "Installation inspection failed." };
         }
-        steps.Add(new DoctorStepResult(
-            "Установка",
-            patchStatus.Components.Any(c => c.State is "Error" or "Unknown" or "PackedUnsupported") ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
-            patchStatus.Installations.Count > 1 ? "MULTIPLE_INSTALLATIONS" : patchStatus.Components.Any(c => c.IsFound) ? "VERSION_MATRIX_NOT_VERIFIED" : "NOT_DETECTED",
-            $"Версия приложения: {patchStatus.ApplicationVersion ?? "unknown"}; компоненты: {string.Join(", ", patchStatus.Components.Where(c => c.IsFound).Select(c => c.Name + "=" + (c.Version ?? "unknown") + "/" + (c.Architecture ?? "unknown") + "/" + c.State))}; найдено компонентов: {patchStatus.Components.Count(c => c.IsFound)}; каталогов: {patchStatus.Installations.Count}. Подтверждённой матрицы совместимости для этих выпусков нет.",
-            patchStatus.SelectionRequired ? "Выберите конкретную установку для полной проверки." : ""));
+        steps.Add(BuildInstallationStep(patchStatus));
 
         AntigravityNetworkProbeResult? directNetwork = null;
         try
