@@ -7,7 +7,8 @@ internal enum AntigravityLaunchStage
 {
     LaunchRequested,
     AppRunning,
-    ProxyInherited,
+    ProxyConfigured,
+    ProcessPathUnverified,
     GoogleTransport,
     ModelResponseVerified,
     LaunchFailed
@@ -16,72 +17,76 @@ internal enum AntigravityLaunchStage
 internal sealed record AntigravityLaunchVerification(
     AntigravityLaunchStage Stage,
     int? TargetPid,
-    bool ProxyInherited,
+    bool ProxyConfiguredForLaunch,
     bool PreExistingProcessDetected,
     string Summary);
 
 internal static class AntigravityLauncher
 {
     internal static async Task<AntigravityLaunchVerification> VerifyLaunchedProcessAsync(
-        string executable, bool expectProxy, TimeSpan timeout, CancellationToken ct = default)
+        string executable, bool expectProxy, TimeSpan timeout, CancellationToken ct = default,
+        IReadOnlySet<int>? preLaunchProcessIds = null)
     {
-        string procName = Path.GetFileNameWithoutExtension(executable);
-        bool hadExisting = HasRunningProcess(procName);
+        string fullExecutable = Path.GetFullPath(executable);
+        string procName = Path.GetFileNameWithoutExtension(fullExecutable);
+        bool hadExisting = preLaunchProcessIds?.Count > 0;
+        bool pathUnverified = false;
         var deadline = DateTime.UtcNow + timeout;
 
         while (DateTime.UtcNow < deadline)
         {
             ct.ThrowIfCancellationRequested();
-            var pid = TryGetFirstProcessId(procName);
-            if (pid is not null)
+            foreach (var process in Process.GetProcessesByName(procName))
             {
-                if (hadExisting)
+                using (process)
                 {
+                    string? processPath;
+                    try { processPath = process.MainModule?.FileName; }
+                    catch (System.ComponentModel.Win32Exception) { pathUnverified = true; continue; }
+                    catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { continue; }
+                    if (processPath is null) { pathUnverified = true; continue; }
+                    try { if (!Path.GetFullPath(processPath).Equals(fullExecutable, StringComparison.OrdinalIgnoreCase)) continue; }
+                    catch (ArgumentException) { pathUnverified = true; continue; }
+                    bool existed = preLaunchProcessIds?.Contains(process.Id) == true;
+                    if (existed)
+                        return new AntigravityLaunchVerification(AntigravityLaunchStage.AppRunning, process.Id, false, true,
+                            $"Процесс выбранной установки {procName} (PID {process.Id}) работал до запуска. Для гарантированного применения нового окружения сначала закройте его.");
                     return new AntigravityLaunchVerification(
-                        AntigravityLaunchStage.AppRunning,
-                        pid,
-                        false,
-                        true,
-                        $"Процесс {procName} (PID {pid}) уже был запущен ранее — закройте старый экземпляр для гарантированного наследования маршрута.");
+                        expectProxy ? AntigravityLaunchStage.ProxyConfigured : AntigravityLaunchStage.AppRunning,
+                        process.Id,
+                        expectProxy,
+                        hadExisting,
+                        expectProxy
+                            ? $"Новый процесс выбранной установки {procName} (PID {process.Id}) запущен; прокси задан в окружении запуска. Реальный маршрут и ответ модели ещё не проверены."
+                            : $"Новый процесс выбранной установки {procName} (PID {process.Id}) запущен напрямую. Реальный маршрут и ответ модели ещё не проверены.");
                 }
-
-                return new AntigravityLaunchVerification(
-                    expectProxy ? AntigravityLaunchStage.ProxyInherited : AntigravityLaunchStage.AppRunning,
-                    pid,
-                    expectProxy,
-                    false,
-                    expectProxy
-                        ? $"Процесс {procName} запущен (PID {pid}), переменные прокси переданы. Ответ модели ещё не проверен."
-                        : $"Процесс {procName} запущен (PID {pid}) напрямую. Ответ модели ещё не проверен.");
             }
             await Task.Delay(150, ct).ConfigureAwait(false);
         }
 
         return new AntigravityLaunchVerification(
-            AntigravityLaunchStage.LaunchRequested,
+            pathUnverified ? AntigravityLaunchStage.ProcessPathUnverified : AntigravityLaunchStage.LaunchRequested,
             null,
             false,
             hadExisting,
-            $"Команда запуска {procName} отправлена, но процесс не появился за {timeout.TotalSeconds:0.#} с.");
+            pathUnverified
+                ? $"Команда запуска {procName} отправлена, но Windows не разрешила проверить путь запущенного процесса. Его принадлежность выбранной установке не подтверждена."
+                : $"Команда запуска {procName} отправлена, но новый процесс выбранной установки не появился за {timeout.TotalSeconds:0.#} с.");
     }
 
-    private static bool HasRunningProcess(string processName)
+    internal static IReadOnlySet<int> CaptureInstallationProcessIds(string executable)
     {
-        try { return Process.GetProcessesByName(processName).Length > 0; }
-        catch { return false; }
-    }
-
-    private static int? TryGetFirstProcessId(string processName)
-    {
-        try
-        {
-            var procs = Process.GetProcessesByName(processName);
-            if (procs.Length == 0) return null;
-            int id = procs[0].Id;
-            foreach (var p in procs) p.Dispose();
-            return id;
-        }
-        catch { return null; }
+        string fullExecutable = Path.GetFullPath(executable);
+        var ids = new HashSet<int>();
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(fullExecutable)))
+            using (process)
+                try
+                {
+                    if (Path.GetFullPath(process.MainModule?.FileName ?? "").Equals(fullExecutable, StringComparison.OrdinalIgnoreCase))
+                        ids.Add(process.Id);
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or ArgumentException) { }
+        return ids;
     }
     internal static ProcessStartInfo BuildStartInfo(string executable, bool directConnection, string? customProxy = null, bool selectiveHttps = false)
     {

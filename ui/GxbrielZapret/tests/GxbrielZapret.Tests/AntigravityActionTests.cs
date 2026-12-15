@@ -68,6 +68,13 @@ public sealed class AntigravityActionTests : IDisposable
             ?? throw new InvalidOperationException("Could not start unrelated fixture process.");
         try
         {
+            var launchCheck = await AntigravityLauncher.VerifyLaunchedProcessAsync(
+                Path.Combine(install, "Antigravity.exe"), expectProxy: true, TimeSpan.FromSeconds(2),
+                preLaunchProcessIds: new HashSet<int>());
+            Assert.Equal(AntigravityLaunchStage.ProxyConfigured, launchCheck.Stage);
+            Assert.Equal(parent.Id, launchCheck.TargetPid);
+            Assert.False(launchCheck.PreExistingProcessDetected);
+
             string marker = Path.Combine(_root, "child.pid");
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (!File.Exists(marker) && !parent.HasExited) await Task.Delay(25, deadline.Token);
@@ -88,6 +95,23 @@ public sealed class AntigravityActionTests : IDisposable
             if (!parent.HasExited) parent.Kill(entireProcessTree: true);
             if (!unrelated.HasExited) unrelated.Kill(entireProcessTree: true);
         }
+    }
+
+    [Fact]
+    public async Task LauncherVerificationUsesPreLaunchSnapshotAndExactExecutablePath()
+    {
+        using var current = Process.GetCurrentProcess();
+        string currentExecutable = current.MainModule!.FileName!;
+        var preLaunch = AntigravityLauncher.CaptureInstallationProcessIds(currentExecutable);
+        Assert.Contains(current.Id, preLaunch);
+
+        var result = await AntigravityLauncher.VerifyLaunchedProcessAsync(
+            currentExecutable, expectProxy: true, TimeSpan.FromSeconds(1), preLaunchProcessIds: preLaunch);
+
+        Assert.Equal(AntigravityLaunchStage.AppRunning, result.Stage);
+        Assert.Equal(current.Id, result.TargetPid);
+        Assert.True(result.PreExistingProcessDetected);
+        Assert.False(result.ProxyConfiguredForLaunch);
     }
 
     private static void CopyWorkerAs(string sourceDirectory, string destinationDirectory, string baseName)

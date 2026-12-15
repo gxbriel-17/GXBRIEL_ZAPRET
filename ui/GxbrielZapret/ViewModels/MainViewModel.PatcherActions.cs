@@ -107,10 +107,11 @@ public sealed partial class MainViewModel
                 proxyToUse = _antigravityRelay.Start();
             if (!closeOnly)
             {
+                var preLaunchProcessIds = AntigravityLauncher.CaptureInstallationProcessIds(executable);
                 await Task.Run(() => Process.Start(AntigravityLauncher.BuildStartInfo(executable,
                     Settings.AntigravityDirectConnection, proxyToUse, selectiveHttps: Settings.AntigravityBuiltinRouting)));
                 bool expectProxy = !Settings.AntigravityDirectConnection && (!string.IsNullOrWhiteSpace(proxyToUse) || !string.IsNullOrWhiteSpace(AntigravityProxy.Read()));
-                var verification = await AntigravityLauncher.VerifyLaunchedProcessAsync(executable, expectProxy, TimeSpan.FromSeconds(4), _patcherCts.Token);
+                var verification = await AntigravityLauncher.VerifyLaunchedProcessAsync(executable, expectProxy, TimeSpan.FromSeconds(4), _patcherCts.Token, preLaunchProcessIds);
                 PatcherStatusMessage = $"[{verification.Stage}] {verification.Summary}";
             }
             else

@@ -15,9 +15,9 @@ if (args.Length == 3 && args[0] == "process-tree")
 {
     using var child = Process.Start(new ProcessStartInfo(args[1]) { UseShellExecute = false, CreateNoWindow = true, ArgumentList = { "wait" } })
         ?? throw new InvalidOperationException("Could not start process-tree helper.");
-    using (var pidFile = new FileStream(args[2], FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
-    using (var writer = new StreamWriter(pidFile))
-        writer.Write(child.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    string markerTemp = args[2] + ".tmp";
+    File.WriteAllText(markerTemp, child.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    File.Move(markerTemp, args[2], overwrite: true);
     await child.WaitForExitAsync();
     return 0;
 }
