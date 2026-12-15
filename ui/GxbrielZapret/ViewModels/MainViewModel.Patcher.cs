@@ -195,7 +195,7 @@ public sealed partial class MainViewModel
             {
                 var recovery = await AntigravityRepairService.RestoreExactAsync(operationRoot, _patcherCts.Token, target);
                 result = recovery.Status;
-                result.Succeeded = recovery.Outcome == RepairOutcome.RestoredExact;
+                result.Succeeded = recovery.Outcome is RepairOutcome.RestoredExact or RepairOutcome.AlreadyRestored;
                 result.Summary = recovery.Message;
             }
             else

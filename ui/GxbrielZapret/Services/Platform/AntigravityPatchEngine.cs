@@ -19,6 +19,7 @@ public enum AntigravityBackupState
     Valid,
     Invalid,
     Unavailable,
+    // The target hash matches OriginalHash in the manifest; this classification itself never writes the file.
     Restored
 }
 

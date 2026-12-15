@@ -10,6 +10,7 @@ public enum RepairOutcome
     RepairedAndVerified,
     UnsupportedNoWrite,
     ProcessesRunning,
+    AlreadyRestored,
     RestoredExact,
     RestoredUnverified,
     Failed
@@ -123,9 +124,10 @@ public static class AntigravityRepairService
 
         string componentStates = string.Join("; ", postRestore.Components.Where(c => c.IsFound)
             .Select(c => $"{c.Name}: {c.State}"));
+        bool alreadyRestored = restored.ChangedCount == 0;
         return new AntigravityRepairReport(
-            RepairOutcome.RestoredExact,
+            alreadyRestored ? RepairOutcome.AlreadyRestored : RepairOutcome.RestoredExact,
             postRestore,
-            $"Точная копия восстановлена с проверкой SHA-256 (изменено: {restored.ChangedCount}). Повторно проверены компоненты: {componentStates}. Общая совместимость установки этим не подтверждена.");
+            $"{(alreadyRestored ? "Файл уже совпадает" : "Точная копия восстановлена")} с SHA-256 сохранённого исходника (изменено: {restored.ChangedCount}). Повторно проверены компоненты: {componentStates}. Общая совместимость установки этим не подтверждена.");
     }
 }

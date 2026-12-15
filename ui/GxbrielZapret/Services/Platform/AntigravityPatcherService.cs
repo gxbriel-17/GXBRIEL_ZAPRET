@@ -203,6 +203,12 @@ public static class AntigravityPatcherService
                         if (action == "Status" || !selected || result.SelectionRequired && !(target == "Agy" && component.IsStandaloneCli)) continue;
                         if (action == "Restore" && target == "All" && !component.HasBackup)
                         {
+                            if (component.BackupState == AntigravityBackupState.Restored)
+                            {
+                                matched++;
+                                result.Logs.Add(component.Name + ": текущий файл совпадает с OriginalHash в manifest; файл не изменён.");
+                                continue;
+                            }
                             if (component.State is "Patched" or "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial")
                             {
                                 failed = true;
@@ -220,7 +226,9 @@ public static class AntigravityPatcherService
                         bool needed = action == "Patch" ? !component.IsPatched : component.HasBackup;
                         if (!needed)
                         {
-                            if (action == "Restore") { failed = true; result.Logs.Add(component.Name + ": нет проверенной копии для отката."); }
+                            if (action == "Restore" && component.BackupState == AntigravityBackupState.Restored)
+                                result.Logs.Add(component.Name + ": текущий файл совпадает с OriginalHash в manifest; файл не изменён.");
+                            else if (action == "Restore") { failed = true; result.Logs.Add(component.Name + ": нет проверенной копии для отката."); }
                             continue;
                         }
                         EnsureNotRunning(component.Path);

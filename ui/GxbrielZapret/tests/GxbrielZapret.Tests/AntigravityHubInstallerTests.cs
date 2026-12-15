@@ -623,6 +623,12 @@ public sealed class AntigravityHubInstallerTests
             Assert.Equal(Source, System.IO.File.ReadAllText(component));
             Assert.Contains("Повторно проверены компоненты", report.Message);
             Assert.Contains("Общая совместимость установки этим не подтверждена", report.Message);
+
+            var repeated = await AntigravityRepairService.RestoreExactAsync(directory);
+            Assert.Equal(RepairOutcome.AlreadyRestored, repeated.Outcome);
+            Assert.Equal(0, repeated.Status.ChangedCount);
+            Assert.Contains("Файл уже совпадает", repeated.Message);
+            Assert.Equal(Source, System.IO.File.ReadAllText(component));
         }
         finally
         {
