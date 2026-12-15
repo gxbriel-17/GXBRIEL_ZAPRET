@@ -171,6 +171,7 @@ public sealed class AntigravityHubInstallerTests
     [InlineData("duplicate")]
     [InlineData("renamed")]
     [InlineData("missing-export")]
+    [InlineData("minimum-version-changed")]
     [InlineData("stray-marker")]
     public void ChangedOrMixedHubInstallerIsNeverWritten(string change)
     {
@@ -179,6 +180,7 @@ public sealed class AntigravityHubInstallerTests
             "duplicate" => Source + AntigravityHubInstaller.Acquisition,
             "renamed" => Source.Replace("existingBinaryValid:nb", "existingBinaryValid:other"),
             "missing-export" => Source.Replace("Va.checkBinaryVersion=Ib;", ""),
+            "minimum-version-changed" => Source.Replace("MIN_AGY_VERSION", "MINIMUM_AGY_VERSION"),
             _ => Source + "/* GXBRIEL_AG_VALIDATED_HUB_BINARY_V1 */"
         };
         var plan = AntigravityPatchEngine.AnalyzeText(source, "VsCode");
