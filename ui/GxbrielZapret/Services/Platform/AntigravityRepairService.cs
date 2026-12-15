@@ -82,7 +82,8 @@ public static class AntigravityRepairService
 
     public static async Task<AntigravityRepairReport> RestoreExactAsync(
         string? installationRoot = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string target = "All")
     {
         if (AntigravityPatcherService.GetRunningProcessNames(installationRoot).Count > 0)
         {
@@ -93,7 +94,7 @@ public static class AntigravityRepairService
                 "Закройте Antigravity перед точным откатом файлов.");
         }
 
-        var restored = await AntigravityPatcherService.RestoreAsync("All", ct, installationRoot).ConfigureAwait(false);
+        var restored = await AntigravityPatcherService.RestoreAsync(target, ct, installationRoot).ConfigureAwait(false);
         if (!restored.Succeeded)
         {
             return new AntigravityRepairReport(RepairOutcome.Failed, restored, restored.Summary);

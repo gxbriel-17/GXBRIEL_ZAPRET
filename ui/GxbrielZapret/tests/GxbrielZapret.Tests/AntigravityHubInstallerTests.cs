@@ -527,7 +527,7 @@ public sealed class AntigravityHubInstallerTests
             Assert.True(applied.Succeeded, applied.Summary);
             Assert.True(applied.VsCode.IsPatched);
 
-            var report = await AntigravityRepairService.RestoreExactAsync(directory);
+            var report = await AntigravityRepairService.RestoreExactAsync(directory, target: "VsCode");
 
             Assert.Equal(RepairOutcome.RestoredExact, report.Outcome);
             Assert.Equal("Unpatched", report.Status.VsCode.State);

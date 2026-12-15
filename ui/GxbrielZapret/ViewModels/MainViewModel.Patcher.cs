@@ -190,13 +190,23 @@ public sealed partial class MainViewModel
                 if (check is not null) ShowPatcherMonitorResult(check);
                 return;
             }
-            var result = action switch
+            AntigravityStatusResult result;
+            if (action == "Restore")
             {
-                "Patch" => await AntigravityPatcherService.PatchAsync(target, _patcherCts.Token, operationRoot),
-                "Restore" => await AntigravityPatcherService.RestoreAsync(target, _patcherCts.Token, operationRoot),
-                _ => await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root)
-            };
-            ApplyPatcherResult(operationRoot != root ? await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root) : result);
+                var recovery = await AntigravityRepairService.RestoreExactAsync(operationRoot, _patcherCts.Token, target);
+                result = recovery.Status;
+                result.Succeeded = recovery.Outcome == RepairOutcome.RestoredExact;
+                result.Summary = recovery.Message;
+            }
+            else
+            {
+                result = action == "Patch"
+                    ? await AntigravityPatcherService.PatchAsync(target, _patcherCts.Token, operationRoot)
+                    : await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root);
+            }
+            ApplyPatcherResult(operationRoot != root && action != "Restore"
+                ? await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root)
+                : result);
             PatcherStatusMessage = result.Summary;
             AppendPatcherLog(result.Summary);
             if (action != "Status") Notify?.Invoke("GXBRIEL_ZAPRET · Antigravity", result.Summary);
