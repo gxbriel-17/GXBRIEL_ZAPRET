@@ -50,6 +50,40 @@ public sealed class AntigravityHubInstallerTests
     }
 
     [Fact]
+    public void ApplyRepairsInterruptedOrCorruptContentAddressedBackupAtomically()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-backup-repair-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            string backupRoot = System.IO.Path.Combine(directory, "backups");
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", backupRoot);
+            byte[] original = new UTF8Encoding(false).GetBytes(Source);
+            System.IO.File.WriteAllBytes(path, original);
+            string originalHash = AntigravityPatchEngine.Hash(path);
+            string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(path).ToUpperInvariant())));
+            string backupDirectory = System.IO.Path.Combine(backupRoot, "antigravity", "backups", identity);
+            System.IO.Directory.CreateDirectory(backupDirectory);
+            string backup = System.IO.Path.Combine(backupDirectory, originalHash + ".bin");
+            System.IO.File.WriteAllText(backup, "partial backup from interrupted write");
+
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Equal(original, System.IO.File.ReadAllBytes(backup));
+            AntigravityPatchEngine.Restore(path, "VsCode", default);
+            Assert.Equal(original, System.IO.File.ReadAllBytes(path));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public void RestoreCancellationLeavesCurrentPatchedFileAndBackupAvailable()
     {
         string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-cancel-" + Guid.NewGuid().ToString("N"));

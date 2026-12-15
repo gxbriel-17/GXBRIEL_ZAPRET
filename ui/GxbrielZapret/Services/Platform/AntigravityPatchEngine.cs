@@ -102,6 +102,32 @@ internal static class AntigravityPatchEngine
     private static string Store(string path) => Path.Combine(AppPaths.AppDataRoot, "antigravity", "backups",
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))));
 
+    private static void EnsureBackup(string target, string backup, string expectedHash)
+    {
+        if (File.Exists(backup) && Hash(backup) == expectedHash) return;
+
+        string temporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var source = File.OpenRead(target))
+            using (var destination = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                       64 * 1024, FileOptions.WriteThrough))
+            {
+                source.CopyTo(destination);
+                destination.Flush(flushToDisk: true);
+            }
+            if (Hash(temporary) != expectedHash || Hash(target) != expectedHash)
+                throw new IOException("Резервная копия не совпадает с неизменённым исходным файлом.");
+
+            // A crash while copying leaves only a temporary file. The content-addressed
+            // backup becomes visible only after the full hash is durable and verified.
+            File.Move(temporary, backup, overwrite: true);
+            if (Hash(backup) != expectedHash)
+                throw new IOException("Контрольная сумма установленной резервной копии не совпала.");
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     internal static string GetOperationLockPath(string path) =>
         Path.Combine(Store(Path.GetFullPath(path)), "operation.lock");
 
@@ -163,8 +189,7 @@ internal static class AntigravityPatchEngine
             string directory = Store(path);
             Directory.CreateDirectory(directory);
             string backup = Path.Combine(directory, originalHash + ".bin");
-            if (!File.Exists(backup)) File.Copy(path, backup);
-            if (Hash(backup) != originalHash) throw new IOException("Контрольная сумма резервной копии не совпала.");
+            EnsureBackup(path, backup, originalHash);
             string manifest = Path.Combine(directory, "current.json");
             string manifestTemp = manifest + "." + Guid.NewGuid().ToString("N") + ".tmp";
             string? previous = File.Exists(manifest) ? File.ReadAllText(manifest) : null;
