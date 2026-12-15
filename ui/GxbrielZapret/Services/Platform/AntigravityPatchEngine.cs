@@ -102,6 +102,23 @@ internal static class AntigravityPatchEngine
     private static string Store(string path) => Path.Combine(AppPaths.AppDataRoot, "antigravity", "backups",
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))));
 
+    private static void WriteBytesDurably(string path, byte[] contents)
+    {
+        using var destination = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            64 * 1024, FileOptions.WriteThrough);
+        destination.Write(contents);
+        destination.Flush(flushToDisk: true);
+    }
+
+    private static void CopyFileDurably(string source, string destinationPath)
+    {
+        using var input = File.OpenRead(source);
+        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            64 * 1024, FileOptions.WriteThrough);
+        input.CopyTo(output);
+        output.Flush(flushToDisk: true);
+    }
+
     private static void EnsureBackup(string target, string backup, string expectedHash)
     {
         if (File.Exists(backup) && Hash(backup) == expectedHash) return;
@@ -109,13 +126,7 @@ internal static class AntigravityPatchEngine
         string temporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using (var source = File.OpenRead(target))
-            using (var destination = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                       64 * 1024, FileOptions.WriteThrough))
-            {
-                source.CopyTo(destination);
-                destination.Flush(flushToDisk: true);
-            }
+            CopyFileDurably(target, temporary);
             if (Hash(temporary) != expectedHash || Hash(target) != expectedHash)
                 throw new IOException("Резервная копия не совпадает с неизменённым исходным файлом.");
 
@@ -182,7 +193,7 @@ internal static class AntigravityPatchEngine
         try
         {
             ct.ThrowIfCancellationRequested();
-            File.WriteAllBytes(temporary, plan.Text);
+            WriteBytesDurably(temporary, plan.Text);
             using (var check = File.OpenRead(temporary))
                 if (Analyze(check, component).State != "Patched") throw new IOException("Проверка подготовленного Hub installer файла не прошла.");
             if (Hash(path) != originalHash) throw new IOException("Установщик изменился во время операции. Запись отменена.");
@@ -196,7 +207,8 @@ internal static class AntigravityPatchEngine
             bool committed = false;
             try
             {
-                File.WriteAllText(manifestTemp, JsonSerializer.Serialize(new AntigravityBackup(1, path, originalHash, Hash(temporary), component)));
+                WriteBytesDurably(manifestTemp, Encoding.UTF8.GetBytes(
+                    JsonSerializer.Serialize(new AntigravityBackup(1, path, originalHash, Hash(temporary), component))));
                 ct.ThrowIfCancellationRequested();
                 if (Hash(path) != originalHash) throw new IOException("Установщик обновился до записи. Операция отменена.");
                 File.Move(manifestTemp, manifest, true);
@@ -210,7 +222,7 @@ internal static class AntigravityPatchEngine
                 if (committed)
                 {
                     if (previous is null) File.Delete(manifest);
-                    else { File.WriteAllText(manifestTemp, previous); File.Move(manifestTemp, manifest, true); }
+                    else { WriteBytesDurably(manifestTemp, Encoding.UTF8.GetBytes(previous)); File.Move(manifestTemp, manifest, true); }
                 }
                 throw;
             }
@@ -228,7 +240,7 @@ internal static class AntigravityPatchEngine
         string temporary = path + ".gx-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.Copy(Path.Combine(Store(path), saved.OriginalHash + ".bin"), temporary);
+            CopyFileDurably(Path.Combine(Store(path), saved.OriginalHash + ".bin"), temporary);
             if (Hash(temporary) != saved.OriginalHash) throw new IOException("Резервная копия повреждена.");
             ct.ThrowIfCancellationRequested();
             if (Hash(path) != saved.PatchedHash) throw new IOException("Приложение обновилось. Откат отменён.");
