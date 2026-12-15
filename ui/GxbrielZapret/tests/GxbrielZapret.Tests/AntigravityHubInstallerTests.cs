@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GxbrielZapret.Services.Platform;
 using Xunit;
 
@@ -82,6 +83,53 @@ public sealed class AntigravityHubInstallerTests
             Assert.Equal(AntigravityBackupState.Invalid, inspected.VsCode.BackupState);
             Assert.False(inspected.VsCode.HasBackup);
             Assert.False(inspected.VsCode.CanRestore);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("malformed-json")]
+    [InlineData("oversized-manifest")]
+    [InlineData("unsupported-version")]
+    [InlineData("wrong-component")]
+    [InlineData("wrong-target")]
+    public void InvalidBackupManifestNeverAuthorizesRestore(string mutation)
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-invalid-manifest-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            string backupRoot = System.IO.Path.Combine(directory, "backups");
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", backupRoot);
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+            string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(path).ToUpperInvariant())));
+            string manifestPath = System.IO.Path.Combine(backupRoot, "antigravity", "backups", identity, "current.json");
+
+            if (mutation == "malformed-json")
+                System.IO.File.WriteAllText(manifestPath, "{");
+            else if (mutation == "oversized-manifest")
+                System.IO.File.WriteAllText(manifestPath, new string('x', 8193));
+            else
+            {
+                JsonObject manifest = JsonNode.Parse(System.IO.File.ReadAllText(manifestPath))!.AsObject();
+                if (mutation == "unsupported-version") manifest["Version"] = 2;
+                if (mutation == "wrong-component") manifest["Component"] = "Ide";
+                if (mutation == "wrong-target") manifest["Target"] = System.IO.Path.Combine(directory, "other.js");
+                System.IO.File.WriteAllText(manifestPath, manifest.ToJsonString());
+            }
+
+            Assert.Equal(AntigravityBackupState.Invalid, AntigravityPatchEngine.GetBackupState(path, "VsCode"));
+            Assert.False(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Throws<InvalidOperationException>(() => AntigravityPatchEngine.Restore(path, "VsCode", default));
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
         }
         finally
         {

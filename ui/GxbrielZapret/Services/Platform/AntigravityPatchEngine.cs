@@ -238,13 +238,20 @@ internal static class AntigravityPatchEngine
 
     private static AntigravityBackup? ReadBackup(string path, string component)
     {
-        string dir = Store(path), manifest = Path.Combine(dir, "current.json");
-        if (!File.Exists(manifest) || new FileInfo(manifest).Length > 8192) return null;
-        var saved = JsonSerializer.Deserialize<AntigravityBackup>(File.ReadAllText(manifest));
-        if (saved is not { Version: 1 } || saved.Component != component || !string.Equals(saved.Target, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ||
-            !Regex.IsMatch(saved.OriginalHash ?? "", "^[A-F0-9]{64}$") || saved.PatchedHash != Hash(path)) return null;
-        string backup = Path.Combine(dir, saved.OriginalHash + ".bin");
-        return File.Exists(backup) && Hash(backup) == saved.OriginalHash ? saved : null;
+        try
+        {
+            string dir = Store(path), manifest = Path.Combine(dir, "current.json");
+            if (!File.Exists(manifest) || new FileInfo(manifest).Length > 8192) return null;
+            var saved = JsonSerializer.Deserialize<AntigravityBackup>(File.ReadAllText(manifest));
+            if (saved is not { Version: 1 } || saved.Component != component || !string.Equals(saved.Target, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ||
+                !Regex.IsMatch(saved.OriginalHash ?? "", "^[A-F0-9]{64}$") || saved.PatchedHash != Hash(path)) return null;
+            string backup = Path.Combine(dir, saved.OriginalHash + ".bin");
+            return File.Exists(backup) && Hash(backup) == saved.OriginalHash ? saved : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or FormatException)
+        {
+            return null;
+        }
     }
 
     internal static void Apply(string path, string component, CancellationToken ct)
