@@ -1,4 +1,6 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
 using GxbrielZapret.Services.Platform;
 using GxbrielZapret.ViewModels;
 using Xunit;
@@ -266,6 +268,57 @@ public sealed class AntigravityActionTests : IDisposable
         Assert.Equal("Antigravity · app.asar", status.Ide.Name);
         Assert.Equal("Расширение VS Code", status.VsCode.Name);
         Assert.Equal("Antigravity CLI · agy", status.Agy.Name);
+    }
+
+    [Fact]
+    public async Task PackedAsarRemainsUnsupportedButVerifiedBackupCanBeRestored()
+    {
+        string installRoot = Path.Combine(_root, "packed-restore-install");
+        Directory.CreateDirectory(installRoot);
+        File.WriteAllText(Path.Combine(installRoot, "Antigravity.exe"), "fixture");
+        string path = Write("packed-restore-install/resources/app.asar");
+        byte[] original = "official-asar-fixture"u8.ToArray();
+        byte[] modified = "modified-asar-fixture"u8.ToArray();
+        File.WriteAllBytes(path, modified);
+
+        string? previousRoot = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        string backupRoot = Path.Combine(_root, "packed-restore-backups");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", backupRoot);
+            string originalHash = Convert.ToHexString(SHA256.HashData(original));
+            string modifiedHash = Convert.ToHexString(SHA256.HashData(modified));
+            string identity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+            string store = Path.Combine(backupRoot, "antigravity", "backups", identity);
+            Directory.CreateDirectory(store);
+            File.WriteAllBytes(Path.Combine(store, originalHash + ".bin"), original);
+            File.WriteAllText(Path.Combine(store, "current.json"), JsonSerializer.Serialize(new
+            {
+                Version = 1,
+                Target = Path.GetFullPath(path),
+                OriginalHash = originalHash,
+                PatchedHash = modifiedHash,
+                Component = "Ide"
+            }));
+
+            var before = await AntigravityPatcherService.GetStatusAsync(root: installRoot);
+            Assert.Equal("PackedUnsupported", before.Ide.State);
+            Assert.Equal(AntigravityBackupState.Valid, before.Ide.BackupState);
+            Assert.True(before.Ide.CanRestore);
+
+            var restored = await AntigravityRepairService.RestoreExactAsync(installRoot, target: "Ide");
+
+            Assert.Equal(RepairOutcome.RestoredExact, restored.Outcome);
+            Assert.Contains("изменено: 1", restored.Message);
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.Equal("PackedUnsupported", restored.Status.Ide.State);
+            Assert.Equal(AntigravityBackupState.Restored, restored.Status.Ide.BackupState);
+            Assert.Contains("PackedUnsupported", restored.Message);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previousRoot);
+        }
     }
 
     [Fact]

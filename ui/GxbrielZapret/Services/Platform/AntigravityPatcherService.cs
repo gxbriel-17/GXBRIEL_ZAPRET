@@ -186,6 +186,7 @@ public static class AntigravityPatcherService
                     }
                     try
                     {
+                        bool targetMatchesSavedOriginal;
                         string? install = AntigravityDiscovery.InstallRootFor(component.Path);
                         component.Version = ReadComponentVersion(component.Key, component.Path, result.ApplicationVersion);
                         component.Architecture = ReadComponentArchitecture(component.Key, component.Path);
@@ -193,12 +194,41 @@ public static class AntigravityPatcherService
                         {
                             component.State = "PackedUnsupported";
                             component.Details = component.PatchReason;
+                            component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
+                            component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
+                            component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
                             result.Logs.Add(component.Name + ": " + component.Details);
-                            if (action != "Status" && target == component.Key) { failed = true; matched++; }
+                            bool canOperate = selected && (!result.SelectionRequired || target == "Agy" && component.IsStandaloneCli);
+                            if (action == "Restore" && canOperate)
+                            {
+                                if (component.HasBackup)
+                                {
+                                    matched++;
+                                    EnsureNotRunning(component.Path);
+                                    AntigravityPatchEngine.Restore(component.Path, component.Key, ct);
+                                    component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
+                                    component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
+                                    component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
+                                    result.ChangedCount++;
+                                    result.Logs.Add(component.Name + ": восстановлен точный исходный хэш из проверенной копии; app.asar остаётся неподдерживаемым для анализа и изменения.");
+                                }
+                                else if (component.TargetMatchesSavedOriginal)
+                                {
+                                    matched++;
+                                    result.Logs.Add(component.Name + ": текущий хэш уже совпадает с OriginalHash; файл не изменён. Состояние app.asar не анализировалось.");
+                                }
+                                else if (target == component.Key)
+                                {
+                                    failed = true;
+                                    matched++;
+                                    result.Logs.Add(component.Name + ": нет проверенной копии; app.asar не изменён.");
+                                }
+                            }
+                            else if (action != "Status" && target == component.Key) { failed = true; matched++; }
                             continue;
                         }
                         using (var file = File.OpenRead(component.Path)) SetPlan(component, AntigravityPatchEngine.Analyze(file, component.Key));
-                        component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out bool targetMatchesSavedOriginal);
+                        component.BackupState = AntigravityPatchEngine.InspectBackup(component.Path, component.Key, out targetMatchesSavedOriginal);
                         component.TargetMatchesSavedOriginal = targetMatchesSavedOriginal;
                         component.HasBackup = component.BackupState == AntigravityBackupState.Valid;
                         if (component.IsPatched && !component.HasBackup) component.Details += " Нет проверенной копии GX для отката.";
