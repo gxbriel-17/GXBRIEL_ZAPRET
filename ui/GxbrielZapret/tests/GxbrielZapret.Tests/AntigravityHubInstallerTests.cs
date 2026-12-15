@@ -99,6 +99,36 @@ public sealed class AntigravityHubInstallerTests
             System.IO.Directory.Delete(directory, true);
         }
     }
+
+    [Fact]
+    public void RestoreReplaceFailureLeavesPatchedTargetAndVerifiedBackup()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-replace-failure-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+
+            // Windows cannot atomically replace a file while another handle denies delete sharing.
+            using (new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
+                Assert.ThrowsAny<System.IO.IOException>(() => AntigravityPatchEngine.Restore(path, "VsCode", default));
+
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Empty(System.IO.Directory.EnumerateFiles(directory, "*.gx-*.tmp", System.IO.SearchOption.TopDirectoryOnly));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
     [Fact]
     public void KnownHubInstallerIsPatchedIdempotentlyBeforeNetworkAcquisition()
     {
