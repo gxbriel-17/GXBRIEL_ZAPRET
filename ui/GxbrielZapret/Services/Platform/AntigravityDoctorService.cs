@@ -42,7 +42,7 @@ public sealed record AntigravityDoctorReport(
             sb.AppendLine($"Eligibility: {Eligibility.Category} | {AntigravityReportSanitizer.Sanitize(Eligibility.Code)} | {Eligibility.Confidence} | {AntigravityReportSanitizer.Sanitize(Eligibility.Source)} | {Eligibility.ObservedAtUtc:O}");
         foreach (var step in Steps)
         {
-            sb.AppendLine($"- [{step.Status}] {step.Step} ({step.Code}): {AntigravityReportSanitizer.Sanitize(step.Detail)}");
+            sb.AppendLine($"- [{step.Status}] {AntigravityReportSanitizer.Sanitize(step.Step)} ({AntigravityReportSanitizer.Sanitize(step.Code)}): {AntigravityReportSanitizer.Sanitize(step.Detail)}");
             if (!string.IsNullOrWhiteSpace(step.NextAction))
                 sb.AppendLine($"  -> {AntigravityReportSanitizer.Sanitize(step.NextAction)}");
         }

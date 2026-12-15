@@ -47,6 +47,59 @@ public sealed class AntigravityHubInstallerTests
     }
 
     [Fact]
+    public void RestoreCancellationLeavesCurrentPatchedFileAndBackupAvailable()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-cancel-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string patchedHash = AntigravityPatchEngine.Hash(path);
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            cancellation.Cancel();
+            Assert.ThrowsAny<System.OperationCanceledException>(() => AntigravityPatchEngine.Restore(path, "VsCode", cancellation.Token));
+            Assert.Equal(patchedHash, AntigravityPatchEngine.Hash(path));
+            Assert.True(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void ConcurrentUpdateBeforeRestoreReplaceIsRejectedWithoutOverwritingNewFile()
+    {
+        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gx-hub-update-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        string path = System.IO.Path.Combine(directory, "extension.js");
+        string? previous = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", System.IO.Path.Combine(directory, "backups"));
+            System.IO.File.WriteAllText(path, Source, new UTF8Encoding(false));
+            AntigravityPatchEngine.Apply(path, "VsCode", default);
+            string updated = System.IO.File.ReadAllText(path) + "\n// vendor update";
+            System.IO.File.WriteAllText(path, updated, new UTF8Encoding(false));
+            string updatedHash = AntigravityPatchEngine.Hash(path);
+
+            Assert.False(AntigravityPatchEngine.CanRestore(path, "VsCode"));
+            Assert.Throws<System.InvalidOperationException>(() => AntigravityPatchEngine.Restore(path, "VsCode", default));
+            Assert.Equal(updatedHash, AntigravityPatchEngine.Hash(path));
+            Assert.Equal(updated, System.IO.File.ReadAllText(path));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previous);
+            System.IO.Directory.Delete(directory, true);
+        }
+    }
+    [Fact]
     public void KnownHubInstallerIsPatchedIdempotentlyBeforeNetworkAcquisition()
     {
         var plan = AntigravityPatchEngine.AnalyzeText(Source, "VsCode");

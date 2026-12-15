@@ -110,6 +110,23 @@ public sealed class AntigravityEligibilityDiagnosticTests
     }
 
     [Fact]
+    public void ExportSanitizesEveryRawStepFieldAndEligibilitySource()
+    {
+        const string secret = "refreshValue987";
+        var report = new AntigravityDoctorReport(DateTime.UnixEpoch,
+            [new DoctorStepResult("Authorization: Bearer token987", DoctorStepStatus.Warning,
+                "cookie=session987", "account_id=account987 email user@example.net C:\\Users\\alice\\secret.log",
+                "https://name:password@localhost:443")],
+            TransportOk: false, ModelVerified: false,
+            Eligibility: new EligibilityEvidence(EligibilityCategory.EligibilityUnknown, "low", "access_token=" + secret,
+                DateTime.UnixEpoch, "id_token=id987", "Check user@example.net", true));
+
+        string exported = report.ExportRedactedSummary();
+
+        foreach (string value in new[] { "token987", "session987", "account987", "user@example.net", "C:\\Users\\alice", "password", secret, "id987" })
+            Assert.DoesNotContain(value, exported);
+    }
+    [Fact]
     public void ExportIncludesBuildAndDoesNotPromoteNetworkToModelSuccess()
     {
         var report = new AntigravityDoctorReport(DateTime.UnixEpoch,
