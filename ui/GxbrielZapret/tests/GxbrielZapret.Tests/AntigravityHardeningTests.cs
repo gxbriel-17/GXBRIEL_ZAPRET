@@ -53,6 +53,21 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
+    public void DoctorKeepsInstallationAndProcessInspectionFailuresExplicitAndIndependent()
+    {
+        var install = AntigravityDoctorService.BuildInstallationStep(new AntigravityStatusResult(), inspectionFailed: true);
+        var processes = AntigravityDoctorService.BuildProcessStep(
+            () => throw new IOException("fixture"), "Proxy state is independent.");
+
+        Assert.Equal("INSTALLATION_CHECK_FAILED", install.Code);
+        Assert.Equal(DoctorStepStatus.Warning, install.Status);
+        Assert.DoesNotContain("NOT_DETECTED", install.Code);
+        Assert.Equal("PROCESS_CHECK_FAILED", processes.Code);
+        Assert.Equal(DoctorStepStatus.Warning, processes.Status);
+        Assert.Contains("Другие этапы диагностики продолжаются", processes.Detail);
+    }
+
+    [Fact]
     public async Task ProxyProbe_DistinguishesHttpSocks5AndNonProxyListeners_Gxb189()
     {
         // 1. Real loopback HTTP CONNECT listener

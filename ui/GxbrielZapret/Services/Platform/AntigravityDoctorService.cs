@@ -78,7 +78,7 @@ internal static class AntigravityReportSanitizer
 /// </summary>
 public static class AntigravityDoctorService
 {
-    internal static DoctorStepResult BuildInstallationStep(AntigravityStatusResult patchStatus)
+    internal static DoctorStepResult BuildInstallationStep(AntigravityStatusResult patchStatus, bool inspectionFailed = false)
     {
         bool multiple = patchStatus.SelectionRequired;
         string components = string.Join(", ", patchStatus.Components.Where(c => c.IsFound)
@@ -89,6 +89,11 @@ public static class AntigravityDoctorService
         if (multiple)
             detail += " Автоматически выбран первый каталог; результаты не относятся ко всем установкам и не подтверждают выбранную пользователем целевую установку.";
 
+        if (inspectionFailed)
+            return new DoctorStepResult("Установка", DoctorStepStatus.Warning, "INSTALLATION_CHECK_FAILED",
+                "Не удалось проверить файлы установки. Их отсутствие и совместимость неизвестны.",
+                "Повторите проверку каталога установки; при ошибке используйте официальный установщик.");
+
         return new DoctorStepResult(
             "Установка",
             multiple || patchStatus.Components.Any(c => c.State is "Error" or "Unknown" or "PackedUnsupported")
@@ -96,6 +101,26 @@ public static class AntigravityDoctorService
             multiple ? "MULTIPLE_INSTALLATIONS" : patchStatus.Components.Any(c => c.IsFound) ? "VERSION_MATRIX_NOT_VERIFIED" : "NOT_DETECTED",
             detail,
             multiple ? "Выберите конкретную установку и повторите Health Check." : "");
+    }
+
+    internal static DoctorStepResult BuildProcessStep(Func<IReadOnlyList<string>> readProcesses, string proxyDiagnostic)
+    {
+        try
+        {
+            var running = readProcesses();
+            return new DoctorStepResult("Процесс и окружение", DoctorStepStatus.Unverified,
+                running.Count > 0 ? "APP_RUNNING" : "APP_NOT_RUNNING",
+                running.Count > 0 ? $"Запущено процессов: {running.Count}. {proxyDiagnostic}" :
+                    $"Целевой процесс не запущен. {proxyDiagnostic}",
+                running.Count > 0 ? "После смены прокси перезапустите Antigravity для применения переменных окружения." :
+                    "Запустите Antigravity через GX для передачи маршрута.");
+        }
+        catch (Exception)
+        {
+            return new DoctorStepResult("Процесс и окружение", DoctorStepStatus.Warning, "PROCESS_CHECK_FAILED",
+                "Не удалось определить состояние процессов Antigravity. Другие этапы диагностики продолжаются.",
+                "Повторите проверку процессов отдельно.");
+        }
     }
 
     public static async Task<AntigravityDoctorReport> RunAsync(
@@ -107,13 +132,15 @@ public static class AntigravityDoctorService
 
         // 1. Installation discovery and compatibility
         AntigravityStatusResult patchStatus;
+        bool installationInspectionFailed = false;
         try { patchStatus = await AntigravityPatcherService.GetStatusAsync(ct, installationRoot).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception)
         {
             patchStatus = new AntigravityStatusResult { PatchAggregateState = "UNKNOWN", Summary = "Installation inspection failed." };
+            installationInspectionFailed = true;
         }
-        steps.Add(BuildInstallationStep(patchStatus));
+        steps.Add(BuildInstallationStep(patchStatus, installationInspectionFailed));
 
         AntigravityNetworkProbeResult? directNetwork = null;
         try
@@ -139,22 +166,18 @@ public static class AntigravityDoctorService
         // 2. Patch integrity is a separate stage; local signatures never imply service access.
         steps.Add(new DoctorStepResult(
             "Patch integrity",
-            patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error") ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
-            patchStatus.PatchAggregateState,
-            string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={(c.HasBackup ? "valid" : "none")}")),
-            patchStatus.Components.Any(c => c.CanRestore) ? "Можно восстановить точную проверенную резервную копию соответствующего файла." : "Изменение файлов отключено; используйте официальный установщик для восстановления."));
+            installationInspectionFailed || patchStatus.Components.Any(c => c.State is "LegacyModified" or "Partial" or "Error")
+                ? DoctorStepStatus.Warning : DoctorStepStatus.Unverified,
+            installationInspectionFailed ? "PATCH_INTEGRITY_NOT_CHECKED" : patchStatus.PatchAggregateState,
+            installationInspectionFailed ? "Состояние файлов и резервных копий неизвестно: проверка установки не завершилась." :
+                string.Join("; ", patchStatus.Components.Where(c => c.IsFound).Select(c => $"{c.Name}: {c.State}, backup={(c.HasBackup ? "valid" : "none")}")),
+            !installationInspectionFailed && patchStatus.Components.Any(c => c.CanRestore)
+                ? "Можно восстановить точную проверенную резервную копию соответствующего файла."
+                : "Целостность резервных копий не подтверждена; используйте официальный установщик для восстановления."));
 
         // 2. Running processes & proxy inheritance
-        var running = AntigravityPatcherService.GetRunningProcessNames(installationRoot);
         string proxyDiag = AntigravityProxyDiagnostic.Read();
-        steps.Add(new DoctorStepResult(
-            "Процесс и окружение",
-            DoctorStepStatus.Unverified,
-            running.Count > 0 ? "APP_RUNNING" : "APP_NOT_RUNNING",
-            running.Count > 0
-                ? $"Запущено процессов: {running.Count}. {proxyDiag}"
-                : $"Целевой процесс не запущен. {proxyDiag}",
-            running.Count > 0 ? "После смены прокси перезапустите Antigravity для применения переменных окружения." : "Запустите Antigravity через GX для передачи маршрута."));
+        steps.Add(BuildProcessStep(() => AntigravityPatcherService.GetRunningProcessNames(installationRoot), proxyDiag));
 
         steps.Add(ReadWindowsProxySetting());
 
