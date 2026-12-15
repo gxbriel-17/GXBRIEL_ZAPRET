@@ -77,6 +77,55 @@ internal static class AntigravityReportSanitizer
 /// </summary>
 public static class AntigravityDoctorService
 {
+    internal static IReadOnlyList<DoctorStepResult> BuildDirectNetworkSteps(AntigravityNetworkProbeResult network)
+    {
+        var steps = new List<DoctorStepResult>
+        {
+            new("Network · DNS", network.Dns == "RESOLVED" ? DoctorStepStatus.Ok : DoctorStepStatus.Failed,
+                network.Dns, $"DNS {network.Host}: {network.Dns}.",
+                network.Dns == "RESOLVED" ? "" : "Проверьте разрешение домена отдельно от TCP/TLS и eligibility."),
+            BuildAddressFamilyStep(network.IPv4),
+            BuildAddressFamilyStep(network.IPv6)
+        };
+
+        bool httpResponded = network.Http == "HTTP_RESPONSE" && network.HttpStatus.HasValue;
+        steps.Add(new DoctorStepResult("Network · HTTP", httpResponded ? DoctorStepStatus.Ok : DoctorStepStatus.Failed,
+            httpResponded ? $"HTTP_RESPONSE_{network.HttpStatus}" : network.Http,
+            httpResponded
+                ? $"Получен анонимный HTTP-ответ {network.HttpStatus} от {network.Host}; это подтверждает только HTTP-транспорт."
+                : $"HTTP-проверка {network.Host}: {network.Http}; код ответа не получен.",
+            httpResponded
+                ? "HTTP-ответ не подтверждает eligibility, аккаунт или доступность модели."
+                : "Проверьте HTTP-доступность отдельно от DNS, IPv4/IPv6 и eligibility."));
+        return steps;
+    }
+
+    internal static IReadOnlyList<DoctorStepResult> BuildDirectNetworkFailureSteps() =>
+    [
+        new("Network · DNS", DoctorStepStatus.Warning, "PROBE_FAILED", "DNS-проверка не вернула результат; другие этапы Doctor продолжаются.", "Повторите DNS-проверку отдельно."),
+        new("Network · IPv4", DoctorStepStatus.Warning, "PROBE_FAILED", "IPv4-проверка не вернула результат; другие этапы Doctor продолжаются.", "Повторите IPv4-проверку отдельно."),
+        new("Network · IPv6", DoctorStepStatus.Warning, "PROBE_FAILED", "IPv6-проверка не вернула результат; другие этапы Doctor продолжаются.", "Повторите IPv6-проверку отдельно."),
+        new("Network · HTTP", DoctorStepStatus.Warning, "PROBE_FAILED", "HTTP-проверка не вернула результат; другие этапы Doctor продолжаются.", "Повторите HTTP-проверку отдельно.")
+    ];
+
+    private static DoctorStepResult BuildAddressFamilyStep(AntigravityFamilyProbe family)
+    {
+        DoctorStepStatus status = family.Code switch
+        {
+            "TLS_VERIFIED" => DoctorStepStatus.Ok,
+            "NO_ADDRESS" => DoctorStepStatus.Unverified,
+            _ => DoctorStepStatus.Failed
+        };
+        string action = family.Code switch
+        {
+            "TLS_VERIFIED" => "",
+            "NO_ADDRESS" => "Для этой адресной семьи не получен DNS-адрес; результат этой семьи не проверен.",
+            _ => $"Проверьте {family.Family} маршрут и доступ к {AntigravityNetworkDiagnostics.ApiHost}:443 отдельно."
+        };
+        return new DoctorStepResult("Network · " + family.Family, status, family.Code,
+            $"Адрес найден: {family.AddressFound}; TCP: {family.TcpConnected}; TLS: {family.TlsVerified}.", action);
+    }
+
     internal static DoctorStepResult BuildInstallationStep(AntigravityStatusResult patchStatus, bool inspectionFailed = false)
     {
         bool multiple = patchStatus.SelectionRequired;
@@ -177,21 +226,12 @@ public static class AntigravityDoctorService
         try
         {
             directNetwork = await AntigravityNetworkDiagnostics.RunDirectAsync(ct).ConfigureAwait(false);
-            bool anyTls = directNetwork.IPv4.TlsVerified || directNetwork.IPv6.TlsVerified;
-            bool httpResponded = directNetwork.Http == "HTTP_RESPONSE" && directNetwork.HttpStatus.HasValue;
-            var directStatus = httpResponded ? DoctorStepStatus.Ok : anyTls || directNetwork.Dns == "RESOLVED" ? DoctorStepStatus.Warning : DoctorStepStatus.Failed;
-            steps.Add(new DoctorStepResult("Network · direct",
-                directStatus,
-                $"DNS={directNetwork.Dns}; IPv4={directNetwork.IPv4.Code}; IPv6={directNetwork.IPv6.Code}; HTTP={directNetwork.Http}{(directNetwork.HttpStatus is null ? "" : "/" + directNetwork.HttpStatus)}",
-                directNetwork.TransportNote,
-                httpResponded ? "Получен анонимный HTTP-ответ. Он подтверждает только транспорт, не доступ аккаунта или генерацию модели." :
-                    "Транспортный этап не завершён полностью; HTTP, IPv4 и IPv6 показаны раздельно."));
+            steps.AddRange(BuildDirectNetworkSteps(directNetwork));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception)
         {
-            steps.Add(new DoctorStepResult("Network · direct", DoctorStepStatus.Warning, "PROBE_FAILED",
-                "Прямая сетевая проверка завершилась ошибкой. Остальные этапы диагностики продолжаются.", "Повторите проверку сети отдельно."));
+            steps.AddRange(BuildDirectNetworkFailureSteps());
         }
 
         // 2. Patch integrity is a separate stage; local signatures never imply service access.

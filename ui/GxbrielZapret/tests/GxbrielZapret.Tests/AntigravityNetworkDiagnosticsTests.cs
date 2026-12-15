@@ -84,4 +84,54 @@ public sealed class AntigravityNetworkDiagnosticsTests
             (_, family, _) => Task.FromResult(new AntigravityFamilyProbe(family, false, false, false, "NO_ADDRESS")),
             _ => Task.FromResult<(string, int?)>(("HTTP_FAILED", null)), cancellation.Token));
     }
+
+    [Fact]
+    public void DoctorKeepsDnsFamilyTlsAndHttpEvidenceInIndependentSteps()
+    {
+        var steps = AntigravityDoctorService.BuildDirectNetworkSteps(new AntigravityNetworkProbeResult(
+            DateTime.UnixEpoch, AntigravityNetworkDiagnostics.ApiHost, "DNS_FAILED",
+            new("IPv4", true, true, false, "TLS_FAILED"),
+            new("IPv6", true, true, true, "TLS_VERIFIED"),
+            "HTTP_RESPONSE", 403,
+            "Direct transport only."));
+        var dns = Assert.Single(steps, step => step.Step == "Network · DNS");
+        var ipv4 = Assert.Single(steps, step => step.Step == "Network · IPv4");
+        var ipv6 = Assert.Single(steps, step => step.Step == "Network · IPv6");
+        var http = Assert.Single(steps, step => step.Step == "Network · HTTP");
+
+        Assert.Equal(DoctorStepStatus.Failed, dns.Status);
+        Assert.Equal(DoctorStepStatus.Failed, ipv4.Status);
+        Assert.Equal(DoctorStepStatus.Ok, ipv6.Status);
+        Assert.Equal(DoctorStepStatus.Ok, http.Status);
+        Assert.Equal("HTTP_RESPONSE_403", http.Code);
+        Assert.Contains("только HTTP-транспорт", http.Detail);
+        Assert.Contains("не подтверждает eligibility", http.NextAction);
+    }
+
+    [Fact]
+    public void HttpResponseDoesNotPromoteFailedAddressFamiliesToSuccess()
+    {
+        var steps = AntigravityDoctorService.BuildDirectNetworkSteps(new AntigravityNetworkProbeResult(
+            DateTime.UnixEpoch, AntigravityNetworkDiagnostics.ApiHost, "RESOLVED",
+            new("IPv4", true, false, false, "TCP_FAILED"),
+            new("IPv6", true, false, false, "TCP_FAILED"),
+            "HTTP_RESPONSE", 200,
+            "Direct transport only."));
+
+        Assert.Equal(DoctorStepStatus.Failed, Assert.Single(steps, s => s.Step == "Network · IPv4").Status);
+        Assert.Equal(DoctorStepStatus.Failed, Assert.Single(steps, s => s.Step == "Network · IPv6").Status);
+        Assert.Equal(DoctorStepStatus.Ok, Assert.Single(steps, s => s.Step == "Network · HTTP").Status);
+    }
+
+    [Fact]
+    public void MissingFamilyAddressIsUnverifiedAndGlobalProbeFailureKeepsEachStageVisible()
+    {
+        var result = new AntigravityNetworkProbeResult(DateTime.UnixEpoch, AntigravityNetworkDiagnostics.ApiHost,
+            "DNS_FAILED", new("IPv4", false, false, false, "NO_ADDRESS"),
+            new("IPv6", false, false, false, "NO_ADDRESS"), "HTTP_FAILED", null, "Direct transport only.");
+        var steps = AntigravityDoctorService.BuildDirectNetworkSteps(result);
+        Assert.Equal(DoctorStepStatus.Unverified, Assert.Single(steps, s => s.Step == "Network · IPv4").Status);
+        Assert.Equal(DoctorStepStatus.Unverified, Assert.Single(steps, s => s.Step == "Network · IPv6").Status);
+        Assert.Equal(4, AntigravityDoctorService.BuildDirectNetworkFailureSteps().Count);
+    }
 }
