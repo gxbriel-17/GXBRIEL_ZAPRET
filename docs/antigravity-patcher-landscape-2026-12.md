@@ -24,6 +24,25 @@ Audit performed 2026-12-15 against the repository snapshots below. A repository'
 | [antigravity-cn-community/Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization/tree/342ea68d08b7f5372ba935b8873a319b09adaedd) · `342ea68d08b7f5372ba935b8873a319b09adaedd` · MIT | Release [v2.40.0](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization/releases) describes a version-specific source-file audit and archive rewrite. | **EVALUATE** | Best live reference for files moved in the target version. Its writing/localization workflow is not adopted here; a release statement is not a runtime/model test. |
 | [electron/asar](https://github.com/electron/asar/tree/9e2b0978176e7e636d3454694aab4d01519d67ad) · `9e2b0978176e7e636d3454694aab4d01519d67ad` · MIT | Canonical Pickle header, offset, per-file SHA-256 and block-integrity format: [README format](https://github.com/electron/asar/blob/main/README.md#format). | **ADOPT (format oracle)** | GX follows the documented read format. Embedded ASAR header validation is a separate Electron executable resource/fuse mechanism and must not be conflated with per-file hashes. |
 
+## Repository freshness, Releases, Issues, and tests
+
+GitHub repository metadata, latest Releases, open Issue counts, and test paths were checked on 2026-12-15. “No test paths” means the repository tree did not expose an obvious `test`/`tests` path; it is not proof that the project has no tests. Commit SHAs are pinned in the tables above.
+
+| Project | Last pushed (UTC) | Latest Release | Open Issues | Test evidence inspected |
+| --- | --- | --- | ---: | --- |
+| vezlin1/antigravity-bypass-russia | 2026-12-12 | v3.2.1 (2026-12-12) | 10 | `tests/cli.rs`, `tests/upstream-versions.json`, `tests/verify_app_artifacts.py`, `tests/verify_installer.py`; artifact checks do not prove model access. |
+| confeden/Antigravity | 2026-12-14 | v2.40.0.3 (2026-12-14) | 68 | `tests/gemini_tab.test.mjs`, `tests/windows_web.test.mjs`, plus `src/gui/store_test.rs`; these do not remove the proxy-exposure concern or license uncertainty. |
+| dalroot/antigravity-cleaner | 2026-12-14 | v5.7.0-beta.1 (2026-12-14) | 7 | Includes `pkg/patcher/asar_test.go`, `atomic_test.go`, `discovery_test.go`, `pkg/doctor/system_test.go`; repository also contains a live-system log, not an independent GX reproduction. |
+| Ace2025001/antigravity-desktop-zhcn | 2026-12-15 | v3.2.2 (2026-12-15) | 1 | `tests/asar-reader.test.mjs` and `tests/patcher.test.mjs` (requested); these cover its archive logic, not Google's server-side eligibility. |
+| pdnczone/open-antigravity-patcher | 2026-10-31 | No GitHub Release | 0 | No obvious test path surfaced. `atomic.py` is a code example only; no independent runtime evidence was claimed. |
+| RendeRR/antigravity-patcher | 2026-12-14 | No GitHub Release | 0 | No obvious test path surfaced; the inspected auth/eligibility changes remain rejected. |
+| BenSouchet/antigravity-patcher | 2026-03-12 | v1.0.0 (2026-03-12) | 1 | Includes `tests/blocks-order.test.mjs`, `auto-retry.test.mjs`, `unleash-offline.test.mjs`; release predates Antigravity 2.40.0. |
+| navid1256/Antigravity | 2026-12-05 | v2.28.0-en.1 (2026-10-29) | 0 | No obvious test path surfaced; latest release targets an older Antigravity version. |
+| erdometo/antigravity-windows-crash-patch | 2026-08-17 | No GitHub Release | 0 | No obvious test path surfaced. |
+| QNIX-Dev/eligibility-antigravity-patcher | 2026-12-14 | No GitHub Release | 10 | `tests/test_manager.py`; tests cannot make its auth/eligibility bypass behavior acceptable for GX. |
+| antigravity-cn-community/Antigravity-Chinese-Localization | 2026-12-15 | v2.41.1 (2026-12-15) | 0 | Includes `tests/asar-version.test.js`, `auto-restore-fetch-remote.test.js`, and UI/restore suites. The latest release is 2.41.1; the 2.40.0 release notes are the relevant target-version evidence. |
+| electron/asar | 2026-12-08 | v4.3.4 (2026-11-24) | 7 | `test/asar-spec.ts`, `test/api-spec.ts`, `test/cli-spec.ts`; used as the format oracle, not as Antigravity compatibility evidence. |
+
 ## Fresh search and scope
 
 Fresh GitHub searches for `antigravity patcher`, `antigravity asar`, `antigravity proxy`, `antigravity windows`, and `antigravity 2.40.0` surfaced additional language packs and community toolkits, including `CHANPAJN/antigravity-langpack`, `yuhaojie217/antigravity-community-kit`, `IRDcode/antigravity-persian-rtl`, `bpbai/antigravity-font-tuner`, and `KAIKAIKAISER/antigravity-zh-asar`. These focus on localization or presentation; no independent 2.40.0 eligibility-safe patch plus reproducible Windows model test was established, so no code was adopted. In particular, no-license snapshots were not copied.
