@@ -100,7 +100,7 @@ public sealed class AntigravityBuiltinRoutingTests
             Assert.Equal("http://127.0.0.1:12345", info.Environment["HTTPS_PROXY"]);
             info.Environment.TryGetValue("HTTP_PROXY", out string? childHttp);
             Assert.Equal(Environment.GetEnvironmentVariable("HTTP_PROXY"), childHttp);
-            Assert.False(info.Environment.ContainsKey("NO_PROXY"));
+            Assert.Contains("localhost", info.Environment["NO_PROXY"], StringComparison.Ordinal);
             Assert.Equal(parent, Environment.GetEnvironmentVariable("AG_LS_PROXY"));
             var direct = AntigravityLauncher.BuildStartInfo(path, true, "http://127.0.0.1:12345");
             Assert.False(direct.Environment.ContainsKey("AG_LS_PROXY"));
