@@ -62,12 +62,13 @@ public sealed partial class MainViewModel
     public bool ShowServiceSetupButton => IsSimpleMode && Settings.ServiceSelectionCompleted && !IsServiceChooserOpen;
     public bool HasSelectedServices => Settings.SelectedServices != SelectedServices.None;
     public bool ShowNoSelectedServices => IsSimpleMode && !HasSelectedServices && !ShowServiceChooser;
-    public bool ShowWebServiceContent => Settings.SelectedServices.ToAutoScope() is not null;
+    public bool ShowWebServiceContent => Settings.SelectedServices != SelectedServices.None;
     public bool ShowYouTubeStatus => Settings.SelectedServices.Includes(SelectedServices.YouTube);
     public bool ShowDiscordStatus => Settings.SelectedServices.Includes(SelectedServices.Discord);
     public bool ShowTelegramCard => Settings.SelectedServices.Includes(SelectedServices.Telegram);
     public bool ShowLeagueStatus => Settings.SelectedServices.Includes(SelectedServices.LeagueOfLegends);
     public bool ShowFortniteStatus => Settings.SelectedServices.Includes(SelectedServices.Fortnite);
+    public bool ShowPoe2Status => Settings.SelectedServices.Includes(SelectedServices.PathOfExile2);
 
     public string SelectedServicesTitle
     {
@@ -80,6 +81,7 @@ public sealed partial class MainViewModel
             if (selected.Includes(SelectedServices.Telegram)) names.Add("Telegram");
             if (selected.Includes(SelectedServices.LeagueOfLegends)) names.Add("League of Legends");
             if (selected.Includes(SelectedServices.Fortnite)) names.Add("Fortnite");
+            if (selected.Includes(SelectedServices.PathOfExile2)) names.Add("Path of Exile 2");
             return names.Count == 0 ? Loc.T("Сервисы не выбраны") : string.Join(" + ", names);
         }
     }
@@ -119,6 +121,12 @@ public sealed partial class MainViewModel
         set => SetServiceSelected(SelectedServices.Fortnite, value);
     }
 
+    public bool ServicePoe2Selected
+    {
+        get => Settings.SelectedServices.Includes(SelectedServices.PathOfExile2);
+        set => SetServiceSelected(SelectedServices.PathOfExile2, value);
+    }
+
     private void SetServiceSelected(SelectedServices service, bool selected)
     {
         SelectedServices next = selected
@@ -144,11 +152,13 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowTelegramCard));
         OnPropertyChanged(nameof(ShowLeagueStatus));
         OnPropertyChanged(nameof(ShowFortniteStatus));
+        OnPropertyChanged(nameof(ShowPoe2Status));
         OnPropertyChanged(nameof(ServiceYouTubeSelected));
         OnPropertyChanged(nameof(ServiceDiscordSelected));
         OnPropertyChanged(nameof(ServiceTelegramSelected));
         OnPropertyChanged(nameof(ServiceLeagueSelected));
         OnPropertyChanged(nameof(ServiceFortniteSelected));
+        OnPropertyChanged(nameof(ServicePoe2Selected));
         AutoScope? requestedScope = next.ToAutoScope();
         bool mayApplyScope = SelectedServicesExt.ShouldApplyScope(IsRunning, IsRecoveringEngine, operationActive);
         if (mayApplyScope && requestedScope is { } scope && SelectedAutoScope != scope)
@@ -192,11 +202,13 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(ShowTelegramCard));
             OnPropertyChanged(nameof(ShowLeagueStatus));
             OnPropertyChanged(nameof(ShowFortniteStatus));
+            OnPropertyChanged(nameof(ShowPoe2Status));
             OnPropertyChanged(nameof(ServiceYouTubeSelected));
             OnPropertyChanged(nameof(ServiceDiscordSelected));
             OnPropertyChanged(nameof(ServiceTelegramSelected));
             OnPropertyChanged(nameof(ServiceLeagueSelected));
             OnPropertyChanged(nameof(ServiceFortniteSelected));
+            OnPropertyChanged(nameof(ServicePoe2Selected));
             ApplySelectedServicesScopeWhenIdle();
         }
         if (IsSimpleMode && IsRunning) UpdateMonitor();
@@ -262,9 +274,10 @@ public sealed partial class MainViewModel
     internal const int StrategiesTabIndex = 1;
 
     /// <summary>The preset the Simple-mode one-click button applies (verified WORK only).</summary>
-    public Preset? RecommendedPreset =>
-        Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets) && p.IsRecommended)
-        ?? Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets));
+    public Preset? RecommendedPreset => ShouldUseServiceAwareRanking(out _)
+        ? GetBestWorkPreset()
+        : Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets) && p.IsRecommended)
+            ?? Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets));
 
     private string _simpleStatus = "";
     public string SimpleStatus

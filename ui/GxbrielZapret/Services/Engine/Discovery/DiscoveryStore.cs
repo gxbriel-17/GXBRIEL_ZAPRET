@@ -227,6 +227,14 @@ public sealed class DiscoveryStore
     /// </summary>
     public string MaterializeTargetList(string targetSlug)
     {
+        // Serialize the full read/merge/write transaction. Atomic writes alone do not stop
+        // another materializer from reading the same target while Windows replaces it.
+        lock (_fileWriteLock)
+            return MaterializeTargetListCore(targetSlug);
+    }
+
+    private string MaterializeTargetListCore(string targetSlug)
+    {
         string slug = NormalizeTargetSlug(targetSlug);
         AppPaths.EnsureCreated();
 

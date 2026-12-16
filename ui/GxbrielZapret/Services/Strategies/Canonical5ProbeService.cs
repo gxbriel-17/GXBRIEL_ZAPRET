@@ -61,7 +61,8 @@ public enum BaselineCheckStatus
 public sealed record BaselineCheckResult(
     BaselineCheckStatus Status,
     string Summary,
-    ApplicationFlowResult? Flows = null);
+    ApplicationFlowResult? Flows = null,
+    IReadOnlyDictionary<SelectedServices, IReadOnlyList<ServiceProbeEvidence>>? Evidence = null);
 
 public sealed record Canonical5ProbeResult(
     string StrategyName,
@@ -76,7 +77,8 @@ public sealed record Canonical5ProbeResult(
     bool CheckUnavailable = false,
     Dictionary<string, string>? TargetDetails = null,
     IReadOnlyDictionary<string, ProbeTargetOutcome>? TargetOutcomes = null,
-    ProbePhaseTimings? PhaseTimings = null
+    ProbePhaseTimings? PhaseTimings = null,
+    ServiceCandidateAssessment? ServiceAssessment = null
 )
 {
     public bool IsInconclusive => !IsWork && (CheckUnavailable ||
@@ -159,7 +161,8 @@ public sealed class Canonical5ProbeService : IDisposable
         bool disableQuic = false,
         AutoScope? applicationScope = null,
         ProbeLaunchOptions? launchOptions = null,
-        Action<string>? onProgress = null)
+        Action<string>? onProgress = null,
+        Func<CancellationToken, Task<ServiceCandidateAssessment>>? serviceProbe = null)
     {
         var wallClock = Stopwatch.StartNew();
         Canonical5ProbeResult? result = null;
@@ -168,7 +171,7 @@ public sealed class Canonical5ProbeService : IDisposable
         {
             result = await EvaluateCandidateCoreAsync(
                 preset, onHostProbed, ct, bypassAll, targets, disableQuic,
-                applicationScope, launchOptions, onProgress).ConfigureAwait(false);
+                applicationScope, launchOptions, onProgress, serviceProbe).ConfigureAwait(false);
         }
         finally
         {
@@ -206,17 +209,18 @@ public sealed class Canonical5ProbeService : IDisposable
         bool disableQuic = false,
         AutoScope? applicationScope = null,
         ProbeLaunchOptions? launchOptions = null,
-        Action<string>? onProgress = null)
+        Action<string>? onProgress = null,
+        Func<CancellationToken, Task<ServiceCandidateAssessment>>? serviceProbe = null)
     {
         targets ??= CanonicalTargets;
         targets = targets.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (targets.Count == 0) throw new ArgumentException("At least one probe target is required.", nameof(targets));
+        if (targets.Count == 0 && serviceProbe is null) throw new ArgumentException("At least one probe target is required.", nameof(targets));
         // Omitting the scope must never silently turn a service check into HTTPS-only WORK.
         var inferredScope = ScopeForTargets(targets);
-        if (applicationScope.HasValue && inferredScope.HasValue && applicationScope != inferredScope)
+        if (applicationScope.HasValue && applicationScope != AutoScope.SelectedServices && inferredScope.HasValue && applicationScope != inferredScope)
             throw new ArgumentException("Режим проверки должен соответствовать выбранным сервисам.", nameof(applicationScope));
-        applicationScope ??= inferredScope;
+        if (applicationScope != AutoScope.SelectedServices) applicationScope ??= inferredScope;
         ct.ThrowIfCancellationRequested();
         var probeResults = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var targetDetails = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -225,6 +229,7 @@ public sealed class Canonical5ProbeService : IDisposable
         using var progress = new ProbeProgress(onProgress);
         var sw = Stopwatch.StartNew();
         long startupMs = 0, stage1Ms = 0, stage2Ms = 0, flowsMs = 0;
+        ServiceCandidateAssessment? serviceAssessment = null;
         try
         {
             var args = (launchOptions ?? new()).BuildArguments(preset, bypassAll, disableQuic);
@@ -240,6 +245,21 @@ public sealed class Canonical5ProbeService : IDisposable
                 await _runner.WaitReadyAsync(ct).ConfigureAwait(false);
             }
             startupMs = phaseSw.ElapsedMilliseconds;
+
+            if (serviceProbe is not null && targets.Count == 0)
+            {
+                phaseSw.Restart();
+                var assessment = await serviceProbe(ct).ConfigureAwait(false);
+                flowsMs = phaseSw.ElapsedMilliseconds;
+                sw.Stop();
+                bool passed = assessment.MeetsSelectedServices(assessment.Services.Keys.ToArray());
+                string serviceSummary = string.Join(" · ", assessment.AllEvidence.Select(x => $"{x.Service}/{x.Stage}={x.Status}"));
+                return Finish(new Canonical5ProbeResult(preset.Name, preset.ReferenceId ?? preset.Fingerprint,
+                    passed, passed ? 1 : 0, 1, assessment.AllEvidence.Where(x => x.LatencyMs.HasValue)
+                        .Select(x => x.LatencyMs!.Value).DefaultIfEmpty(0).Max(), probeResults, serviceSummary,
+                    PhaseTimings: new ProbePhaseTimings(startupMs, 0, 0, flowsMs, 200, sw.ElapsedMilliseconds),
+                    ServiceAssessment: assessment));
+            }
 
             if (!_runner.IsReady)
             {
@@ -457,7 +477,7 @@ public sealed class Canonical5ProbeService : IDisposable
             // and Fast Pick must never stop on that partial result.
             bool isWork = engineAlive && totalCount > 0 && passCount == totalCount;
             ApplicationFlowResult? flows = null;
-            if (isWork && engineAlive && applicationScope.HasValue)
+            if (serviceProbe is null && isWork && engineAlive && applicationScope is { } activeScope && activeScope != AutoScope.SelectedServices)
             {
                 phaseSw.Restart();
                 bool ytHasHtml = !targets.Any(t => t.Equals("www.youtube.com", StringComparison.OrdinalIgnoreCase))
@@ -572,6 +592,17 @@ public sealed class Canonical5ProbeService : IDisposable
                 ? $"HTTPS {passCount}/{totalCount}; прикладная проверка не подтверждена"
                 : Loc.T("{0}/{1} целей (не прошло)", passCount, totalCount);
             if (flows is not null) summary += " · " + flows.Summary;
+
+            if (serviceProbe is not null)
+            {
+                phaseSw.Restart();
+                var assessment = await serviceProbe(ct).ConfigureAwait(false);
+                flowsMs += phaseSw.ElapsedMilliseconds;
+                bool servicesPass = assessment.MeetsSelectedServices(assessment.Services.Keys.ToArray());
+                isWork &= servicesPass;
+                summary += " · " + string.Join(" · ", assessment.AllEvidence.Select(x => $"{x.Service}/{x.Stage}={x.Status}"));
+                serviceAssessment = assessment;
+            }
             summary += $" · до 3 повторов; худшая задержка {latencyMs} ms";
             if (passCount < totalCount)
                 summary += " · " + string.Join("; ", targetDetails.Where(p => !probeResults[p.Key]).Select(p => p.Key + ": " + p.Value));
@@ -588,7 +619,8 @@ public sealed class Canonical5ProbeService : IDisposable
                 Flows: flows,
                 TargetDetails: targetDetails,
                 TargetOutcomes: targetOutcomes,
-                PhaseTimings: new ProbePhaseTimings(startupMs, stage1Ms, stage2Ms, flowsMs, 200, sw.ElapsedMilliseconds)
+                PhaseTimings: new ProbePhaseTimings(startupMs, stage1Ms, stage2Ms, flowsMs, 200, sw.ElapsedMilliseconds),
+                ServiceAssessment: serviceAssessment
             ));
         }
         catch (OperationCanceledException) { throw; }

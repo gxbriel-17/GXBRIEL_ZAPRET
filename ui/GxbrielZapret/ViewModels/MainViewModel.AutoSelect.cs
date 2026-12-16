@@ -199,8 +199,32 @@ public sealed partial class MainViewModel
     public string FullScanButtonText => Loc.T("Полный скан ({0})", CanonicalPresetCount);
     public string FullScanTooltip => Loc.T("Проверить {0} стратегий: HTTPS, видеоданные YouTube и Gateway Discord для выбранных сервисов.", CanonicalPresetCount);
     public string CatalogDescription => Loc.T("Каталог: {0} стратегий, включая {1} дополнительных upstream-кандидатов", CanonicalPresetCount, ReferenceStrategyCatalog.Extensions.Count);
-    public int WorkPresetCount => CanonicalPresets.Count(p => p.IsWorkFor(ActiveProbeTargets));
-    private bool IsUntestedForActiveTargets(Preset p) => p.IsUntested || (p.IsWork && !p.IsWorkFor(ActiveProbeTargets));
+    private bool ShouldUseServiceAwareRanking(out IReadOnlyList<SelectedServices> selected)
+    {
+        selected = Settings.SelectedServices.ToServiceList();
+        if (selected.Count == 0) return false;
+        if (selected.Any(s => s is not SelectedServices.YouTube and not SelectedServices.Discord))
+            return true;
+        string key = string.Join(",", selected.OrderBy(x => x).Select(x => (int)x));
+        return _presets.ReferencePresets.Any(p => p.ServiceAssessments.ContainsKey(key));
+    }
+
+    public int WorkPresetCount => ShouldUseServiceAwareRanking(out _)
+        ? GetRankedSelectedServicePresets().Count(x => x.Rank.Eligible)
+        : CanonicalPresets.Count(p => p.IsWorkFor(ActiveProbeTargets));
+    private bool IsUntestedForActiveTargets(Preset p)
+    {
+        if (p.IsUntested) return true;
+        if (!p.IsWork) return false;
+        var selected = Settings.SelectedServices.ToServiceList();
+        if (selected.Count == 0) return !p.IsWorkFor(ActiveProbeTargets);
+        string key = string.Join(",", selected.OrderBy(x => x).Select(x => (int)x));
+        return !p.ServiceAssessments.TryGetValue(key, out var assessment) ||
+            !assessment.AllEvidence.All(e => e.IsCurrent(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5))) ||
+            !ServiceAwareCandidateRanker.Rank([assessment], selected.Select(service =>
+                new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray(),
+                DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5)).Single().Eligible;
+    }
     public int UntestedPresetCount => CanonicalPresets.Count(IsUntestedForActiveTargets);
     public int FailedPresetCount => CanonicalPresets.Count(p => p.IsFailed);
     public int BrokenPresetCount => FailedPresetCount;
@@ -338,6 +362,9 @@ public sealed partial class MainViewModel
     /// </summary>
     public Preset? GetBestWorkPreset()
     {
+        if (ShouldUseServiceAwareRanking(out _))
+            return GetRankedSelectedServicePresets().Where(x => x.Rank.Eligible).Select(x => x.Preset).FirstOrDefault();
+
         var workPresets = _presets.ReferencePresets.Where(p => p.IsWorkFor(ActiveProbeTargets)).ToList();
         if (workPresets.Count == 0) return null;
 
@@ -348,6 +375,26 @@ public sealed partial class MainViewModel
         return FinalistStabilityService.RankWorkPresets(workPresets, ActiveAutoScope, refOrder).FirstOrDefault();
     }
 
+    private IReadOnlyList<(Preset Preset, ServiceCandidateRank Rank)> GetRankedSelectedServicePresets()
+    {
+        var selected = Settings.SelectedServices.ToServiceList();
+        if (selected.Count == 0) return [];
+        string key = string.Join(",", selected.OrderBy(x => x).Select(x => (int)x));
+        var weights = selected.Select(service => new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray();
+        var candidates = _presets.ReferencePresets
+            .Where(p => p.ServiceAssessments.TryGetValue(key, out var assessment) &&
+                assessment.MeetsSelectedServices(selected) &&
+                assessment.AllEvidence.All(e => e.IsCurrent(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5))))
+            .Select(p => (Preset: p, Assessment: p.ServiceAssessments[key]))
+            .ToArray();
+        var ranks = ServiceAwareCandidateRanker.Rank(candidates.Select(x => x.Assessment).ToArray(), weights,
+            DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5),
+            currentCandidateId: SelectedPreset?.ReferenceId ?? SelectedPreset?.Fingerprint);
+        var rankById = ranks.ToDictionary(x => x.CandidateId, StringComparer.OrdinalIgnoreCase);
+        return candidates.Select(x => (x.Preset, Rank: rankById[x.Assessment.CandidateId]))
+            .OrderByDescending(x => x.Rank.Eligible).ThenByDescending(x => x.Rank.Score).ToArray();
+    }
+
     /// <summary>
     /// AutoSelect: Selects the best strategy from WORK pool.
     /// If WORK pool is empty, displays message: "Рабочие стратегии не найдены. Выполните полный скан."
@@ -355,20 +402,34 @@ public sealed partial class MainViewModel
     public async Task RunAutoSelectAsync(bool showWindow = true)
     {
         if (IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning) return;
-        if (IsSimpleMode && Settings.SelectedServices.ToAutoScope() is null)
+        if (IsSimpleMode && Settings.SelectedServices.ToServiceList().Count == 0)
         {
-            SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора YouTube и/или Discord."));
+            SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора хотя бы одного сервиса."));
             return;
         }
         ApplySelectedServicesScopeWhenIdle();
-        if (ActiveProbeTargets.Count == 0)
+        var selectedServices = Settings.SelectedServices.ToServiceList();
+        if (selectedServices.Count == 0)
         {
-            SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора YouTube и/или Discord."));
+            SetAutoStatus(Loc.T("Подбор стратегии доступен после выбора хотя бы одного сервиса."));
             return;
         }
 
-        ReloadPresets(NetworkFingerprint.Current() ?? "default");
-        var best = GetBestWorkPreset();
+        string networkFingerprint = NetworkFingerprint.Current() ?? "default";
+        ReloadPresets(networkFingerprint);
+        var selectedKey = string.Join(",", selectedServices.OrderBy(x => x).Select(x => (int)x));
+        var weights = selectedServices.Select(service => new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var ranked = _presets.ReferencePresets
+            .Where(p => p.ServiceAssessments.TryGetValue(selectedKey, out var assessment) &&
+                p.IsWorkFor(ActiveProbeTargets) && assessment.MeetsSelectedServices(selectedServices) &&
+                assessment.AllEvidence.All(e => e.IsCurrent(now, TimeSpan.FromMinutes(5))))
+            .Select(p => p.ServiceAssessments[selectedKey])
+            .ToArray();
+        var ranking = ServiceAwareCandidateRanker.Rank(ranked, weights, now, TimeSpan.FromMinutes(5));
+        var best = ranking.FirstOrDefault(item => item.Eligible)?.CandidateId is { } id
+            ? _presets.ReferencePresets.FirstOrDefault(p => (p.ReferenceId ?? p.Fingerprint) == id)
+            : null;
         if (best is not null)
         {
             SelectedPreset = Presets.FirstOrDefault(p => p.Fingerprint == best.Fingerprint) ?? best;
@@ -378,11 +439,11 @@ public sealed partial class MainViewModel
             return;
         }
 
-        // WORK pool is empty: open the visible verification flow in Fast Pick mode (stop on first working strategy).
+        // No candidate has fresh evidence for this exact selected service set: run a full comparison.
         SetAutoStatus(Loc.T("Рабочих стратегий для этой сети пока нет. Запускаю быстрый подбор…"));
         Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Запуск быстрого подбора стратегии для текущей сети…"));
         if (showWindow)
-            await RunFullScanAsync(stopOnFirstPerfect: true);
+            await RunFullScanAsync(stopOnFirstPerfect: false);
     }
 
     /// <summary>
@@ -397,15 +458,20 @@ public sealed partial class MainViewModel
     public async Task RunFullScanAsync(bool stopOnFirstPerfect = false)
     {
         if (IsInitializing || IsAutoSelecting || IsTestingSelectedPreset || IsTransitioning || IsDiagnosing) return;
-        if (IsSimpleMode && Settings.SelectedServices.ToAutoScope() is null)
+        var selectedServices = Settings.SelectedServices.ToServiceList();
+        if (IsSimpleMode && selectedServices.Count == 0)
         {
-            SetAutoStatus(Loc.T("Сканирование доступно после выбора YouTube и/или Discord."));
+            SetAutoStatus(Loc.T("Сканирование доступно после выбора хотя бы одного сервиса."));
             return;
         }
         ApplySelectedServicesScopeWhenIdle();
-        if (ActiveProbeTargets.Count == 0)
+        if (selectedServices.Count == 0) selectedServices = [SelectedServices.YouTube, SelectedServices.Discord];
+        bool selectedGame = selectedServices.Any(s => s is SelectedServices.PathOfExile2 or SelectedServices.LeagueOfLegends or SelectedServices.Fortnite);
+        bool activeGameSession = selectedGame && (Poe2DiagnosticsService.DetectGamePids().Count > 0 ||
+            FortniteDiagnosticsService.IsFortniteRunning() || RiotDiagnosticsService.IsActiveGameMatchRunning());
+        if (activeGameSession)
         {
-            SetAutoStatus(Loc.T("Сканирование доступно после выбора YouTube и/или Discord."));
+            SetAutoStatus(Loc.T("Обнаружена активная игровая сессия. Автоподбор отложен, чтобы не переключать стратегию во время игры."));
             return;
         }
         IsBlockcheckSession = false;
@@ -416,8 +482,12 @@ public sealed partial class MainViewModel
         }
 
         string networkFp = NetworkFingerprint.Current() ?? "default";
-        var scope = ActiveAutoScope;
-        var targets = scope.GoalHosts();
+        var webServices = selectedServices.Where(s => s is SelectedServices.YouTube or SelectedServices.Discord).ToArray();
+        var scope = webServices.Length == 0 ? AutoScope.SelectedServices : webServices.Length == 2
+            ? AutoScope.Both : webServices[0] == SelectedServices.YouTube ? AutoScope.YouTube : AutoScope.Discord;
+        var targets = scope == AutoScope.SelectedServices ? Array.Empty<string>() : scope.GoalHosts();
+        var selectedServiceWeights = selectedServices.Select(service =>
+            new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray();
         var rawCandidates = _presets.ReferencePresets.ToList();
         var candidates = stopOnFirstPerfect
             ? BuildFastPickOrder(rawCandidates, targets)
@@ -433,7 +503,7 @@ public sealed partial class MainViewModel
         }
 
         AutoTargets.Clear();
-        foreach (var h in ActiveProbeTargets) AutoTargets.Add(h);
+        foreach (var h in targets) AutoTargets.Add(h);
         CheckTargets.Clear();
         PassedStrategies.Clear();
         Verdicts.Clear();
@@ -483,7 +553,20 @@ public sealed partial class MainViewModel
             }
 
             using var probeSvc = new Canonical5ProbeService();
-            if (stopOnFirstPerfect)
+            var serviceProbeRunner = new SelectedServiceProbeRunner(_tgProxy);
+            var baselineServices = await serviceProbeRunner.MeasureBaselineOffAsync(selectedServices, _autoCts.Token);
+            AppendLog($"[Baseline OFF/Application] {baselineServices.Status}: {baselineServices.Summary}");
+            if (baselineServices.Status == BaselineCheckStatus.NotNeeded && serviceProbeRunner.CanSkipStrategySearch(selectedServices))
+            {
+                SetAutoStatus(baselineServices.Summary);
+                return;
+            }
+            if (baselineServices.Status is BaselineCheckStatus.NetworkOffline or BaselineCheckStatus.Unavailable)
+            {
+                SetAutoStatus(baselineServices.Summary);
+                return;
+            }
+            if (stopOnFirstPerfect && selectedServices.All(s => s is SelectedServices.YouTube or SelectedServices.Discord))
             {
                 SetAutoStatus(Loc.T("Базовая проверка сети без обхода…"));
                 var baseline = await probeSvc.MeasureBaselineOffAsync(scope, _autoCts.Token, CreateProbeProgress());
@@ -538,7 +621,9 @@ public sealed partial class MainViewModel
                     preset,
                     (host, ok) => OnUi(() => OnHostProbed(host, ok)),
                     _autoCts.Token,
-                    bypassAll, targets, disableQuic, scope, launchOptions, CreateProbeProgress());
+                    bypassAll, targets, disableQuic, scope, launchOptions, CreateProbeProgress(),
+                    ct => serviceProbeRunner.AssessCandidateAsync(preset.ReferenceId ?? preset.Fingerprint,
+                        selectedServices, ct, baselineServices.Evidence));
 
                 EnsureProbeContext(networkFp, scope, optionsKey);
 
@@ -548,13 +633,26 @@ public sealed partial class MainViewModel
                 AppendLog(res.StrategyName + ": " + res.Summary);
                 if (res.CheckUnavailable) throw new InvalidOperationException(res.Summary);
 
-                bool isTargetWork = res.IsWork && res.Flows?.Passes(scope) == true && res.PassCount == res.TotalCount
-                    && ActiveProbeTargets.All(t => res.Probes.TryGetValue(t, out bool ok) && ok);
+                var serviceAssessment = res.ServiceAssessment ?? new ServiceCandidateAssessment(
+                    preset.ReferenceId ?? preset.Fingerprint,
+                    new Dictionary<SelectedServices, IReadOnlyList<ServiceProbeEvidence>>(), DateTimeOffset.UtcNow);
+                foreach (var evidence in serviceAssessment.AllEvidence)
+                    AppendLog($"[ServiceFlow] {evidence.Service}/{evidence.Stage}={evidence.Status}: {evidence.Detail}");
+                var ranking = ServiceAwareCandidateRanker.Rank([serviceAssessment], selectedServiceWeights,
+                    DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5));
+                bool serviceFlowVerified = ranking.Count == 1 && ranking[0].Eligible &&
+                    serviceAssessment.MeetsSelectedServices(selectedServices);
+                bool serviceOnlyScope = scope == AutoScope.SelectedServices;
+                bool webFlowVerified = serviceOnlyScope || serviceFlowVerified;
+                bool isTargetWork = serviceOnlyScope
+                    ? serviceFlowVerified
+                    : res.IsWork && webFlowVerified && serviceFlowVerified && res.PassCount == res.TotalCount
+                        && ActiveProbeTargets.All(t => res.Probes.TryGetValue(t, out bool ok) && ok);
 
-                string newStatus = res.Status;
+                string newStatus = isTargetWork ? "WORK" : res.IsInconclusive || !serviceFlowVerified || serviceOnlyScope ? "INCONCLUSIVE" : "BROKEN";
                 string reason = isTargetWork
-                    ? $"verified_{scope.Title()}_{res.PassCount}_of_{res.TotalCount}"
-                    : $"{(res.IsInconclusive ? "inconclusive" : "failed")}_{scope.Title()}_{res.PassCount}_of_{res.TotalCount}";
+                    ? $"verified_{scope.Title()}_{res.PassCount}_of_{res.TotalCount}_services_{serviceAssessment.SelectionKey}"
+                    : $"{(newStatus == "INCONCLUSIVE" ? "inconclusive" : "failed")}_{scope.Title()}_{res.PassCount}_of_{res.TotalCount}_services_{serviceAssessment.SelectionKey}";
 
                 _presets.UpdateStrategyProbeState(
                     preset,
@@ -564,7 +662,7 @@ public sealed partial class MainViewModel
                     res.PassCount,
                     res.TotalCount,
                     res.LatencyMs,
-                    networkFp, res.Flows, optionsKey);
+                    networkFp, res.Flows, optionsKey, serviceAssessment: serviceAssessment);
 
                 var score = ScoreFromCanonicalResult(res);
                 if (_autoCursor >= 0 && _autoCursor < AutoCandidates.Count)
@@ -583,7 +681,7 @@ public sealed partial class MainViewModel
                     timeToFirstWorkMs ??= scanWatch.ElapsedMilliseconds;
                     finalists.Add((preset, res, new List<FinalistAttemptSample> { SampleFromResult(res) }));
                 }
-                else if (res.IsInconclusive)
+                else if (res.IsInconclusive || !serviceFlowVerified || serviceOnlyScope)
                 {
                     AutoInconclusiveCount++;
                 }
@@ -605,16 +703,33 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(AutoStatsSummary));
             }
 
+            var finalistsToRecheck = stopOnFirstPerfect ? finalists : finalists.ToList();
+            if (scope == AutoScope.SelectedServices)
+                finalistsToRecheck = finalistsToRecheck.OrderByDescending(f =>
+                    ServiceAwareCandidateRanker.Rank([f.Preset.ServiceAssessments.GetValueOrDefault(
+                        string.Join(",", selectedServices.OrderBy(x => x).Select(x => (int)x))) ??
+                        new ServiceCandidateAssessment(f.Preset.ReferenceId ?? f.Preset.Fingerprint,
+                            new Dictionary<SelectedServices, IReadOnlyList<ServiceProbeEvidence>>(), DateTimeOffset.UtcNow)],
+                        selectedServiceWeights, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5))[0].Score ?? double.NegativeInfinity).ToList();
             var stabilityMetrics = await RecheckFinalistsAsync(
-                probeSvc, finalists, networkFp, scope, targets, bypassAll, disableQuic,
-                launchOptions, optionsKey, stopOnFirstPerfect, scanWatch, timeToFirstWorkMs, _autoCts.Token);
+                probeSvc, finalistsToRecheck, networkFp, scope, targets, bypassAll, disableQuic,
+                launchOptions, optionsKey, stopOnFirstPerfect, scanWatch, timeToFirstWorkMs,
+                baselineServices.Evidence, _autoCts.Token);
 
             ReloadPresets(networkFp);
 
             int workCount = WorkPresetCount;
             if (workCount > 0)
             {
-                var winner = GetBestWorkPreset();
+                string chosenSelectionKey = string.Join(",", selectedServices.OrderBy(x => x).Select(x => (int)x));
+                var candidatePool = _presets.ReferencePresets
+                    .Where(p => p.ServiceAssessments.ContainsKey(chosenSelectionKey))
+                    .Select(p => p.ServiceAssessments[chosenSelectionKey])
+                    .ToArray();
+                var winnerRank = ServiceAwareCandidateRanker.Rank(candidatePool, selectedServiceWeights,
+                    DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5)).FirstOrDefault(x => x.Eligible);
+                var winner = winnerRank is null ? null : _presets.ReferencePresets.FirstOrDefault(p =>
+                    (p.ReferenceId ?? p.Fingerprint) == winnerRank.CandidateId);
                 if (winner is not null)
                 {
                     ScanProbeLog.AppendStabilitySummary(winner.ReferenceId ?? winner.Fingerprint, winner.Status, stabilityMetrics);
@@ -645,8 +760,7 @@ public sealed partial class MainViewModel
             {
                 ScanProbeLog.AppendStabilitySummary(null, "NO_WORK", stabilityMetrics);
                 FilterMode = PresetFilterMode.All;
-                SelectedPreset = Presets.FirstOrDefault(p => p.IsWorkFor(ActiveProbeTargets))
-                                  ?? Presets.FirstOrDefault();
+                SelectedPreset = GetBestWorkPreset() ?? Presets.FirstOrDefault();
                 SetAutoStatus(Loc.T("Скан: {0} BROKEN / {1} не подтверждено. WORK не найден; подробные причины — в журнале.", AutoFailedCount, AutoInconclusiveCount));
                 Notify?.Invoke("GXBRIEL_ZAPRET", AutoStatusText);
             }
@@ -674,7 +788,72 @@ public sealed partial class MainViewModel
             if (!startWinner && wasRunning && previousPreset is not null)
                 SelectedPreset = previousPreset;
             if ((startWinner || (wasRunning && previousPreset is not null)) && CanStart)
+            {
                 await StartAsync();
+                if (startWinner && IsRunning)
+                {
+                    bool verified = await VerifyPostApplyServiceFlowsAsync();
+                    if (!verified && previousPreset is not null &&
+                        !ReferenceEquals(SelectedPreset, previousPreset) && CanStart)
+                    {
+                        AppendLog("[PostApply] Проверка победителя не подтверждена; возвращаю резервную стратегию.");
+                        await Task.Run(() => _engine.Stop());
+                        SelectedPreset = previousPreset;
+                        await StartAsync();
+                        SetAutoStatus(Loc.T("Проверка после применения не пройдена. Возвращена предыдущая стратегия."));
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task<bool> VerifyPostApplyServiceFlowsAsync()
+    {
+        var selected = Settings.SelectedServices.ToServiceList();
+        var preset = SelectedPreset;
+        if (selected.Count == 0 || preset is null) return false;
+        string key = string.Join(",", selected.OrderBy(x => x).Select(x => (int)x));
+        if (!preset.ServiceAssessments.TryGetValue(key, out var prior)) return false;
+
+        try
+        {
+            SetAutoStatus(Loc.T("Проверяю выбранные сервисы после применения стратегии…"));
+            var postApply = await new SelectedServiceProbeRunner(_tgProxy)
+                .AssessCandidateAsync(preset.ReferenceId ?? preset.Fingerprint, selected, CancellationToken.None,
+                    prior.BaselineServices);
+            var mergedServices = prior.Services.ToDictionary(pair => pair.Key,
+                pair => (IReadOnlyList<ServiceProbeEvidence>)pair.Value.ToArray());
+            foreach (var pair in postApply.Services)
+            {
+                var previous = mergedServices.GetValueOrDefault(pair.Key) ?? [];
+                mergedServices[pair.Key] = previous.Concat(pair.Value.Select(evidence =>
+                    evidence with { Stage = ServiceProbeStage.PostApply })).ToArray();
+            }
+            var completed = new ServiceCandidateAssessment(prior.CandidateId, mergedServices,
+                DateTimeOffset.UtcNow, key, prior.BaselineServices);
+            var weights = selected.Select(service => new ServiceAssessmentWeight(service,
+                SelectedServicePriorities.Get(service))).ToArray();
+            var rank = ServiceAwareCandidateRanker.Rank([postApply], weights, DateTimeOffset.UtcNow,
+                TimeSpan.FromMinutes(5)).Single();
+            bool passed = postApply.MeetsSelectedServices(selected) && rank.Eligible;
+            string status = passed ? "WORK" : "INCONCLUSIVE";
+            string reason = passed ? $"post_apply_verified_{key}" : $"post_apply_inconclusive_{key}";
+
+            _presets.UpdateStrategyProbeState(preset, status, reason, preset.ProbeResults,
+                preset.PassCount, preset.TotalCount, preset.LatencyMs,
+                NetworkFingerprint.Current() ?? "default", serviceAssessment: completed,
+                successfulRepeats: passed ? Math.Max(1, preset.SuccessfulRepeats) : 0,
+                repeatCount: passed ? Math.Max(1, preset.RepeatCount) : 0);
+            SetAutoStatus(passed
+                ? Loc.T("Стратегия применена; выбранные сервисы прошли контроль после запуска.")
+                : Loc.T("Стратегия запущена, но контроль выбранных сервисов после запуска остался не подтверждён."));
+            return passed;
+        }
+        catch (Exception ex)
+        {
+            SetAutoStatus(Loc.T("Стратегия запущена; постпроверка сервисов не завершилась: {0}", ex.Message));
+            AppendLog("[PostApply] " + ex);
+            return false;
         }
     }
 
@@ -695,9 +874,10 @@ public sealed partial class MainViewModel
         bool fastPick,
         Stopwatch scanWatch,
         long? timeToFirstWorkMs,
+        IReadOnlyDictionary<SelectedServices, IReadOnlyList<ServiceProbeEvidence>>? baselineServices,
         CancellationToken ct)
     {
-        int cap = fastPick ? FinalistStabilityService.FastPickMaxFinalists : FinalistStabilityService.FullScanMaxFinalists;
+        int cap = FinalistStabilityService.FastPickMaxFinalists;
         var shortlist = finalists
             .OrderBy(f => f.FirstResult.LatencyMs > 0 ? f.FirstResult.LatencyMs : long.MaxValue)
             .ThenByDescending(f => scope != AutoScope.Discord ? f.FirstResult.Flows?.YouTubeVideo.MegabitsPerSecond ?? -1 : 0)
@@ -710,7 +890,7 @@ public sealed partial class MainViewModel
         if (shortlist.Count == 0)
             return new ScanStabilityMetrics(0, 0, null, timeToFirstWorkMs, null);
 
-        if (RiotDiagnosticsService.IsActiveGameMatchRunning())
+        if (RiotDiagnosticsService.IsActiveGameMatchRunning() || Poe2DiagnosticsService.DetectGamePids().Count > 0 || FortniteDiagnosticsService.IsFortniteRunning())
         {
             AppendLog("[Стабильность финалистов] Активен игровой матч (LoL/Valorant/Fortnite) — повторная проверка WinDivert пропущена.");
             return new ScanStabilityMetrics(0, 0, null, timeToFirstWorkMs, timeToFirstWorkMs);
@@ -727,6 +907,10 @@ public sealed partial class MainViewModel
 
             var (preset, firstRes, samples) = shortlist[idx];
             Canonical5ProbeResult latestPass = firstRes;
+            ServiceCandidateAssessment latestServiceAssessment =
+                preset.ServiceAssessments.GetValueOrDefault(string.Join(",", Settings.SelectedServices.ToServiceList().OrderBy(x => x).Select(x => (int)x)))
+                ?? new ServiceCandidateAssessment(preset.ReferenceId ?? preset.Fingerprint,
+                    new Dictionary<SelectedServices, IReadOnlyList<ServiceProbeEvidence>>(), DateTimeOffset.UtcNow);
 
             for (int round = 2; round <= 3; round++)
             {
@@ -738,10 +922,24 @@ public sealed partial class MainViewModel
                     preset,
                     (host, ok) => OnUi(() => OnHostProbed(host, ok)),
                     ct,
-                    bypassAll, targets, disableQuic, scope, launchOptions, CreateProbeProgress());
+                    bypassAll, targets, disableQuic, scope, launchOptions, CreateProbeProgress(),
+                    token => new SelectedServiceProbeRunner(_tgProxy).AssessCandidateAsync(
+                        preset.ReferenceId ?? preset.Fingerprint, Settings.SelectedServices.ToServiceList(), token, baselineServices));
+
+                latestServiceAssessment = recheck.ServiceAssessment ?? latestServiceAssessment;
 
                 EnsureProbeContext(networkFp, scope, optionsKey);
-                var sample = SampleFromResult(recheck);
+                var servicePass = scope == AutoScope.SelectedServices &&
+                    latestServiceAssessment.MeetsSelectedServices(Settings.SelectedServices.ToServiceList());
+                var serviceHasHardFailure = scope == AutoScope.SelectedServices &&
+                    latestServiceAssessment.AllEvidence.Any(x => x.Status == ServiceProbeStatus.Failed);
+                var sample = scope == AutoScope.SelectedServices
+                    ? new FinalistAttemptSample(servicePass, !servicePass && !serviceHasHardFailure,
+                        latestServiceAssessment.AllEvidence.Where(x => x.LatencyMs.HasValue)
+                            .Select(x => x.LatencyMs!.Value).DefaultIfEmpty(0).Max(),
+                        VideoMbps: null, DurationMs: recheck.PhaseTimings?.TotalMs ?? 0,
+                        CheckUnavailable: recheck.CheckUnavailable)
+                    : SampleFromResult(recheck);
                 samples.Add(sample);
                 attempted++;
                 if (sample.Passed)
@@ -760,12 +958,19 @@ public sealed partial class MainViewModel
 
             var verdict = FinalistStabilityService.EvaluateFinalistStability(samples);
             var evidence = verdict.KeepWork ? latestPass : firstRes;
+            bool servicesPass = latestServiceAssessment.MeetsSelectedServices(Settings.SelectedServices.ToServiceList());
+            bool selectedSetHasRepeatedMetrics = latestServiceAssessment.AllEvidence.All(e =>
+                e.Status == ServiceProbeStatus.NotMeasured || e.LatencyMs.HasValue && e.P95Ms.HasValue && e.LossRate.HasValue);
+            bool serviceWinner = verdict.KeepWork && servicesPass && selectedSetHasRepeatedMetrics;
+            string finalStatus = serviceWinner ? "WORK" : verdict.KeepWork ? "INCONCLUSIVE" : verdict.Status;
             string reason = verdict.KeepWork
-                ? $"verified_{scope.Title()}_{evidence.PassCount}_of_{evidence.TotalCount}_stable_{verdict.SuccessfulRepeats}_of_{verdict.RepeatCount}"
+                ? serviceWinner
+                    ? $"verified_{scope.Title()}_{evidence.PassCount}_of_{evidence.TotalCount}_stable_{verdict.SuccessfulRepeats}_of_{verdict.RepeatCount}"
+                    : "service_stability_or_quality_metrics_incomplete"
                 : verdict.Reason;
             _presets.UpdateStrategyProbeState(
                 preset,
-                verdict.Status,
+                finalStatus,
                 reason,
                 evidence.Probes,
                 evidence.PassCount,
@@ -776,9 +981,10 @@ public sealed partial class MainViewModel
                 optionsKey,
                 verdict.SuccessfulRepeats,
                 verdict.RepeatCount,
-                verdict.MedianVideoMbps);
+                verdict.MedianVideoMbps,
+                latestServiceAssessment);
 
-            if (verdict.KeepWork)
+            if (serviceWinner)
                 timeToStableWorkMs ??= scanWatch.ElapsedMilliseconds;
         }
 

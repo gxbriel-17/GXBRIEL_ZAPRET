@@ -385,7 +385,8 @@ public sealed class PresetService
         string? optionsKey = null,
         int? successfulRepeats = null,
         int? repeatCount = null,
-        double? medianVideoMbps = null)
+        double? medianVideoMbps = null,
+        ServiceCandidateAssessment? serviceAssessment = null)
     {
         lock (_lock)
         {
@@ -395,6 +396,11 @@ public sealed class PresetService
             int resolvedSuccess = successfulRepeats ?? (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
             int resolvedRepeatCount = repeatCount ?? 1;
             string id = p.ReferenceId ?? p.Fingerprint;
+            if (flows is null && StrategyStateStore.GetForNetwork(networkFingerprint).TryGetValue(id, out var storedState))
+            {
+                flows = storedState.Flows;
+                optionsKey ??= storedState.OptionsKey;
+            }
             if (successfulRepeats is null && repeatCount is null &&
                 string.Equals(status, "INCONCLUSIVE", StringComparison.OrdinalIgnoreCase) &&
                 p.IsWork && p.SuccessfulRepeats >= 2)
@@ -415,10 +421,14 @@ public sealed class PresetService
                 }
             }
 
-            if (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase) &&
+            bool hasServiceProof = serviceAssessment is not null &&
+                serviceAssessment.MeetsSelectedServices(serviceAssessment.Services.Keys.ToArray());
+            if (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase) && serviceAssessment is null &&
                 (passCount != totalCount || totalCount <= 0 || probes.Count != totalCount || probes.Values.Any(ok => !ok) ||
                  Canonical5ProbeService.ScopeForTargets(probes.Keys) is not { } scope || flows?.Passes(scope) != true))
                 throw new InvalidOperationException("WORK требует подтверждённых видеоданных YouTube и/или Gateway Discord для выбранных целей.");
+            if (string.Equals(status, "WORK", StringComparison.OrdinalIgnoreCase) && serviceAssessment is not null && !hasServiceProof)
+                throw new InvalidOperationException("WORK требует полных положительных application-flow доказательств для выбранных сервисов.");
             double? resolvedMedianVideo = medianVideoMbps ?? flows?.YouTubeVideo.MegabitsPerSecond ?? (p.IsWork ? p.MedianVideoMbps : null);
             var state = new StrategyProbeState
             {
@@ -436,7 +446,13 @@ public sealed class PresetService
                 OptionsKey = optionsKey,
                 SuccessfulRepeats = resolvedSuccess,
                 RepeatCount = resolvedRepeatCount,
-                MedianVideoMbps = resolvedMedianVideo
+                MedianVideoMbps = resolvedMedianVideo,
+                ServiceAssessments = serviceAssessment is null
+                    ? p.ServiceAssessments
+                    : new Dictionary<string, ServiceCandidateAssessment>(p.ServiceAssessments, StringComparer.OrdinalIgnoreCase)
+                    {
+                        [serviceAssessment.SelectionKey] = serviceAssessment
+                    }
             };
 
             if (!StrategyStateStore.SaveSingleState(networkFingerprint, state))
@@ -453,6 +469,7 @@ public sealed class PresetService
             p.SuccessfulRepeats = resolvedSuccess;
             p.RepeatCount = resolvedRepeatCount;
             p.MedianVideoMbps = resolvedMedianVideo;
+            p.ServiceAssessments = state.ServiceAssessments;
             p.NotifyProbeResultsChanged();
             MoveToStatus(p, status, reason, "5probe_test");
             return p;
@@ -486,6 +503,7 @@ public sealed class PresetService
                     p.SuccessfulRepeats = s.RepeatCount > 0 ? s.SuccessfulRepeats : (p.IsWork ? 1 : 0);
                     p.RepeatCount = s.RepeatCount > 0 ? s.RepeatCount : (s.LastTestedAt.HasValue ? 1 : 0);
                     p.MedianVideoMbps = s.MedianVideoMbps ?? p.VerifiedVideoMbps;
+                    p.ServiceAssessments = s.ServiceAssessments ?? new(StringComparer.OrdinalIgnoreCase);
                     if (p.Status == "BROKEN" && s.PassCount == s.TotalCount && s.TotalCount > 0 && s.Flows is not null &&
                         Canonical5ProbeService.ScopeForTargets(p.ProbeResults.Keys) is { } oldScope && !s.Flows.IsConclusive(oldScope))
                     {
