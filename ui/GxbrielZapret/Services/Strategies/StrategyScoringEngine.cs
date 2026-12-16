@@ -30,13 +30,14 @@ public sealed record ServiceMetricSample(
 
 public sealed record ServiceScoreBreakdown(
     PriorityServiceKind Service,
-    double MedianMs,
-    double P95Ms,
-    double P99Ms,
-    double JitterMs,
-    double LossPercent,
+    double? MedianMs,
+    double? P95Ms,
+    double? P99Ms,
+    double? JitterMs,
+    double? LossPercent,
     int SpikeCount,
     int CriticalSpikeCount,
+    bool IsEligible,
     double Score,
     string Summary);
 
@@ -44,7 +45,9 @@ public sealed record StrategyCandidateEvaluation(
     string StrategyId,
     string StrategyName,
     IReadOnlyDictionary<PriorityServiceKind, ServiceScoreBreakdown> ByService,
+    bool IsEligible,
     double TotalScore,
+    string? RejectionReason,
     string Explanation);
 
 /// <summary>
@@ -72,8 +75,8 @@ public static class StrategyScoringEngine
         if (samples.Count == 0)
         {
             return new ServiceScoreBreakdown(
-                profile.Kind, 0, 0, 0, 0, 100, 0, 0, 0,
-                $"{profile.DisplayName}: нет замеров.");
+                profile.Kind, null, null, null, null, null, 0, 0, IsEligible: false, Score: 0,
+                $"{profile.DisplayName}: NOT_MEASURED (нет замеров).");
         }
 
         int total = samples.Count;
@@ -89,13 +92,16 @@ public static class StrategyScoringEngine
         if (okLatencies.Length == 0)
         {
             return new ServiceScoreBreakdown(
-                profile.Kind, 0, 0, 0, 0, 100, total, total, 0,
+                profile.Kind, null, null, null, null, 100, total, total, IsEligible: false, Score: 0,
                 $"{profile.DisplayName}: 100% потерь ({failed}/{total} сбоев).");
         }
 
+        // Reject candidates with insufficient confirmations or >= 50% loss so a single fast packet cannot win.
+        bool isEligible = okLatencies.Length >= 2 && lossPercent < 50.0;
+
         double median = Percentile(okLatencies, 0.50);
-        double p95 = Percentile(okLatencies, 0.95);
-        double p99 = Percentile(okLatencies, 0.99);
+        double? p95 = okLatencies.Length >= 5 ? Math.Round(Percentile(okLatencies, 0.95), 1) : null;
+        double? p99 = okLatencies.Length >= 10 ? Math.Round(Percentile(okLatencies, 0.99), 1) : null;
         double jitter = okLatencies.Average(x => Math.Abs(x - median));
 
         int spikes = okLatencies.Count(x => x >= SpikeThresholdMs);
@@ -105,7 +111,8 @@ public static class StrategyScoringEngine
         double score = 100.0;
         score -= lossPercent * 2.5;
         score -= Math.Min(35.0, median / 10.0);
-        score -= Math.Min(25.0, Math.Max(0.0, p95 - median) / 25.0);
+        if (p95.HasValue)
+            score -= Math.Min(25.0, Math.Max(0.0, p95.Value - median) / 25.0);
         score -= Math.Min(15.0, jitter / 20.0);
         score -= spikes * 4.0;
         score -= criticalSpikes * 22.0;
@@ -121,18 +128,20 @@ public static class StrategyScoringEngine
             }
         }
 
-        score = Math.Clamp(Math.Round(score, 2), 0.0, 100.0);
+        score = isEligible ? Math.Clamp(Math.Round(score, 2), 0.0, 100.0) : 0.0;
 
-        string summary = $"{profile.DisplayName}: медиана {median:F0} мс, p95 {p95:F0} мс, jitter {jitter:F0} мс, потери {lossPercent:F1}%, спайки {spikes} (крит. {criticalSpikes}) → {score:F1}/100";
+        string p95Text = p95.HasValue ? $"{p95.Value:F0} мс" : "NOT_MEASURED";
+        string summary = $"{profile.DisplayName}: медиана {median:F0} мс, p95 {p95Text}, jitter {jitter:F0} мс, потери {lossPercent:F1}%, спайки {spikes} (крит. {criticalSpikes}) → {score:F1}/100";
         return new ServiceScoreBreakdown(
             profile.Kind,
             Math.Round(median, 1),
-            Math.Round(p95, 1),
-            Math.Round(p99, 1),
+            p95,
+            p99,
             Math.Round(jitter, 1),
             Math.Round(lossPercent, 1),
             spikes,
             criticalSpikes,
+            isEligible,
             score,
             summary);
     }
@@ -151,22 +160,31 @@ public static class StrategyScoringEngine
         {
             var byService = new Dictionary<PriorityServiceKind, ServiceScoreBreakdown>();
             double weightedSum = 0.0;
+            bool allEligible = true;
+            var rejections = new List<string>();
 
             foreach (var profile in active)
             {
                 var samples = sampleMap.TryGetValue(profile.Kind, out var list) ? list : [];
                 var breakdown = EvaluateService(profile, samples);
                 byService[profile.Kind] = breakdown;
+                if (!breakdown.IsEligible)
+                {
+                    allEligible = false;
+                    rejections.Add(breakdown.Summary);
+                }
                 weightedSum += breakdown.Score * (profile.PriorityWeight / totalWeight);
             }
 
-            double finalScore = Math.Round(weightedSum, 2);
+            double finalScore = allEligible ? Math.Round(weightedSum, 2) : 0.0;
+            string? rejectionReason = allEligible ? null : string.Join("; ", rejections);
             string explanation = string.Join(" | ", byService.Values.Select(v => v.Summary));
-            results.Add(new StrategyCandidateEvaluation(id, name, byService, finalScore, explanation));
+            results.Add(new StrategyCandidateEvaluation(id, name, byService, allEligible, finalScore, rejectionReason, explanation));
         }
 
         return results
-            .OrderByDescending(r => r.TotalScore)
+            .OrderByDescending(r => r.IsEligible)
+            .ThenByDescending(r => r.TotalScore)
             .ToArray();
     }
 

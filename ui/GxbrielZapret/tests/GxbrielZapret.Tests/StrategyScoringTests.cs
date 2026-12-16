@@ -77,4 +77,48 @@ public sealed class StrategyScoringTests
 
         Assert.Equal("a", ranked[0].StrategyId);
     }
+
+    [Fact]
+    public void EvaluateService_ReturnsNotMeasured_WhenSamplesEmpty()
+    {
+        var profile = new PriorityServiceProfile(PriorityServiceKind.Poe2, "Path of Exile 2", ServiceOptimizationGoal.LatencyAndLoss, 100, true);
+        var breakdown = StrategyScoringEngine.EvaluateService(profile, []);
+
+        Assert.False(breakdown.IsEligible);
+        Assert.Null(breakdown.MedianMs);
+        Assert.Null(breakdown.P95Ms);
+        Assert.Contains("NOT_MEASURED", breakdown.Summary);
+    }
+
+    [Fact]
+    public void RankCandidates_RejectsHighLossCandidate_EvenWithSingleFastProbe()
+    {
+        var priorities = new[]
+        {
+            new PriorityServiceProfile(PriorityServiceKind.Poe2, "Path of Exile 2", ServiceOptimizationGoal.LatencyAndLoss, 100, true)
+        };
+
+        var brokenFast = new Dictionary<PriorityServiceKind, IReadOnlyList<ServiceMetricSample>>
+        {
+            [PriorityServiceKind.Poe2] = [new(12, true), new(4000, false), new(4000, false), new(4000, false)]
+        };
+
+        var workingStable = new Dictionary<PriorityServiceKind, IReadOnlyList<ServiceMetricSample>>
+        {
+            [PriorityServiceKind.Poe2] = [new(65, true), new(68, true), new(64, true), new(66, true)]
+        };
+
+        var ranked = StrategyScoringEngine.RankCandidates(
+            priorities,
+            [
+                ("broken", "Broken-Fast", brokenFast),
+                ("stable", "Working-Stable", workingStable)
+            ]);
+
+        Assert.Equal("stable", ranked[0].StrategyId);
+        Assert.True(ranked[0].IsEligible);
+        Assert.False(ranked[1].IsEligible);
+        Assert.Equal(0, ranked[1].TotalScore);
+        Assert.NotNull(ranked[1].RejectionReason);
+    }
 }
