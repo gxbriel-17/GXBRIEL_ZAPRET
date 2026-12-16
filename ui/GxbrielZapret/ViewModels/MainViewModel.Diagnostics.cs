@@ -4,6 +4,7 @@ using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Network;
+using GxbrielZapret.Services.Strategies;
 using GxbrielZapret.Views;
 
 namespace GxbrielZapret.ViewModels;
@@ -99,6 +100,33 @@ public sealed partial class MainViewModel
         }
     }
 
+    private bool _optimizePoe2 = true;
+    public bool OptimizePoe2 { get => _optimizePoe2; set => SetField(ref _optimizePoe2, value); }
+
+    private bool _optimizeYouTube = true;
+    public bool OptimizeYouTube { get => _optimizeYouTube; set => SetField(ref _optimizeYouTube, value); }
+
+    private bool _optimizeTelegram = true;
+    public bool OptimizeTelegram { get => _optimizeTelegram; set => SetField(ref _optimizeTelegram, value); }
+
+    private bool _optimizeDiscord;
+    public bool OptimizeDiscord { get => _optimizeDiscord; set => SetField(ref _optimizeDiscord, value); }
+
+    private CancellationTokenSource? _poe2DiagCts;
+    private bool _isPoe2Diagnosing;
+    public bool IsPoe2Diagnosing
+    {
+        get => _isPoe2Diagnosing;
+        private set
+        {
+            if (SetField(ref _isPoe2Diagnosing, value))
+            {
+                RaiseCommandStates();
+                OnPropertyChanged(nameof(IsAnyCheckRunning));
+            }
+        }
+    }
+
     private DiagStatus _fortniteDiagStatus = DiagStatus.None;
     public DiagStatus FortniteDiagStatus
     {
@@ -147,14 +175,10 @@ public sealed partial class MainViewModel
         IsQuickChecking = true;
         try
         {
-            var selected = Settings.SelectedServices;
-            var tasks = new List<Task>();
-            if (selected.ToAutoScope() is { } scope)
-                tasks.Add(_healthMonitor.ProbeAllAsync(CancellationToken.None, scope));
-            if (selected.Includes(SelectedServices.LeagueOfLegends)) tasks.Add(RunRiotDiagnosticsAsync());
-            if (selected.Includes(SelectedServices.Fortnite)) tasks.Add(RunFortniteDiagnosticsAsync());
-            if (selected.Includes(SelectedServices.Telegram)) tasks.Add(CheckTelegramProxyAsync());
-            await Task.WhenAll(tasks).ConfigureAwait(true);
+            var healthTask = _healthMonitor.ProbeAllAsync(CancellationToken.None);
+            var riotTask = RunRiotDiagnosticsAsync();
+            var fortniteTask = RunFortniteDiagnosticsAsync();
+            await Task.WhenAll(healthTask, riotTask, fortniteTask).ConfigureAwait(true);
             RefreshHomeServiceReachability();
         }
         finally
@@ -303,12 +327,12 @@ public sealed partial class MainViewModel
 
         if (_pendingWatchdogRecoveryAfterGame && !RiotDiagnosticsService.IsActiveGameMatchRunning())
         {
-            if (snap.IsHealthyFor(ActiveAutoScope))
+            if (snap.IsHealthyFor(SelectedAutoScope))
             {
                 _pendingWatchdogRecoveryAfterGame = false;
                 AppendLog(Loc.T("[Watchdog] Игровой матч завершён; связь в порядке, отложенное переключение не требуется."));
             }
-            else if (snap.IsConclusiveFor(ActiveAutoScope) &&
+            else if (snap.IsConclusiveFor(SelectedAutoScope) &&
                      Settings.AutoHeal && State == EngineState.Running && !IsAutoRunning && !IsTransitioning && !IsTestingSelectedPreset)
             {
                 _pendingWatchdogRecoveryAfterGame = false;
@@ -382,7 +406,7 @@ public sealed partial class MainViewModel
         {
             await _diag.RunAsync(DiagRows.ToList(), _diagCts.Token);
             ComputeDiagSummary();
-            await _healthMonitor.ProbeAllAsync(_diagCts.Token, ActiveAutoScope);
+            await _healthMonitor.ProbeAllAsync(_diagCts.Token);
             RefreshHomeServiceReachability();
             Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Проверка доступности завершена: {0}", DiagSummary));
         }
@@ -590,6 +614,180 @@ public sealed partial class MainViewModel
             IsFortniteDiagnosing = false;
             _fortniteDiagCts?.Dispose();
             _fortniteDiagCts = null;
+        }
+    }
+
+    private async Task RunPoe2DiagnosticsAsync()
+    {
+        if (IsPoe2Diagnosing) return;
+        IsPoe2Diagnosing = true;
+        _poe2DiagCts = new CancellationTokenSource();
+        var ct = _poe2DiagCts.Token;
+
+        try
+        {
+            AutoStatusText = Loc.T("PoE 2: поиск процесса и последнего инстанса...");
+            var pids = await Task.Run(Poe2DiagnosticsService.DetectGamePids, ct);
+            bool hasDnsProxy = await Task.Run(Poe2DiagnosticsService.HasLocalLoopbackDnsProxy, ct);
+
+            string targetHost = "sto.login.pathofexile2.com";
+            int targetPort = Poe2DiagnosticsService.AuthPort;
+
+            string steamLog = @"F:\SteamLibrary\steamapps\common\Path of Exile 2\logs\Client.txt";
+            if (System.IO.File.Exists(steamLog))
+            {
+                var logEvents = await Task.Run(() => Poe2DiagnosticsService.ReadRecentClientLogEvents(steamLog, 120), ct);
+                var lastConnect = logEvents.LastOrDefault(e => e.Kind is "InstanceConnect" or "AuthConnect" && e.Port.HasValue);
+                if (lastConnect is not null && !string.IsNullOrWhiteSpace(lastConnect.TargetHostOrIp))
+                {
+                    targetHost = lastConnect.TargetHostOrIp;
+                    targetPort = lastConnect.Port!.Value;
+                }
+            }
+
+            var samples = new List<Poe2ProbeSample>();
+            for (int i = 0; i < 5; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                AutoStatusText = $"PoE 2: замер {i + 1}/5 ({targetHost}:{targetPort})...";
+                var sample = await Poe2DiagnosticsService.ProbeTcpLatencyAsync(targetHost, targetPort, 5000, ct);
+                samples.Add(sample);
+                if (i < 4) await Task.Delay(500, ct);
+            }
+
+            var okSamples = samples.Where(s => s.Succeeded).ToList();
+            long? avgMs = okSamples.Count > 0 ? (long)okSamples.Average(s => s.LatencyMs) : null;
+            long? maxMs = okSamples.Count > 0 ? okSamples.Max(s => s.LatencyMs) : null;
+            int spikes = samples.Count(s => s.IsSpike);
+            int criticalSpikes = samples.Count(s => !s.Succeeded || s.LatencyMs >= Poe2DiagnosticsService.CriticalSpikeThresholdMs);
+            bool authStuck = targetPort == Poe2DiagnosticsService.AuthPort && okSamples.Count == 0;
+
+            var cause = Poe2DiagnosticsService.AnalyzeCause(samples, hasDnsProxy, authStuck);
+            string summary = Poe2DiagnosticsService.BuildSummary(cause, avgMs, maxMs, spikes, criticalSpikes);
+            string procInfo = pids.Count > 0 ? $"Процесс PoE 2 найден (PID: {string.Join(", ", pids)})." : "Процесс PoE 2 не запущен.";
+            AutoStatusText = $"{procInfo} {summary}";
+        }
+        catch (OperationCanceledException)
+        {
+            AutoStatusText = Loc.T("Проверка PoE 2 отменена.");
+        }
+        catch (Exception ex)
+        {
+            AutoStatusText = Loc.T("Ошибка проверки PoE 2: ") + ex.Message;
+        }
+        finally
+        {
+            IsPoe2Diagnosing = false;
+            _poe2DiagCts?.Dispose();
+            _poe2DiagCts = null;
+        }
+    }
+
+    private async Task RunPriorityOptimizeAsync()
+    {
+        if (IsPoe2Diagnosing) return;
+        IsPoe2Diagnosing = true;
+        _poe2DiagCts = new CancellationTokenSource();
+        var ct = _poe2DiagCts.Token;
+
+        try
+        {
+            var profiles = new List<PriorityServiceProfile>
+            {
+                new(PriorityServiceKind.Poe2, "Path of Exile 2", ServiceOptimizationGoal.LatencyAndLoss, 100, OptimizePoe2),
+                new(PriorityServiceKind.YouTube, "YouTube", ServiceOptimizationGoal.SpeedAndStability, 70, OptimizeYouTube),
+                new(PriorityServiceKind.Telegram, "Telegram", ServiceOptimizationGoal.ConnectionStability, 60, OptimizeTelegram),
+                new(PriorityServiceKind.Discord, "Discord", ServiceOptimizationGoal.VoiceLatencyAndJitter, 50, OptimizeDiscord)
+            };
+
+            var active = profiles.Where(p => p.Enabled).ToList();
+            if (active.Count == 0)
+            {
+                AutoStatusText = Loc.T("Выберите хотя бы один приоритетный сервис для оценки.");
+                return;
+            }
+
+            var candidatesToTest = new List<Preset>();
+            if (SelectedPreset is not null)
+                candidatesToTest.Add(SelectedPreset);
+            foreach (var p in Presets)
+            {
+                if (candidatesToTest.Count >= 5) break;
+                if (candidatesToTest.All(x => x.Name != p.Name))
+                    candidatesToTest.Add(p);
+            }
+
+            if (candidatesToTest.Count == 0)
+            {
+                AutoStatusText = Loc.T("Нет доступных стратегий для сравнения.");
+                return;
+            }
+
+            var originalPreset = SelectedPreset;
+            var candidateResults = new List<(string Id, string Name, IReadOnlyDictionary<PriorityServiceKind, IReadOnlyList<ServiceMetricSample>> Samples)>();
+
+            for (int cIdx = 0; cIdx < candidatesToTest.Count; cIdx++)
+            {
+                var candidate = candidatesToTest[cIdx];
+                ct.ThrowIfCancellationRequested();
+
+                if (candidatesToTest.Count > 1 && SelectedPreset?.Name != candidate.Name)
+                {
+                    SelectedPreset = candidate;
+                    await Task.Delay(600, ct);
+                }
+
+                var sampleMap = new Dictionary<PriorityServiceKind, IReadOnlyList<ServiceMetricSample>>();
+                foreach (var profile in active)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    (string host, int port) = profile.Kind switch
+                    {
+                        PriorityServiceKind.Poe2 => ("sto.login.pathofexile2.com", Poe2DiagnosticsService.AuthPort),
+                        PriorityServiceKind.YouTube => ("www.youtube.com", 443),
+                        PriorityServiceKind.Telegram => ("venus.web.telegram.org", 443),
+                        PriorityServiceKind.Discord => ("discord.com", 443),
+                        _ => ("1.1.1.1", 443)
+                    };
+
+                    var list = new List<ServiceMetricSample>();
+                    for (int i = 0; i < 4; i++)
+                    {
+                        AutoStatusText = $"Оптимизация [{cIdx + 1}/{candidatesToTest.Count}] {candidate.Name}: {profile.DisplayName} ({i + 1}/4)...";
+                        var probe = await Poe2DiagnosticsService.ProbeTcpLatencyAsync(host, port, 4000, ct);
+                        list.Add(new ServiceMetricSample(probe.LatencyMs, probe.Succeeded));
+                        if (i < 3) await Task.Delay(200, ct);
+                    }
+                    sampleMap[profile.Kind] = list;
+                }
+
+                candidateResults.Add((candidate.Name, candidate.Name, sampleMap));
+            }
+
+            var ranked = StrategyScoringEngine.RankCandidates(profiles, candidateResults);
+            if (ranked.Count > 0)
+            {
+                var best = ranked[0];
+                var bestPreset = candidatesToTest.FirstOrDefault(p => p.Name == best.StrategyId) ?? originalPreset;
+                if (bestPreset is not null && SelectedPreset?.Name != bestPreset.Name)
+                    SelectedPreset = bestPreset;
+
+                AutoStatusText = $"Лучшая из {ranked.Count}: {best.StrategyName} ({best.TotalScore:F1}/100) — {best.Explanation}";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            AutoStatusText = Loc.T("Оптимизация по приоритетам отменена.");
+        }
+        catch (Exception ex)
+        {
+            AutoStatusText = Loc.T("Ошибка оптимизации: ") + ex.Message;
+        }
+        finally
+        {
+            IsPoe2Diagnosing = false;
+            _poe2DiagCts?.Dispose();
+            _poe2DiagCts = null;
         }
     }
 
@@ -1118,7 +1316,6 @@ public sealed partial class MainViewModel
             _networkRecoveryCts = null;
         }
         _unexpectedRecovery.Dispose();
-        StopHourlyAppUpdateLoop();
         try { _blockcheck2.Dispose(); } catch { }
         try { _diagCts?.Cancel(); } catch { }
         try { _riotDiagCts?.Cancel(); } catch { }
