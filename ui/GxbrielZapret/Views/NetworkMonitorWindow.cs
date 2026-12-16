@@ -84,9 +84,16 @@ internal sealed class NetworkMonitorWindow : Window
             ct.ThrowIfCancellationRequested();
             try
             {
-                var rows = TcpConnectionMonitor.Snapshot().OrderBy(r => r.ProcessId).Take(1000);
-                tcp.Text = string.Join(Environment.NewLine, rows.Select(r =>
-                    $"{ProcessLabel(r.ProcessId)}  PID {r.ProcessId}  {r.Local} → {r.Remote}  {r.State}"));
+                string snapshot = await Task.Run(() =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var rows = TcpConnectionMonitor.Snapshot().OrderBy(r => r.ProcessId).Take(1000).ToArray();
+                    var labels = rows.Select(r => r.ProcessId).Distinct().ToDictionary(pid => pid, ProcessLabel);
+                    return string.Join(Environment.NewLine, rows.Select(r =>
+                        $"{labels[r.ProcessId]}  PID {r.ProcessId}  {r.Local} → {r.Remote}  {r.State}"));
+                }, ct);
+                ct.ThrowIfCancellationRequested();
+                tcp.Text = snapshot;
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
             { tcp.Text = ex.Message; }
