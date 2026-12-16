@@ -30,3 +30,8 @@ uirun*.log
 .idea/
 *.user
 *.suo
+
+# Release/build artifacts are published through GitHub Releases, never Git history.
+artifacts/
+**/*.exe
+**/*.pdb
