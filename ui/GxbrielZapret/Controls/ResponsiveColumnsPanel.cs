@@ -13,9 +13,13 @@ public sealed class ResponsiveColumnsPanel : Panel
         nameof(Gap), typeof(double), typeof(ResponsiveColumnsPanel),
         new FrameworkPropertyMetadata(14d, FrameworkPropertyMetadataOptions.AffectsMeasure),
         value => value is double gap && double.IsFinite(gap) && gap >= 0);
+    public static readonly DependencyProperty StretchRowHeightsProperty = DependencyProperty.Register(
+        nameof(StretchRowHeights), typeof(bool), typeof(ResponsiveColumnsPanel),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsArrange));
 
     public double MinColumnWidth { get => (double)GetValue(MinColumnWidthProperty); set => SetValue(MinColumnWidthProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
+    public bool StretchRowHeights { get => (bool)GetValue(StretchRowHeightsProperty); set => SetValue(StretchRowHeightsProperty, value); }
 
     private UIElement[] VisibleChildren => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed).ToArray();
     private int ColumnCount(double width, int count) => Math.Clamp((int)((width + Gap) / (MinColumnWidth + Gap)), 1, Math.Max(1, count));
@@ -51,10 +55,18 @@ public sealed class ResponsiveColumnsPanel : Panel
             double height = children.Skip(row).Take(count).Max(c => c.DesiredSize.Height);
             if (count == 1 && columns > 1)
             {
-                children[row].Arrange(new Rect(0, top, finalSize.Width, height));
+                double h = StretchRowHeights ? height : children[row].DesiredSize.Height;
+                children[row].Arrange(new Rect(0, top, finalSize.Width, h));
             }
-            else for (int column = 0; column < count; column++)
-                children[row + column].Arrange(new Rect(column * (columnWidth + Gap), top, columnWidth, height));
+            else
+            {
+                for (int column = 0; column < count; column++)
+                {
+                    var child = children[row + column];
+                    double h = StretchRowHeights ? height : child.DesiredSize.Height;
+                    child.Arrange(new Rect(column * (columnWidth + Gap), top, columnWidth, h));
+                }
+            }
             top += height + Gap;
         }
         return finalSize;

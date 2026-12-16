@@ -37,10 +37,10 @@
     <Color x:Key="C.BorderStrong">#FF484D59</Color>
     <Color x:Key="C.BorderHover">#FF646B79</Color>
 
-    <!-- Clean Typography (Soft Crisp White & Mauve Gray) -->
+    <!-- Clean Typography (Soft Crisp White & High-Contrast Mauve Gray) -->
     <Color x:Key="C.Fg">#FFF3F1F6</Color>
-    <Color x:Key="C.FgMuted">#FFA7ABB5</Color>
-    <Color x:Key="C.Muted2">#FF858A96</Color>
+    <Color x:Key="C.FgMuted">#FFB9B2C4</Color>
+    <Color x:Key="C.Muted2">#FF9E97AB</Color>
 
     <!-- Neutral graphite support colors -->
     <Color x:Key="C.MauveGlow">#FF707987</Color>
