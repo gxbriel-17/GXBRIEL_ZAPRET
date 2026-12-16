@@ -36,6 +36,7 @@ internal sealed class NetworkMonitorWindow : Window
         start.Click += async (_, _) => await StartAsync();
         stop.Click += (_, _) => session?.Cancel();
         Closed += (_, _) => session?.Cancel();
+        Loaded += async (_, _) => await StartAsync();
     }
 
     private static string? DetectTarget()
@@ -98,6 +99,7 @@ internal sealed class NetworkMonitorWindow : Window
         try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
         catch (ArgumentException) { return "?"; }
         catch (InvalidOperationException) { return "?"; }
+        catch (System.ComponentModel.Win32Exception) { return "?"; }
     }
 
     private async Task WatchRouteAsync(IPAddress? address, CancellationToken ct)
