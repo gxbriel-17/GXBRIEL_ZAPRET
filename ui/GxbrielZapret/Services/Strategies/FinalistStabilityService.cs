@@ -33,7 +33,9 @@ public sealed record ScanStabilityMetrics(
 /// </summary>
 public static class FinalistStabilityService
 {
-    public const int FastPickMaxFinalists = 2;
+    // Fast Pick may inspect the ordered reference catalog, but must recheck every
+    // verified WORK result it finds; otherwise later, more reliable winners are ignored.
+    public const int FastPickMaxFinalists = 39;
     public const int FullScanMaxFinalists = 3;
 
     public static FinalistVerdict EvaluateFinalistStability(IReadOnlyList<FinalistAttemptSample> samples)

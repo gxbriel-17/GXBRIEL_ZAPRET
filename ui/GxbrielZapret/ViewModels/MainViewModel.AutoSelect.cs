@@ -387,8 +387,8 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Scans reference baseline strategies against mandatory endpoints.
-    /// stopOnFirstPerfect = true: Fast Pick mode, compares up to two verified WORK candidates
-    /// (with bounded lookahead after the first WORK) instead of stalling on 40+ broken entries.
+    /// stopOnFirstPerfect = true: Fast Pick mode, scans the ordered reference catalog and
+    /// compares every verified WORK candidate found, then ranks their repeated measurements.
     /// stopOnFirstPerfect = false: Full Scan mode, scans the complete catalog.
     /// </summary>
     internal static bool ShouldContinueFastPickAfterBaseline(BaselineCheckStatus status) =>
@@ -582,11 +582,6 @@ public sealed partial class MainViewModel
                     firstWorkIndex ??= i;
                     timeToFirstWorkMs ??= scanWatch.ElapsedMilliseconds;
                     finalists.Add((preset, res, new List<FinalistAttemptSample> { SampleFromResult(res) }));
-                    if (stopOnFirstPerfect && AutoPassedCount >= 2)
-                    {
-                        AppendLog("[Быстрый подбор] Найдены две подтверждённые WORK-стратегии; выполняется проверка стабильности финалистов.");
-                        break;
-                    }
                 }
                 else if (res.IsInconclusive)
                 {
@@ -595,12 +590,6 @@ public sealed partial class MainViewModel
                 else
                 {
                     AutoFailedCount++;
-                }
-
-                if (stopOnFirstPerfect && firstWorkIndex.HasValue && i - firstWorkIndex.Value >= 2)
-                {
-                    AppendLog("[Быстрый подбор] Рабочая стратегия найдена и проверена с запасом; завершаю подбор.");
-                    break;
                 }
 
                 AutoProgress = (double)(i + 1) / candidates.Count;
