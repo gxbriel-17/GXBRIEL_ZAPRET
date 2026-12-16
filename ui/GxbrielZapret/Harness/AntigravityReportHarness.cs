@@ -18,6 +18,8 @@ internal static class AntigravityReportHarness
             report["Status"] = await AntigravityPatcherService.GetStatusAsync(root: root);
             report["HashesUnchanged"] = paths.All(p => before[p.Key] == AntigravityPatchEngine.Hash(p.Value));
             report["Hashes"] = before;
+            try { report["ProcessRoute"] = AntigravityProcessRouteDiagnostics.Inspect(root); }
+            catch (Exception) { report["ProcessRoute"] = new { Code = "PROCESS_ROUTE_CHECK_FAILED", Summary = "Не удалось определить маршрут активных соединений Antigravity." }; }
         }
         catch (Exception ex) { report["Error"] = ex.Message; exit = 1; }
         try

@@ -13,6 +13,166 @@ namespace GxbrielZapret.Tests;
 public sealed class AntigravityHardeningTests
 {
     [Fact]
+    public void DoctorMarksAutomaticFirstInstallAsProvisionalWhenMultipleInstallsNeedSelection()
+    {
+        var status = new AntigravityStatusResult
+        {
+            SelectionRequired = true,
+            ApplicationVersion = "2.40.0.0",
+            Installations = ["C:\\Apps\\Antigravity", "D:\\Portable\\Antigravity"],
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Name = "Antigravity · Language Server",
+                Path = "C:\\Apps\\Antigravity\\resources\\bin\\language_server.exe",
+                Version = null, Architecture = "x64", State = "Unpatched"
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildInstallationStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("MULTIPLE_INSTALLATIONS", step.Code);
+        Assert.Contains("результаты не относятся ко всем установкам", step.Detail);
+        Assert.Contains("Выберите конкретную установку", step.NextAction);
+    }
+
+    [Fact]
+    public void DoctorDoesNotAskForSelectionWhenTargetWasExplicitlyChosen()
+    {
+        var status = new AntigravityStatusResult
+        {
+            SelectionRequired = false,
+            Installations = ["C:\\Apps\\Antigravity", "D:\\Portable\\Antigravity"]
+        };
+
+        var step = AntigravityDoctorService.BuildInstallationStep(status);
+
+        Assert.Equal(DoctorStepStatus.Unverified, step.Status);
+        Assert.Equal("NOT_DETECTED", step.Code);
+        Assert.Empty(step.NextAction);
+    }
+
+    [Fact]
+    public void DoctorReportsArchitectureDifferenceWithoutCallingItIncompatible()
+    {
+        var status = new AntigravityStatusResult
+        {
+            ApplicationVersion = "2.40.0.0",
+            ApplicationArchitecture = "x64",
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Name = "Antigravity · Language Server",
+                Path = "C:\\Apps\\Antigravity\\language_server.exe",
+                Version = "unknown", Architecture = "ARM64", State = "Unknown"
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildInstallationStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("ARCHITECTURE_DIFFERENCE_UNVERIFIED", step.Code);
+        Assert.Contains("x64", step.Detail);
+        Assert.Contains("ARM64", step.Detail);
+        Assert.Contains("влияние на совместимость не подтверждено", step.Detail);
+        Assert.DoesNotContain("несовместим", step.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DoctorKeepsInstallationAndProcessInspectionFailuresExplicitAndIndependent()
+    {
+        var install = AntigravityDoctorService.BuildInstallationStep(new AntigravityStatusResult(), inspectionFailed: true);
+        var processes = AntigravityDoctorService.BuildProcessStep(
+            () => throw new IOException("fixture"), "Proxy state is independent.");
+
+        Assert.Equal("INSTALLATION_CHECK_FAILED", install.Code);
+        Assert.Equal(DoctorStepStatus.Warning, install.Status);
+        Assert.DoesNotContain("NOT_DETECTED", install.Code);
+        Assert.Equal("PROCESS_CHECK_FAILED", processes.Code);
+        Assert.Equal(DoctorStepStatus.Warning, processes.Status);
+        Assert.Contains("Другие этапы диагностики продолжаются", processes.Detail);
+    }
+
+    [Fact]
+    public void DoctorDoesNotPresentFirstCandidateBackupStateAsWholeInstallIntegrity()
+    {
+        var status = new AntigravityStatusResult
+        {
+            SelectionRequired = true,
+            Installations = ["C:\\Apps\\Antigravity", "D:\\Portable\\Antigravity"],
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Path = "C:\\Apps\\Antigravity\\language_server.exe",
+                State = "LegacyModified", HasBackup = true
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildPatchIntegrityStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("TARGET_SELECTION_REQUIRED", step.Code);
+        Assert.Contains("первого автоматически найденного каталога", step.Detail);
+        Assert.Contains("остальных установок", step.Detail);
+        Assert.Contains("Выберите целевую установку", step.NextAction);
+    }
+
+    [Fact]
+    public void DoctorWarnsForCorruptBackupInsteadOfReportingItAsAbsent()
+    {
+        var status = new AntigravityStatusResult
+        {
+            LanguageServer = new AntigravityComponentStatus
+            {
+                Key = "LanguageServer", Path = "C:\\Apps\\Antigravity\\language_server.exe",
+                State = "LegacyModified", BackupState = AntigravityBackupState.Invalid
+            }
+        };
+
+        var step = AntigravityDoctorService.BuildPatchIntegrityStep(status);
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Contains("backup=Invalid", step.Detail);
+        Assert.Contains("Повреждённую", step.NextAction);
+    }
+
+    [Fact]
+    public void WindowsProxySnapshotReportsPacAndWinHttpWithoutClaimingEffectiveRoute()
+    {
+        var step = AntigravityWindowsProxyDiagnostics.BuildStep(
+            winInetAvailable: true,
+            winInetEnabled: false,
+            winInetAddressConfigured: false,
+            new WindowsProxySnapshot(
+                CurrentUserConfigAvailable: true,
+                AutoDetectEnabled: true,
+                PacUrlConfigured: true,
+                CurrentUserProxyConfigured: true,
+                WinHttpDefaultConfigAvailable: true,
+                WinHttpDefaultProxyConfigured: true));
+
+        Assert.Equal(DoctorStepStatus.Unverified, step.Status);
+        Assert.Equal("PROXY_CONFIGURATION_SNAPSHOT", step.Code);
+        Assert.Contains("PAC=configured", step.Detail);
+        Assert.Contains("auto-detect=on", step.Detail);
+        Assert.Contains("WinHTTP default: proxy=configured", step.Detail);
+        Assert.Contains("не подтверждает эффективный маршрут Antigravity", step.Detail);
+        Assert.DoesNotContain("://", step.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowsProxySnapshotFailureIsWarningAndStillAvoidsRouteClaims()
+    {
+        var step = AntigravityWindowsProxyDiagnostics.BuildStep(
+            winInetAvailable: false,
+            winInetEnabled: false,
+            winInetAddressConfigured: false,
+            new WindowsProxySnapshot(false, false, false, false, false, false));
+
+        Assert.Equal(DoctorStepStatus.Warning, step.Status);
+        Assert.Equal("PROXY_CONFIGURATION_UNAVAILABLE", step.Code);
+        Assert.Contains("эффективный маршрут не проверен", step.NextAction);
+    }
+
+    [Fact]
     public async Task ProxyProbe_DistinguishesHttpSocks5AndNonProxyListeners_Gxb189()
     {
         // 1. Real loopback HTTP CONNECT listener
@@ -88,12 +248,13 @@ public sealed class AntigravityHardeningTests
             string? freshest = AntigravityServerDiagnostic.FindFreshestLog(candidates);
             Assert.Equal(ideLog, freshest);
 
-            string diag = AntigravityServerDiagnostic.Read(tempRoot, DateTime.UtcNow);
-            Assert.Contains("отказ по местоположению", diag, StringComparison.OrdinalIgnoreCase);
+            string diag = AntigravityServerDiagnostic.Read(tempRoot, DateTime.UtcNow, tempRoot, tempRoot);
+            Assert.Contains("RegionNotSupported", diag, StringComparison.OrdinalIgnoreCase);
 
             // Stale log (> 30 min) must not report active region denial
-            string staleDiag = AntigravityServerDiagnostic.Read(tempRoot, DateTime.UtcNow.AddHours(2));
-            Assert.Contains("устарел", staleDiag, StringComparison.OrdinalIgnoreCase);
+            DateTime staleNow = DateTime.UtcNow.AddHours(2);
+            string staleDiag = AntigravityServerDiagnostic.Read(tempRoot, staleNow, tempRoot, tempRoot);
+            Assert.Contains("NOT_TESTED", staleDiag, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -113,14 +274,14 @@ public sealed class AntigravityHardeningTests
     }
 
     [Fact]
-    public void PatcherAggregateState_ReportsAllPatchedPartialUnknownNotRequired_Gxb190()
+    public void PatcherAggregateState_NeverReportsEligibilityMutationAsSuccess_Gxb190()
     {
         var allPatched = new[]
         {
             new AntigravityComponentStatus { Key = "LanguageServer", Path = "a", State = "Patched" },
             new AntigravityComponentStatus { Key = "Ide", Path = "b", State = "Patched" }
         };
-        Assert.Equal("ALL_PATCHED", AntigravityPatcherService.ComputeAggregateState(allPatched));
+        Assert.Equal("LEGACY_MODIFIED", AntigravityPatcherService.ComputeAggregateState(allPatched));
 
         var partial = new[]
         {

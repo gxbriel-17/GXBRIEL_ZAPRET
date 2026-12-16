@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
         "Нет совместимых компонентов для применения. Проверьте файлы и каталог установки.";
     public string PatcherRestoreAllReason => !CanRunPatcher ? "Дождитесь завершения текущей проверки или операции." :
         _patcherSelectionRequired ? "Найдено несколько установок Antigravity. Выберите нужный каталог кнопкой папки." :
-        PatcherComponents.Any(c => c.CanRestore) ? "Восстановить только компоненты с проверенной исходной копией текущей версии." :
+        PatcherComponents.Any(c => c.CanRestore) ? "Восстановить только компоненты с копией, привязанной к точному пути и SHA-256 файла. Совместимость версии установки не подтверждена." :
         "Нет проверенных исходных копий GX. Для восстановления ранее установленного патча используйте официальный установщик Antigravity.";
     public string PatcherActionSummary => PatcherComponents.All(c => c.State == "NotChecked") ? "Файлы ещё не проверены." :
         $"Найдено: {PatcherComponents.Count(c => c.IsFound)} · Патч обнаружен: {PatcherComponents.Count(c => c.IsPatched)} · " +
@@ -103,14 +103,25 @@ public sealed partial class MainViewModel
             string? proxyToUse = Settings.AntigravityUseProxy && !string.IsNullOrWhiteSpace(Settings.AntigravityProxy)
                 ? Settings.AntigravityProxy
                 : null;
+            string automaticProxySource = "";
+            if (!closeOnly && !Settings.AntigravityDirectConnection && !Settings.AntigravityBuiltinRouting &&
+                string.IsNullOrWhiteSpace(proxyToUse))
+            {
+                // Like Agy Unlock, reuse an already running local/system proxy when
+                // the user has not chosen a manual GX route. No global proxy changes.
+                var auto = await AntigravityAutoProxyResolver.ResolveAsync(_patcherCts.Token);
+                proxyToUse = auto.ProxyUrl;
+                automaticProxySource = auto.Source;
+            }
             if (!closeOnly && Settings.AntigravityBuiltinRouting && !Settings.AntigravityDirectConnection)
                 proxyToUse = _antigravityRelay.Start();
             if (!closeOnly)
             {
+                var preLaunchProcessIds = AntigravityLauncher.CaptureInstallationProcessIds(executable);
                 await Task.Run(() => Process.Start(AntigravityLauncher.BuildStartInfo(executable,
                     Settings.AntigravityDirectConnection, proxyToUse, selectiveHttps: Settings.AntigravityBuiltinRouting)));
                 bool expectProxy = !Settings.AntigravityDirectConnection && (!string.IsNullOrWhiteSpace(proxyToUse) || !string.IsNullOrWhiteSpace(AntigravityProxy.Read()));
-                var verification = await AntigravityLauncher.VerifyLaunchedProcessAsync(executable, expectProxy, TimeSpan.FromSeconds(4), _patcherCts.Token);
+                var verification = await AntigravityLauncher.VerifyLaunchedProcessAsync(executable, expectProxy, TimeSpan.FromSeconds(4), _patcherCts.Token, preLaunchProcessIds);
                 PatcherStatusMessage = $"[{verification.Stage}] {verification.Summary}";
             }
             else
@@ -118,9 +129,14 @@ public sealed partial class MainViewModel
                 PatcherStatusMessage = "Процессы выбранной установки закрыты.";
             }
             if (!closeOnly && Settings.AntigravityBuiltinRouting && !Settings.AntigravityDirectConnection) PatcherStatusMessage += " Применён встроенный маршрут GX. Оставьте GX запущенным в трее.";
-            else if (!closeOnly && proxyToUse is not null && !Settings.AntigravityDirectConnection) PatcherStatusMessage += " Настроенный прокси передан в AG_LS_PROXY / HTTPS_PROXY. Адрес и учётные данные скрыты.";
-            else if (!closeOnly && Settings.AntigravityDirectConnection) PatcherStatusMessage += " Режим без AG_LS_PROXY применён к новому процессу.";
-            else if (!closeOnly) PatcherStatusMessage += " " + AntigravityProxyDiagnostic.Read() + " Если Antigravity уже был открыт, используйте перезапуск для применения окружения.";
+            else if (!closeOnly && proxyToUse is not null && !Settings.AntigravityDirectConnection)
+                PatcherStatusMessage += " " + (automaticProxySource.Length == 0 ? "Прокси GX" : automaticProxySource) +
+                    ": передан в AG_LS_PROXY / HTTPS_PROXY нового процесса. Адрес и учётные данные скрыты.";
+            else if (!closeOnly && Settings.AntigravityDirectConnection)
+                PatcherStatusMessage += " Режим без AG_LS_PROXY применён к новому процессу.";
+            else if (!closeOnly)
+                PatcherStatusMessage += " " + automaticProxySource + ". " + AntigravityProxyDiagnostic.Read() +
+                    " Если Antigravity уже был открыт, используйте перезапуск для применения окружения.";
             AppendPatcherLog(PatcherStatusMessage);
         }
         catch (OperationCanceledException) { PatcherStatusMessage = "Операция остановлена. Принудительное завершение процессов не выполнялось."; }

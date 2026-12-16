@@ -100,7 +100,7 @@ public sealed class AntigravityBuiltinRoutingTests
             Assert.Equal("http://127.0.0.1:12345", info.Environment["HTTPS_PROXY"]);
             info.Environment.TryGetValue("HTTP_PROXY", out string? childHttp);
             Assert.Equal(Environment.GetEnvironmentVariable("HTTP_PROXY"), childHttp);
-            Assert.False(info.Environment.ContainsKey("NO_PROXY"));
+            Assert.Contains("localhost", info.Environment["NO_PROXY"], StringComparison.Ordinal);
             Assert.Equal(parent, Environment.GetEnvironmentVariable("AG_LS_PROXY"));
             var direct = AntigravityLauncher.BuildStartInfo(path, true, "http://127.0.0.1:12345");
             Assert.False(direct.Environment.ContainsKey("AG_LS_PROXY"));
@@ -110,26 +110,26 @@ public sealed class AntigravityBuiltinRoutingTests
     }
 
     [Fact]
-    public void RegionFeedbackIgnoresOldLogsThrottlesAndLimitsSwitches()
+    public void RegionFeedbackNeverChangesRouteForServerEligibilityDecision()
     {
         string file = Path.GetTempFileName();
         const string failure = "HTTP 400 FAILED_PRECONDITION: User location is not supported for the API use\n";
-        long now = 1000;
+            long now = 1000;
         try
         {
             File.WriteAllText(file, failure);
             var feedback = new AntigravityRouteFeedback(file, () => now);
             Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             File.AppendAllText(file, failure);
-            Assert.Equal(AntigravityRouteFeedbackResult.SwitchRoute, feedback.Poll());
+            Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             File.AppendAllText(file, failure);
             Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             now += 31000; File.AppendAllText(file, failure);
-            Assert.Equal(AntigravityRouteFeedbackResult.SwitchRoute, feedback.Poll());
+            Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             now += 31000; File.AppendAllText(file, failure);
-            Assert.Equal(AntigravityRouteFeedbackResult.Exhausted, feedback.Poll());
+            Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             now += 121000; File.AppendAllText(file, failure);
-            Assert.Equal(AntigravityRouteFeedbackResult.SwitchRoute, feedback.Poll());
+            Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
         }
         finally { File.Delete(file); }
     }
@@ -145,10 +145,10 @@ public sealed class AntigravityBuiltinRoutingTests
             File.WriteAllText(file, "HTTP 400 User location is not ");
             Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             File.AppendAllText(file, "supported\n");
-            Assert.Equal(AntigravityRouteFeedbackResult.SwitchRoute, feedback.Poll());
+            Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             feedback.Reset();
             File.WriteAllText(file, "403 LOCATION_NOT_ELIGIBLE\n");
-            Assert.Equal(AntigravityRouteFeedbackResult.SwitchRoute, feedback.Poll());
+            Assert.Equal(AntigravityRouteFeedbackResult.None, feedback.Poll());
             Assert.False(AntigravityRouteFeedback.HasRegionFailure("A prompt mentioning User location is not supported\n"));
         }
         finally { File.Delete(file); }
