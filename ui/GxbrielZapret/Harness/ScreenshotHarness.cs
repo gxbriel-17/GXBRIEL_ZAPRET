@@ -20,6 +20,38 @@ namespace GxbrielZapret.Harness;
 /// </summary>
 internal static class ScreenshotHarness
 {
+    internal static async Task RunAntigravityAsync(string output, string? root)
+    {
+        var app = Application.Current;
+        try
+        {
+            Directory.CreateDirectory(output);
+            var window = new MainWindow { Width = 1280, Height = 720 };
+            app.MainWindow = window;
+            window.Show();
+            var vm = (MainViewModel)window.DataContext;
+            vm.Settings.AntigravityInstallRoot = root ?? "";
+            vm.Settings.AntigravityDirectConnection = true;
+            vm.IsSimpleMode = false;
+            vm.SelectedTabIndex = MainViewModel.PatcherTabIndex;
+            vm.ApplyPatcherResult(await AntigravityPatcherService.GetStatusAsync(root: root));
+            await vm.RunAntigravityVisualHealthAsync();
+            foreach (var size in new[] { (1280, 720), (880, 580) })
+            {
+                window.Width = size.Item1;
+                window.Height = size.Item2;
+                await SettleAndSnap(window, Path.Combine(output, $"antigravity-{size.Item1}x{size.Item2}.png"));
+            }
+            app.Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output, "error.txt"), ex.ToString());
+            app.Shutdown(1);
+        }
+    }
+
     internal static async Task RunAsync(string outDir)
     {
         var app = Application.Current;
