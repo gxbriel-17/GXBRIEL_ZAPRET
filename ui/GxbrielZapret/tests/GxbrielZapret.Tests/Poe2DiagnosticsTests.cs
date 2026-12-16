@@ -5,31 +5,76 @@ namespace GxbrielZapret.Tests;
 
 public sealed class Poe2DiagnosticsTests
 {
-    [Theory]
-    [InlineData("PathOfExileSteam.exe")]
-    [InlineData("PathOfExile_x64")]
-    public void RecognizesPoe2Processes(string name) => Assert.True(Poe2DiagnosticsService.IsPoe2ProcessName(name));
-
     [Fact]
-    public void RejectsUnrelatedProcesses() => Assert.False(Poe2DiagnosticsService.IsPoe2ProcessName("PathOfExile2.exe"));
-
-    [Fact]
-    public void SummaryReportsMissingGame()
+    public void ParseClientLogLines_ExtractsAuthInstanceAndErrors()
     {
-        var text = Poe2DiagnosticsService.BuildSummary(false, 0, null, []);
-        Assert.Contains("не запущен", text, StringComparison.OrdinalIgnoreCase);
+        string[] lines =
+        [
+            "2026/12/08 11:11:33 3079250 4f3e4d2c [INFO Client 18056] Async connecting to sto.login.pathofexile2.com:21261",
+            "2026/12/08 11:11:55 3101406 6746b8fd [INFO Client 18056] Ошибка подключения к серверу авторизации.",
+            "2026/12/08 11:15:10 3300000 11223344 [INFO Client 18056] Connecting to instance server at 134.168.255.8:6112"
+        ];
+
+        var events = Poe2DiagnosticsService.ParseClientLogLines(lines);
+
+        Assert.Equal(3, events.Count);
+        Assert.Equal("AuthConnect", events[0].Kind);
+        Assert.Equal("sto.login.pathofexile2.com", events[0].TargetHostOrIp);
+        Assert.Equal(21261, events[0].Port);
+
+        Assert.Equal("ConnectionError", events[1].Kind);
+
+        Assert.Equal("InstanceConnect", events[2].Kind);
+        Assert.Equal("134.168.255.8", events[2].TargetHostOrIp);
+        Assert.Equal(6112, events[2].Port);
     }
 
     [Fact]
-    public async Task CheckUsesActualObservedEndpointAndCalculatesLoss()
+    public void AnalyzeCause_DetectsLocalDnsProxyConflict_WhenDnsProxyAndSynSent()
     {
-        var service = new Poe2DiagnosticsService(
-            () => [new Poe2TcpConnection("system-tcp-table", "203.0.113.10", 6112, System.Net.NetworkInformation.TcpState.Established)],
-            (_, _) => Task.FromResult((true, 42L)));
-        var report = await service.CheckAsync(3);
-        Assert.Equal(["203.0.113.10"], report.InstanceAddresses);
-        Assert.Equal(3, report.Received);
-        Assert.Equal(0, report.Lost);
-        Assert.Equal(42, report.AverageLatencyMs);
+        var cause = Poe2DiagnosticsService.AnalyzeCause([], hasLocalDnsProxy: true, authStuckSynSent: true);
+        Assert.Equal(Poe2ProbableCause.LocalDnsProxyConflict, cause);
+    }
+
+    [Fact]
+    public void AnalyzeCause_DetectsTransitOrServerSpike_WhenLatencyExceedsThreshold()
+    {
+        var samples = new[]
+        {
+            new Poe2ProbeSample(DateTimeOffset.UtcNow, "134.168.255.8", 6112, 42, true, false),
+            new Poe2ProbeSample(DateTimeOffset.UtcNow, "134.168.255.8", 6112, 2450, true, true)
+        };
+
+        var cause = Poe2DiagnosticsService.AnalyzeCause(samples, hasLocalDnsProxy: false, authStuckSynSent: false);
+        Assert.Equal(Poe2ProbableCause.TransitOrServerSpike, cause);
+    }
+
+    [Fact]
+    public void AnalyzeCause_ReturnsHealthy_WhenAllSamplesLowLatency()
+    {
+        var samples = new[]
+        {
+            new Poe2ProbeSample(DateTimeOffset.UtcNow, "134.168.255.8", 6112, 35, true, false),
+            new Poe2ProbeSample(DateTimeOffset.UtcNow, "134.168.255.8", 6112, 41, true, false)
+        };
+
+        var cause = Poe2DiagnosticsService.AnalyzeCause(samples, hasLocalDnsProxy: false, authStuckSynSent: false);
+        Assert.Equal(Poe2ProbableCause.Healthy, cause);
+    }
+
+    [Fact]
+    public void FormatTraceSummary_FormatsHopsAndTimeouts()
+    {
+        var hops = new[]
+        {
+            new Poe2HopSample(1, "192.168.0.1", 1, false),
+            new Poe2HopSample(2, "*", null, true),
+            new Poe2HopSample(3, "134.168.255.8", 42, false)
+        };
+
+        string text = Poe2DiagnosticsService.FormatTraceSummary(hops);
+        Assert.Contains("1:192.168.0.1(1мс)", text);
+        Assert.Contains("2:*", text);
+        Assert.Contains("3:134.168.255.8(42мс)", text);
     }
 }

@@ -1,114 +1,359 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
-using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace GxbrielZapret.Services.Network;
 
-public sealed record Poe2TcpConnection(string ProcessName, string RemoteAddress, int RemotePort, TcpState State);
+public enum Poe2ProbableCause
+{
+    Unknown,
+    Healthy,
+    LocalDnsProxyConflict,
+    AuthPortBlocked,
+    TransitOrServerSpike,
+    ServerOrRouteUnreachable
+}
 
-public sealed record Poe2ProbeSample(bool Success, long LatencyMs, string Detail);
+public sealed record Poe2EndpointSample(
+    string RemoteAddress,
+    int RemotePort,
+    string State,
+    bool IsAuthPort,
+    bool IsInstancePort);
+
+public sealed record Poe2LogEvent(
+    DateTimeOffset? Timestamp,
+    string Kind,
+    string TargetHostOrIp,
+    int? Port,
+    string RawLine);
+
+public sealed record Poe2ProbeSample(
+    DateTimeOffset Timestamp,
+    string TargetAddress,
+    int TargetPort,
+    long LatencyMs,
+    bool Succeeded,
+    bool IsSpike,
+    string? Error = null);
+
+public sealed record Poe2HopSample(
+    int Hop,
+    string Address,
+    long? LatencyMs,
+    bool TimedOut);
 
 public sealed record Poe2DiagnosticsReport(
     bool GameRunning,
-    IReadOnlyList<Poe2TcpConnection> Connections,
-    IReadOnlyList<string> InstanceAddresses,
+    IReadOnlyList<int> GamePids,
+    IReadOnlyList<Poe2EndpointSample> ActiveConnections,
+    Poe2LogEvent? LastLogEvent,
+    string? DetectedInstanceAddress,
+    int? DetectedInstancePort,
     IReadOnlyList<Poe2ProbeSample> Samples,
-    string? TraceRoute,
-    string Summary,
-    DateTimeOffset Timestamp)
-{
-    public int Sent => Samples.Count;
-    public int Received => Samples.Count(s => s.Success);
-    public int Lost => Sent - Received;
-    public double LossPercent => Sent == 0 ? 0 : Lost * 100d / Sent;
-    public double? AverageLatencyMs => Received == 0 ? null : Samples.Where(s => s.Success).Average(s => s.LatencyMs);
-}
+    long? MinLatencyMs,
+    long? AvgLatencyMs,
+    long? MaxLatencyMs,
+    int SpikeCount,
+    int CriticalSpikeCount,
+    bool HasLocalDnsProxy,
+    bool ZapretRunning,
+    Poe2ProbableCause ProbableCause,
+    string Summary);
 
 /// <summary>
-/// Opt-in diagnostics for Path of Exile 2. It observes the local TCP table and
-/// probes the actual remote endpoints. It does not change routes or packet flow.
+/// Diagnostics profile for Path of Exile 2:
+/// detects active game processes and instance endpoints, parses Client.txt,
+/// measures TCP RTT spikes (including 2000-5000 ms stalls), and identifies probable causes.
 /// </summary>
-public sealed class Poe2DiagnosticsService
+public sealed partial class Poe2DiagnosticsService
 {
-    public const string GroupName = "Path of Exile 2";
-    public static readonly string[] ProcessNames = ["PathOfExileSteam", "PathOfExile", "PathOfExile_x64"];
-    private readonly Func<IReadOnlyList<Poe2TcpConnection>> _connections;
-    private readonly Func<string, CancellationToken, Task<(bool ok, long ms)>> _ping;
+    public const int AuthPort = 21261;
+    public const int SpikeThresholdMs = 500;
+    public const int CriticalSpikeThresholdMs = 2000;
 
-    public Poe2DiagnosticsService()
-        : this(FindConnections, NetProbe.PingAsync) { }
+    private static readonly string[] GameProcessNames =
+    [
+        "PathOfExileSteam",
+        "PathOfExile",
+        "PathOfExile_x64",
+        "PathOfExile2"
+    ];
 
-    internal Poe2DiagnosticsService(
-        Func<IReadOnlyList<Poe2TcpConnection>> connections,
-        Func<string, CancellationToken, Task<(bool ok, long ms)>> ping)
+    [GeneratedRegex(@"^(\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+.*Async connecting to\s+([^\s:]+):(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex AuthConnectRegex();
+
+    [GeneratedRegex(@"^(\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+.*Connecting to instance server at\s+([^\s:]+):(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex InstanceConnectRegex();
+
+    [GeneratedRegex(@"^(\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+.*(?:Ошибка подключения к серверу авторизации|Failed to connect to instance|Abnormal disconnection)", RegexOptions.IgnoreCase)]
+    private static partial Regex ConnectionErrorRegex();
+
+    public static IReadOnlyList<int> DetectGamePids()
     {
-        _connections = connections ?? throw new ArgumentNullException(nameof(connections));
-        _ping = ping ?? throw new ArgumentNullException(nameof(ping));
-    }
-
-    public static bool IsPoe2ProcessName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return false;
-        var normalized = Path.GetFileNameWithoutExtension(name.Trim());
-        return ProcessNames.Any(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase));
-    }
-
-    public static IReadOnlyList<Poe2TcpConnection> FindConnections()
-    {
-        var result = new List<Poe2TcpConnection>();
-        IPGlobalProperties props;
-        try { props = IPGlobalProperties.GetIPGlobalProperties(); }
-        catch { return result; }
-        foreach (var connection in props.GetActiveTcpConnections())
+        var pids = new List<int>();
+        foreach (string name in GameProcessNames)
         {
-            if (connection.RemoteEndPoint.Port <= 0 || connection.State is TcpState.Listen or TcpState.Closed) continue;
-            // The system TCP table has no process owner. We retain endpoints and
-            // label them as observed system connections for honest diagnostics.
-            result.Add(new Poe2TcpConnection("system-tcp-table", connection.RemoteEndPoint.Address.ToString(), connection.RemoteEndPoint.Port, connection.State));
-        }
-        return result;
-    }
-
-    public async Task<Poe2DiagnosticsReport> CheckAsync(int samples = 5, CancellationToken ct = default)
-    {
-        samples = Math.Clamp(samples, 1, 20);
-        var connections = _connections();
-        var addresses = connections.Select(c => c.RemoteAddress)
-            .Where(address => IPAddress.TryParse(address, out _))
-            .Where(address => !IPAddress.IsLoopback(IPAddress.Parse(address)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var gameRunning = IsGameRunning();
-        var target = addresses.FirstOrDefault();
-        var probes = new List<Poe2ProbeSample>();
-        if (target is not null)
-        {
-            for (var i = 0; i < samples; i++)
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                (bool ok, long ms) = await _ping(target, ct).ConfigureAwait(false);
-                probes.Add(new Poe2ProbeSample(ok, ms, ok ? "ICMP OK" : "ICMP timeout"));
+                foreach (var proc in Process.GetProcessesByName(name))
+                {
+                    using (proc)
+                    {
+                        pids.Add(proc.Id);
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore inaccessible processes.
             }
         }
-        var summary = BuildSummary(gameRunning, connections.Count, target, probes);
-        return new Poe2DiagnosticsReport(gameRunning, connections, addresses, probes, null, summary, DateTimeOffset.UtcNow);
+        return pids;
     }
 
-    internal static string BuildSummary(bool gameRunning, int connectionCount, string? target, IReadOnlyList<Poe2ProbeSample> probes)
+    public static IReadOnlyList<Poe2LogEvent> ParseClientLogLines(IEnumerable<string> lines)
     {
-        if (!gameRunning && connectionCount == 0) return "PoE 2 не запущен или игровые соединения ещё не обнаружены.";
-        if (target is null) return $"Обнаружено соединений: {connectionCount}, IP игрового инстанса не определён.";
-        var received = probes.Count(p => p.Success);
-        var loss = probes.Count == 0 ? 0 : (probes.Count - received) * 100d / probes.Count;
-        var avg = received == 0 ? "нет ответа" : $"{probes.Where(p => p.Success).Average(p => p.LatencyMs):F0} мс";
-        return $"Инстанс {target}: {avg}, потери {loss:F0}%, соединений {connectionCount}. Это диагностика маршрута, причина лага требует сравнения замеров.";
+        var events = new List<Poe2LogEvent>();
+        foreach (string line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+
+            var instanceMatch = InstanceConnectRegex().Match(line);
+            if (instanceMatch.Success)
+            {
+                events.Add(new Poe2LogEvent(
+                    ParseLogTimestamp(instanceMatch.Groups[1].Value),
+                    "InstanceConnect",
+                    instanceMatch.Groups[2].Value,
+                    int.TryParse(instanceMatch.Groups[3].Value, out int p) ? p : null,
+                    line));
+                continue;
+            }
+
+            var authMatch = AuthConnectRegex().Match(line);
+            if (authMatch.Success)
+            {
+                events.Add(new Poe2LogEvent(
+                    ParseLogTimestamp(authMatch.Groups[1].Value),
+                    "AuthConnect",
+                    authMatch.Groups[2].Value,
+                    int.TryParse(authMatch.Groups[3].Value, out int p) ? p : null,
+                    line));
+                continue;
+            }
+
+            var errMatch = ConnectionErrorRegex().Match(line);
+            if (errMatch.Success)
+            {
+                events.Add(new Poe2LogEvent(
+                    ParseLogTimestamp(errMatch.Groups[1].Value),
+                    "ConnectionError",
+                    string.Empty,
+                    null,
+                    line));
+            }
+        }
+        return events;
     }
 
-    private static bool IsGameRunning()
+    public static IReadOnlyList<Poe2LogEvent> ReadRecentClientLogEvents(string clientLogPath, int tailLines = 200)
     {
-        try { return ProcessNames.Any(name => Process.GetProcessesByName(name).Length > 0); }
-        catch { return false; }
+        if (string.IsNullOrWhiteSpace(clientLogPath) || !File.Exists(clientLogPath))
+            return [];
+
+        try
+        {
+            using var fs = new FileStream(clientLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var sr = new StreamReader(fs);
+            var queue = new Queue<string>(tailLines);
+            while (sr.ReadLine() is { } line)
+            {
+                if (queue.Count == tailLines)
+                    queue.Dequeue();
+                queue.Enqueue(line);
+            }
+            return ParseClientLogLines(queue);
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static bool HasLocalLoopbackDnsProxy()
+    {
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up)
+                    continue;
+
+                var props = nic.GetIPProperties();
+                foreach (var dns in props.DnsAddresses)
+                {
+                    if (dns.AddressFamily == AddressFamily.InterNetwork)
+                    {
+                        string ip = dns.ToString();
+                        if (ip.StartsWith("127.", StringComparison.Ordinal))
+                            return true;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore network interface enumeration errors.
+        }
+        return false;
+    }
+
+    public static async Task<Poe2ProbeSample> ProbeTcpLatencyAsync(
+        string hostOrIp,
+        int port,
+        int timeoutMs = 5000,
+        CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeoutMs);
+            using var client = new TcpClient();
+            await client.ConnectAsync(hostOrIp, port, cts.Token).ConfigureAwait(false);
+            sw.Stop();
+            long ms = sw.ElapsedMilliseconds;
+            return new Poe2ProbeSample(
+                DateTimeOffset.UtcNow,
+                hostOrIp,
+                port,
+                ms,
+                Succeeded: true,
+                IsSpike: ms >= SpikeThresholdMs);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return new Poe2ProbeSample(
+                DateTimeOffset.UtcNow,
+                hostOrIp,
+                port,
+                sw.ElapsedMilliseconds,
+                Succeeded: false,
+                IsSpike: true,
+                Error: ex.Message);
+        }
+    }
+
+    public static Poe2ProbableCause AnalyzeCause(
+        IReadOnlyList<Poe2ProbeSample> samples,
+        bool hasLocalDnsProxy,
+        bool authStuckSynSent)
+    {
+        if (hasLocalDnsProxy && authStuckSynSent)
+            return Poe2ProbableCause.LocalDnsProxyConflict;
+
+        if (authStuckSynSent)
+            return Poe2ProbableCause.AuthPortBlocked;
+
+        if (samples.Count == 0)
+            return hasLocalDnsProxy ? Poe2ProbableCause.LocalDnsProxyConflict : Poe2ProbableCause.Unknown;
+
+        bool anyFailed = samples.Any(s => !s.Succeeded);
+        bool allFailed = samples.All(s => !s.Succeeded);
+        if (allFailed)
+            return Poe2ProbableCause.ServerOrRouteUnreachable;
+
+        bool hasCriticalSpike = samples.Any(s => s.LatencyMs >= CriticalSpikeThresholdMs || !s.Succeeded);
+        if (hasCriticalSpike || anyFailed || samples.Any(s => s.IsSpike))
+            return Poe2ProbableCause.TransitOrServerSpike;
+
+        return Poe2ProbableCause.Healthy;
+    }
+
+    public static string BuildSummary(
+        Poe2ProbableCause cause,
+        long? avgLatencyMs,
+        long? maxLatencyMs,
+        int spikeCount,
+        int criticalSpikeCount)
+    {
+        return cause switch
+        {
+            Poe2ProbableCause.LocalDnsProxyConflict =>
+                "Обнаружен локальный DNS-прокси (127.x.x.x) и зависание подключения к порту авторизации 21261 (SynSent). Вероятно, прокси подменяет DNS для доменов PoE 2, но не пропускает игровой порт.",
+            Poe2ProbableCause.AuthPortBlocked =>
+                "Подключение к серверу авторизации PoE 2 (порт 21261) зависает в SynSent. Возможна блокировка порта провайдером, фаерволом или маршрутом.",
+            Poe2ProbableCause.ServerOrRouteUnreachable =>
+                "Сервер инстанса/авторизации PoE 2 не отвечает на TCP-подключения.",
+            Poe2ProbableCause.TransitOrServerSpike =>
+                $"Зафиксированы скачки задержки (спайков >= {SpikeThresholdMs} мс: {spikeCount}, критических >= {CriticalSpikeThresholdMs} мс: {criticalSpikeCount}, макс: {maxLatencyMs} мс, среднее: {avgLatencyMs} мс). Проблема вероятнее всего на участке транзита или на стороне сервера GGG.",
+            Poe2ProbableCause.Healthy =>
+                $"Соединение с PoE 2 стабильно (среднее: {avgLatencyMs} мс, макс: {maxLatencyMs} мс).",
+            _ =>
+                "Недостаточно данных для определения причины. Запустите PoE 2 или укажите адрес инстанса для замера."
+        };
+    }
+
+    private static DateTimeOffset? ParseLogTimestamp(string raw)
+    {
+        return DateTimeOffset.TryParseExact(
+            raw,
+            "yyyy/MM/dd HH:mm:ss",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeLocal,
+            out var dt)
+            ? dt
+            : null;
+    }
+
+    public static async Task<IReadOnlyList<Poe2HopSample>> TraceHopsAsync(
+        string hostOrIp,
+        int maxHops = 12,
+        int timeoutMs = 1000,
+        CancellationToken ct = default)
+    {
+        var hops = new List<Poe2HopSample>(maxHops);
+        using var ping = new Ping();
+        byte[] buffer = new byte[32];
+
+        for (int ttl = 1; ttl <= maxHops; ttl++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var options = new PingOptions(ttl, dontFragment: true);
+            try
+            {
+                var reply = await ping.SendPingAsync(hostOrIp, timeoutMs, buffer, options).WaitAsync(ct).ConfigureAwait(false);
+                if (reply.Status is IPStatus.Success or IPStatus.TtlExpired)
+                {
+                    hops.Add(new Poe2HopSample(ttl, reply.Address?.ToString() ?? "*", reply.RoundtripTime, false));
+                    if (reply.Status == IPStatus.Success)
+                        break;
+                }
+                else
+                {
+                    hops.Add(new Poe2HopSample(ttl, "*", null, true));
+                }
+            }
+            catch
+            {
+                hops.Add(new Poe2HopSample(ttl, "*", null, true));
+            }
+        }
+
+        return hops;
+    }
+
+    public static string FormatTraceSummary(IReadOnlyList<Poe2HopSample> hops)
+    {
+        if (hops.Count == 0) return "Трассировка не дала результатов.";
+        var parts = hops.Select(h => h.TimedOut ? $"{h.Hop}:*" : $"{h.Hop}:{h.Address}({h.LatencyMs}мс)");
+        return string.Join(" → ", parts);
     }
 }
