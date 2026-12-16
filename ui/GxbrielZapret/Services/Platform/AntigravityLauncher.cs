@@ -102,42 +102,28 @@ internal static class AntigravityLauncher
             Arguments = "/d /v:off /s /c \"\"%GX_ANTIGRAVITY_EXECUTABLE%\" 1>NUL 2>NUL\""
         };
         info.Environment["GX_ANTIGRAVITY_EXECUTABLE"] = path;
-        bool configuredProxy = false;
-        if (!directConnection && !string.IsNullOrWhiteSpace(customProxy))
+        // Prefer explicit proxy, then the user's AG_LS_PROXY. Direct mode must not
+        // inherit stale lower-case proxy variables from GX or its launch shell.
+        string? chosenProxy = directConnection ? null :
+            !string.IsNullOrWhiteSpace(customProxy) ? customProxy.Trim() : AntigravityProxy.Read();
+        foreach (string name in new[] { "AG_LS_PROXY", "HTTPS_PROXY", "https_proxy",
+                                         "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy" })
+            info.Environment.Remove(name);
+        if (chosenProxy is not null)
         {
-            string proxy = customProxy.Trim();
-            AntigravityProxy.Parse(proxy);
-            configuredProxy = true;
-            info.Environment["AG_LS_PROXY"] = proxy;
-            info.Environment["HTTPS_PROXY"] = proxy;
+            AntigravityProxy.Parse(chosenProxy);
+            info.Environment["NO_PROXY"] = "localhost,127.0.0.1,::1";
+            info.Environment["no_proxy"] = "localhost,127.0.0.1,::1";
+            info.Environment["AG_LS_PROXY"] = chosenProxy;
+            info.Environment["HTTPS_PROXY"] = chosenProxy;
+            info.Environment["https_proxy"] = chosenProxy;
             if (!selectiveHttps)
             {
-                info.Environment["HTTP_PROXY"] = proxy;
-                info.Environment["ALL_PROXY"] = proxy;
+                info.Environment["HTTP_PROXY"] = chosenProxy;
+                info.Environment["http_proxy"] = chosenProxy;
+                info.Environment["ALL_PROXY"] = chosenProxy;
+                info.Environment["all_proxy"] = chosenProxy;
             }
-        }
-        else if (directConnection)
-        {
-            info.Environment.Remove("AG_LS_PROXY");
-            info.Environment.Remove("HTTPS_PROXY");
-            info.Environment.Remove("HTTP_PROXY");
-            info.Environment.Remove("ALL_PROXY");
-        }
-        else if (AntigravityProxy.Read() is { } proxy)
-        {
-            AntigravityProxy.Parse(proxy);
-            configuredProxy = true;
-            info.Environment["AG_LS_PROXY"] = proxy;
-            info.Environment["HTTPS_PROXY"] = proxy;
-            info.Environment["HTTP_PROXY"] = proxy;
-            info.Environment["ALL_PROXY"] = proxy;
-        }
-        // Stock Go builds read HTTPS_PROXY; an alternative patched build may read AG_LS_PROXY.
-        // Keep both in the child only, and prevent an inherited NO_PROXY=* from bypassing this choice.
-        if (configuredProxy)
-        {
-            info.Environment.Remove("NO_PROXY");
-            info.Environment.Remove("no_proxy");
         }
         if (info.Environment.TryGetValue("GODEBUG", out string? goDebug) && goDebug is not null)
         {
