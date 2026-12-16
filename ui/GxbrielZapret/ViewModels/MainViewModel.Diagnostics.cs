@@ -380,7 +380,9 @@ public sealed partial class MainViewModel
         _diagCts = new CancellationTokenSource();
         try
         {
+            var poeTask = PoeNetworkDiagnostics.RunIfRunningAsync(_diagCts.Token);
             await _diag.RunAsync(DiagRows.ToList(), _diagCts.Token);
+            foreach (string line in await poeTask) AppendLog("[PoE 2] " + line);
             ComputeDiagSummary();
             await _healthMonitor.ProbeAllAsync(_diagCts.Token, ActiveAutoScope);
             RefreshHomeServiceReachability();
