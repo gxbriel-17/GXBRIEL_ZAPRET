@@ -121,6 +121,8 @@ internal static class AntigravityLauncher
                 info.Environment["http_proxy"] = chosenProxy;
                 info.Environment["ALL_PROXY"] = chosenProxy;
                 info.Environment["all_proxy"] = chosenProxy;
+                info.Environment["NO_PROXY"] = "localhost,127.0.0.1,::1";
+                info.Environment["no_proxy"] = "localhost,127.0.0.1,::1";
             }
         }
         if (info.Environment.TryGetValue("GODEBUG", out string? goDebug) && goDebug is not null)
