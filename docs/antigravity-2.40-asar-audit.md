@@ -72,4 +72,8 @@ Commit `a128ef9` recognizes the exact `ACCOUNT_INELIGIBLE` token and classifies 
 
 No compatible non-auth local change has been confirmed or applied, and model access remains untested. Issue #80 remains open.
 
+## Release 4.0.16 current verification
+
+The 4.0.16 self-contained build from commit `d48cc92` is running on the Windows desktop. Its SHA-256 is `F991133AFD10FCABA800BBCA8E1C8A37BC34EBF38AD4BF0546A87F2FC6EB7729`. A fresh headless status run exited with code 0 and found the installed Antigravity 2.40.0 files unchanged. Language Server and `agy.exe` are classified as `eligibility-read-only-v1`, `app.asar` passes 1,197/1,197 integrity checks, and `ProcessRoute=APP_NOT_RUNNING` because Antigravity was closed for the isolated read-only check. The patch button correctly reports zero applicable changes for this installation.
+
 At 2026-12-15 15:07 UTC, a separate no-auth system transport check resolved `cloudaicompanion-pa.googleapis.com` to eight IPv4 records (no AAAA records returned), connected to TCP/443, and completed normal TLS certificate validation. No HTTP request, credentials, account data, or model prompt were sent. This establishes system-route DNS/TCP/TLS reachability only; it does not prove the Antigravity process's route, account eligibility, or model availability.
