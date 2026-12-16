@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Windows;
+using System.Windows.Media;
 using Xunit;
 using GxbrielZapret.Mvvm;
 using GxbrielZapret.Models;
@@ -8,6 +10,22 @@ namespace GxbrielZapret.Tests;
 
 public class MvvmAndThemeTests
 {
+    [Fact]
+    public void DesignSystem_ProvidesGraphiteTokensBundledTypographyAndResponsiveSpacing()
+    {
+        var theme = Application.LoadComponent(new Uri("/GXBRIEL_ZAPRET;component/Themes/Theme.xaml", UriKind.Relative)) as ResourceDictionary;
+
+        Assert.NotNull(theme);
+        Assert.Equal(Color.FromRgb(0x17, 0x19, 0x1E), ((Color)theme!["C.Canvas"]));
+        Assert.IsType<SolidColorBrush>(theme["AccentBrush"]);
+        Assert.IsType<Thickness>(theme["Space.5"]);
+        Assert.IsType<CornerRadius>(theme["Radius.Panel"]);
+        Assert.IsType<FontFamily>(theme["UiFont"]);
+        Assert.IsType<FontFamily>(theme["DisplayFont"]);
+        Assert.IsType<SolidColorBrush>(theme["SuccessBrush"]);
+        Assert.IsType<SolidColorBrush>(theme["DangerBrush"]);
+    }
+
     private sealed class TestViewModel : ObservableObject
     {
         private string _title = string.Empty;

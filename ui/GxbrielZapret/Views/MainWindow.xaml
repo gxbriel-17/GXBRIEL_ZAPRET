@@ -4,7 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:loc="clr-namespace:GxbrielZapret.Localization"
         xmlns:controls="clr-namespace:GxbrielZapret.Controls"
-        Title="GXBRIEL_ZAPRET" Height="720" Width="1280" MinHeight="580" MinWidth="880"
+        Title="GXBRIEL_ZAPRET" Height="720" Width="1280" MinHeight="560" MinWidth="880"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         Icon="/GXBRIEL_ZAPRET;component/Assets/app.ico"
@@ -53,7 +53,7 @@
     </shell:WindowChrome.WindowChrome>
 
     <!-- ============ Outer Floating Main Shell ============ -->
-    <Border x:Name="RootBorder" Margin="0" CornerRadius="20" Background="{StaticResource CanvasBgBrush}"
+    <Border x:Name="RootBorder" Margin="0" CornerRadius="16" Background="{StaticResource CanvasBgBrush}"
             BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
             ClipToBounds="True" RenderOptions.ClearTypeHint="Enabled">
         <!-- ContentRoot carries the app-wide UI-scale ScaleTransform (see MainWindow.ApplyUiScale) -->
@@ -152,13 +152,13 @@
             <!-- ============ Main Body: Isolated Sidebar Island (Left) + Content (Right) ============ -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="196"/>
+                    <ColumnDefinition Width="196" MinWidth="160"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- ============ Sidebar: Isolated Rounded Black Island ============ -->
-                <Border Grid.Column="0" Margin="12,12,0,16" CornerRadius="14" Background="{StaticResource SidebarBgBrush}"
-                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="12,14,12,14">
+                <Border Grid.Column="0" Margin="0" CornerRadius="0" Background="{StaticResource SidebarBgBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,1,0" Padding="12,12,10,12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -737,7 +737,7 @@
 
                 <!-- ===================== Стратегии ===================== -->
                 <TabItem Header="{loc:Loc 'Стратегии'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -1245,7 +1245,7 @@
 
                 <!-- Хостлисты -->
                 <TabItem Header="{loc:Loc 'Хостлисты'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -1412,7 +1412,7 @@
 
                 <!-- Диагностика: автоподбор/генератор + матрица -->
                 <TabItem Header="{loc:Loc 'Диагностика'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.Resources>
                             <CollectionViewSource x:Key="GroupedDiag" Source="{Binding DiagRows}">
                                 <CollectionViewSource.GroupDescriptions>
@@ -1765,7 +1765,7 @@
 
                 <!-- Логи -->
                 <TabItem Header="{loc:Loc 'Журнал'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -2044,7 +2044,7 @@
 
                 <!-- Настройки -->
                 <TabItem Header="{loc:Loc 'Настройки'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
