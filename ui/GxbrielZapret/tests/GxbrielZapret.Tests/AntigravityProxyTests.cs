@@ -64,4 +64,48 @@ public sealed class AntigravityProxyTests
         Assert.DoesNotContain("private-password", result);
         Assert.DoesNotContain("alice", result);
     }
+
+    [Fact]
+    public async Task ReachableHttpProxyDoesNotImplyGoogleApiIsReachable()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var server = Task.Run(async () =>
+        {
+            for (int requestIndex = 0; requestIndex < 2; requestIndex++)
+            {
+                using var client = await listener.AcceptTcpClientAsync(timeout.Token);
+                using var stream = client.GetStream();
+                byte[] buffer = new byte[4096];
+                string request = "";
+                while (!request.Contains("\r\n\r\n", StringComparison.Ordinal))
+                {
+                    int read = await stream.ReadAsync(buffer, timeout.Token);
+                    if (read == 0) break;
+                    request += Encoding.ASCII.GetString(buffer, 0, read);
+                }
+
+                if (requestIndex == 0)
+                {
+                    Assert.StartsWith("CONNECT 127.0.0.1:0 HTTP/1.1", request);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), timeout.Token);
+                }
+                else
+                {
+                    Assert.StartsWith("CONNECT cloudaicompanion-pa.googleapis.com:443 HTTP/1.1", request);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), timeout.Token);
+                }
+            }
+        });
+
+        string proxy = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+        var protocol = await AntigravityProxyManager.ProbeEndpointAsync("Loopback", "127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, "http", timeout.Token);
+        var (googleTlsOk, message) = await AntigravityProxyManager.TestProxyAsync(proxy, timeout.Token);
+        await server;
+
+        Assert.Equal(ProxyProbeStage.ProtocolVerified, protocol.Stage);
+        Assert.False(googleTlsOk);
+        Assert.Contains("Не удалось установить HTTPS через прокси", message);
+    }
 }

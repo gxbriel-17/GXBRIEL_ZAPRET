@@ -1,4 +1,9 @@
+using System.Diagnostics;
+using System.Buffers.Binary;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using GxbrielZapret.Services.Platform;
 using GxbrielZapret.ViewModels;
 using Xunit;
@@ -18,6 +23,112 @@ public sealed class AntigravityActionTests : IDisposable
         Assert.Equal(server, AntigravityDiscovery.Find(null, [ide, app])["LanguageServer"]);
         Write("second-app/Antigravity.exe");
         Assert.True(AntigravityDiscovery.RequiresSelection([app, ide, Path.Combine(_root, "second-app")]));
+    }
+
+    [Fact]
+    public void ProcessCloseTreeIncludesOnlyDescendantsOfTheSelectedInstallationProcesses()
+    {
+        var parentByPid = new Dictionary<int, int>
+        {
+            [20] = 10, [30] = 20, // selected Electron process and its helper
+            [40] = 80,           // unrelated application
+            [50] = 99            // unrelated process tree
+        };
+
+        var tree = AntigravityProcesses.GetDescendantPids([10], parentByPid);
+
+        Assert.Contains(20, tree);
+        Assert.Contains(30, tree);
+        Assert.DoesNotContain(40, tree);
+        Assert.DoesNotContain(50, tree);
+    }
+
+    [Fact]
+    public async Task ForceCloseStopsSelectedInstallParentAndHelperButLeavesOtherInstallRunning()
+    {
+        string testOutput = AppContext.BaseDirectory;
+        string configuration = new DirectoryInfo(testOutput).Parent!.Name;
+        string testsDirectory = new DirectoryInfo(testOutput).Parent!.Parent!.Parent!.Parent!.FullName;
+        string workerDir = Path.Combine(testsDirectory, "AntigravityCrashWorker", "bin", configuration, "net10.0-windows", "win-x64");
+        string workerExe = Path.Combine(workerDir, "GxbrielZapret.CrashWorker.exe");
+        Assert.True(File.Exists(workerExe), $"Crash worker was not built: {workerExe}");
+
+        string install = Path.Combine(_root, "selected-install");
+        string otherInstall = Path.Combine(_root, "other-install");
+        Directory.CreateDirectory(install);
+        Directory.CreateDirectory(otherInstall);
+        CopyWorkerAs(workerDir, install, "Antigravity");
+        CopyWorkerAs(workerDir, install, "helper");
+        CopyWorkerAs(workerDir, otherInstall, "language_server");
+
+        using var parent = Process.Start(WorkerStart(Path.Combine(install, "Antigravity.exe"), "process-tree",
+            Path.Combine(install, "helper.exe"), Path.Combine(_root, "child.pid")))
+            ?? throw new InvalidOperationException("Could not start fixture install process.");
+        using var unrelated = Process.Start(WorkerStart(Path.Combine(otherInstall, "language_server.exe"), "wait"))
+            ?? throw new InvalidOperationException("Could not start unrelated fixture process.");
+        try
+        {
+            var launchCheck = await AntigravityLauncher.VerifyLaunchedProcessAsync(
+                Path.Combine(install, "Antigravity.exe"), expectProxy: true, TimeSpan.FromSeconds(2),
+                preLaunchProcessIds: new HashSet<int>());
+            Assert.Equal(AntigravityLaunchStage.ProxyConfigured, launchCheck.Stage);
+            Assert.Equal(parent.Id, launchCheck.TargetPid);
+            Assert.False(launchCheck.PreExistingProcessDetected);
+
+            string marker = Path.Combine(_root, "child.pid");
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!File.Exists(marker) && !parent.HasExited) await Task.Delay(25, deadline.Token);
+            Assert.True(File.Exists(marker), $"The fixture parent did not start its helper (exited={parent.HasExited}, code={(parent.HasExited ? parent.ExitCode : -1)}; helperExists={File.Exists(Path.Combine(install, "helper.exe"))}).");
+            int childPid = int.Parse(File.ReadAllText(marker), System.Globalization.CultureInfo.InvariantCulture);
+            using var child = Process.GetProcessById(childPid);
+            Assert.Equal(Path.Combine(install, "helper.exe"), child.MainModule!.FileName);
+
+            var remaining = await AntigravityProcesses.TerminateAsync(install, deadline.Token);
+
+            Assert.Empty(remaining);
+            await parent.WaitForExitAsync(deadline.Token);
+            await child.WaitForExitAsync(deadline.Token);
+            Assert.False(unrelated.HasExited);
+        }
+        finally
+        {
+            if (!parent.HasExited) parent.Kill(entireProcessTree: true);
+            if (!unrelated.HasExited) unrelated.Kill(entireProcessTree: true);
+        }
+    }
+
+    [Fact]
+    public async Task LauncherVerificationUsesPreLaunchSnapshotAndExactExecutablePath()
+    {
+        using var current = Process.GetCurrentProcess();
+        string currentExecutable = current.MainModule!.FileName!;
+        var preLaunch = AntigravityLauncher.CaptureInstallationProcessIds(currentExecutable);
+        Assert.Contains(current.Id, preLaunch);
+
+        var result = await AntigravityLauncher.VerifyLaunchedProcessAsync(
+            currentExecutable, expectProxy: true, TimeSpan.FromSeconds(1), preLaunchProcessIds: preLaunch);
+
+        Assert.Equal(AntigravityLaunchStage.AppRunning, result.Stage);
+        Assert.Equal(current.Id, result.TargetPid);
+        Assert.True(result.PreExistingProcessDetected);
+        Assert.False(result.ProxyConfiguredForLaunch);
+    }
+
+    private static void CopyWorkerAs(string sourceDirectory, string destinationDirectory, string baseName)
+    {
+        string appHost = Path.Combine(sourceDirectory, "GxbrielZapret.CrashWorker.exe");
+        File.Copy(appHost, Path.Combine(destinationDirectory, baseName + ".exe"), overwrite: true);
+        foreach (string source in Directory.EnumerateFiles(sourceDirectory))
+        {
+            File.Copy(source, Path.Combine(destinationDirectory, Path.GetFileName(source)), overwrite: true);
+        }
+    }
+
+    private static ProcessStartInfo WorkerStart(string path, params string[] args)
+    {
+        var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string arg in args) start.ArgumentList.Add(arg);
+        return start;
     }
     [Theory]
     [InlineData(false)]
@@ -46,8 +157,8 @@ public sealed class AntigravityActionTests : IDisposable
     [InlineData("NotFound", false, false, false)]
     [InlineData("Patched", false, false, false)]
     [InlineData("Patched", true, false, true)]
-    [InlineData("Unpatched", false, true, false)]
-    [InlineData("Partial", false, true, false)]
+    [InlineData("Unpatched", false, false, false)]
+    [InlineData("Partial", false, false, false)]
     [InlineData("Unknown", false, false, false)]
     [InlineData("Error", true, false, false)]
     [InlineData("ExternalPatch", false, false, false)]
@@ -65,14 +176,49 @@ public sealed class AntigravityActionTests : IDisposable
     }
 
     [Fact]
+    public void RestoreAllRequiresAnExplicitInstallationWhenDiscoveryIsAmbiguous()
+    {
+        Assert.True(AntigravityPatcherService.RequiresExplicitRestoreTarget("All", selectionRequired: true));
+        Assert.False(AntigravityPatcherService.RequiresExplicitRestoreTarget("All", selectionRequired: false));
+        Assert.False(AntigravityPatcherService.RequiresExplicitRestoreTarget("Agy", selectionRequired: true));
+        Assert.False(AntigravityPatcherService.RequiresExplicitRestoreTarget("VsCode", selectionRequired: true));
+    }
+
+    [Fact]
     public void AlreadyPatchedAndNoBackupClearlyExplainsWhyBothActionsAreUnavailable()
     {
         var component = new AntigravityComponentStatus { State = "Patched", Path = Write("main.js") };
-        Assert.Equal("Уже применён", component.PatchLabel);
-        Assert.Contains("Нет исходной копии", component.ActionExplanation);
-        Assert.Contains("официальный установщик", component.RestoreReason);
+        Assert.Equal("Только диагностика", component.PatchLabel);
+        Assert.Contains("Нет проверенной резервной копии", component.RestoreReason);
         Assert.False(component.CanPatch);
         Assert.False(component.CanRestore);
+    }
+
+    [Fact]
+    public void InvalidBackupIsExplicitlyUnrestorable()
+    {
+        var component = new AntigravityComponentStatus
+        {
+            State = "LegacyModified",
+            BackupState = AntigravityBackupState.Invalid,
+            Path = Write("modified.js")
+        };
+
+        Assert.False(component.CanRestore);
+        Assert.Contains("не прошла проверку", component.RestoreReason);
+    }
+
+    [Fact]
+    public void OnlyKnownHubUpdaterRuleCanBeAppliedAndItDoesNotClaimModelAccess()
+    {
+        var component = new AntigravityComponentStatus { Key = "VsCode", State = "Unpatched", PatchRule = "hub-installer-1.11-v1", Path = Write("extension.js") };
+        Assert.True(component.CanPatch);
+        var patched = new AntigravityComponentStatus { Key = "VsCode", State = "Patched", PatchRule = "hub-installer-1.11-v1", Path = Write("patched.js") };
+        Assert.True(patched.IsPatched);
+        Assert.Contains("model access not tested", patched.StateDisplay);
+        Assert.Contains("не проверены", patched.PatchReason);
+        var other = new AntigravityComponentStatus { Key = "LanguageServer", State = "Unpatched", PatchRule = "authresult-schema-v1", Path = Write("server.exe") };
+        Assert.False(other.CanPatch);
     }
 
     [Fact]
@@ -156,15 +302,6 @@ public sealed class AntigravityActionTests : IDisposable
     }
 
     [Fact]
-    public void CacheCleanupWithNoVerifiedInstallationDoesNotDeleteAnyProfile()
-    {
-        string component = Write("fixture/main.js");
-        string cache = Write("roaming/Antigravity/Code Cache/keep.bin");
-        AntigravityPatchEngine.ClearV8Caches(component, Path.Combine(_root, "roaming"));
-        Assert.True(File.Exists(cache));
-    }
-
-    [Fact]
     public void ProxyDiagnosticSeparatesSavedAndInheritedSettingsAndRedactsSecrets()
     {
         string diagnostic = AntigravityProxyDiagnostic.Describe("http://alice:secret@127.0.0.1:53129/private?token=abc", "http://localhost:8080", null);
@@ -242,15 +379,106 @@ public sealed class AntigravityActionTests : IDisposable
         Directory.CreateDirectory(desktopRoot);
         File.WriteAllText(Path.Combine(desktopRoot, "Antigravity.exe"), "fixture");
         Write("desktop-install/resources/bin/language_server.exe");
-        Write("desktop-install/resources/app.asar");
+        WriteAsarFixture("desktop-install/resources/app.asar", _root);
 
         var status = await AntigravityPatcherService.GetStatusAsync(default, desktopRoot);
         Assert.Equal("Antigravity · Language Server", status.LanguageServer.Name);
         Assert.Equal("Antigravity · app.asar", status.Ide.Name);
+        Assert.Equal("2.40.0", status.Ide.Version);
         Assert.Equal("Расширение VS Code", status.VsCode.Name);
         Assert.Equal("Antigravity CLI · agy", status.Agy.Name);
     }
 
+    [Fact]
+    public async Task PackedAsarRemainsUnsupportedButVerifiedBackupCanBeRestored()
+    {
+        string installRoot = Path.Combine(_root, "packed-restore-install");
+        Directory.CreateDirectory(installRoot);
+        File.WriteAllText(Path.Combine(installRoot, "Antigravity.exe"), "fixture");
+        string path = WriteAsarFixture("packed-restore-install/resources/app.asar", _root);
+        byte[] original = "official-asar-fixture"u8.ToArray();
+        byte[] modified = "modified-asar-fixture"u8.ToArray();
+        File.WriteAllBytes(path, modified);
+
+        string? previousRoot = Environment.GetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT");
+        string backupRoot = Path.Combine(_root, "packed-restore-backups");
+        try
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", backupRoot);
+            string originalHash = Convert.ToHexString(SHA256.HashData(original));
+            string modifiedHash = Convert.ToHexString(SHA256.HashData(modified));
+            string identity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+            string store = Path.Combine(backupRoot, "antigravity", "backups", identity);
+            Directory.CreateDirectory(store);
+            File.WriteAllBytes(Path.Combine(store, originalHash + ".bin"), original);
+            File.WriteAllText(Path.Combine(store, "current.json"), JsonSerializer.Serialize(new
+            {
+                Version = 1,
+                Target = Path.GetFullPath(path),
+                OriginalHash = originalHash,
+                PatchedHash = modifiedHash,
+                Component = "Ide"
+            }));
+
+            var before = await AntigravityPatcherService.GetStatusAsync(root: installRoot);
+            Assert.Equal("PackedUnsupported", before.Ide.State);
+            Assert.Equal(AntigravityBackupState.Valid, before.Ide.BackupState);
+            Assert.True(before.Ide.CanRestore);
+
+            var restored = await AntigravityRepairService.RestoreExactAsync(installRoot, target: "Ide");
+
+            Assert.Equal(RepairOutcome.RestoredExact, restored.Outcome);
+            Assert.Contains("изменено: 1", restored.Message);
+            Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+            Assert.Equal("PackedUnsupported", restored.Status.Ide.State);
+            Assert.Equal(AntigravityBackupState.Restored, restored.Status.Ide.BackupState);
+            Assert.Contains("PackedUnsupported", restored.Message);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GXBRIEL_ZAPRET_APPDATA_ROOT", previousRoot);
+        }
+    }
+
+    [Fact]
+    public async Task RestoreAllDoesNotClaimSuccessWhenPackedAsarHasNoVerifiedBackup()
+    {
+        string installRoot = Path.Combine(_root, "packed-no-backup-install");
+        Directory.CreateDirectory(installRoot);
+        File.WriteAllText(Path.Combine(installRoot, "Antigravity.exe"), "fixture");
+        string path = WriteAsarFixture("packed-no-backup-install/resources/app.asar", _root);
+        byte[] contents = "uninspected-asar-fixture"u8.ToArray();
+        File.WriteAllBytes(path, contents);
+        string originalHash = Convert.ToHexString(SHA256.HashData(contents));
+
+        var restored = await AntigravityPatcherService.RestoreAsync(root: installRoot);
+
+        Assert.False(restored.Succeeded);
+        Assert.Equal(0, restored.ChangedCount);
+        Assert.Equal(originalHash, AntigravityPatchEngine.Hash(path));
+        Assert.Contains("Операция выполнена не полностью", restored.Summary);
+        Assert.Contains(restored.Logs, line => line.Contains("полнота Restore All не подтверждена", StringComparison.Ordinal));
+        Assert.Equal("PackedUnsupported", restored.Ide.State);
+    }
+
+    private static string WriteAsarFixture(string relative, string root)
+    {
+        string path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        byte[] package = "{\"version\":\"2.40.0\"}"u8.ToArray();
+        byte[] json = Encoding.UTF8.GetBytes($"{{\"files\":{{\"package.json\":{{\"size\":{package.Length},\"offset\":\"0\"}}}}}}");
+        int aligned = (json.Length + 3) & ~3;
+        byte[] pickle = new byte[8 + aligned];
+        BinaryPrimitives.WriteUInt32LittleEndian(pickle.AsSpan(0, 4), (uint)(pickle.Length - 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(pickle.AsSpan(4, 4), (uint)json.Length);
+        json.CopyTo(pickle.AsSpan(8));
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        Span<byte> prefix = stackalloc byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(prefix[..4], 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(prefix[4..], (uint)pickle.Length);
+        stream.Write(prefix); stream.Write(pickle); stream.Write(package);
+        return path;
+    }
     [Fact]
     public void HubInstallerExtensionSelectsGeminiBinAgyEvenIfOtherCliExistsFirst()
     {

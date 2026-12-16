@@ -196,7 +196,7 @@ public sealed class UiCrashRegressionTests
                 patcher.Agy.State = "Unknown";
                 patcher.Agy.Details = "Несколько совпадений сигнатуры: автоматическая запись запрещена.";
                 vm.ApplyPatcherResult(patcher);
-                Assert.True(vm.PatchComponentCommand.CanExecute("Ide"));
+                Assert.False(vm.PatchComponentCommand.CanExecute("Ide"));
                 Assert.False(vm.PatchComponentCommand.CanExecute("Agy"));
                 Assert.True(vm.RestoreComponentCommand.CanExecute("LanguageServer"));
                 vm.ShowPatcherMonitorResult(new(null, "Файлы Antigravity изменились. Ожидаю завершения обновления…", false, true));
@@ -204,7 +204,7 @@ public sealed class UiCrashRegressionTests
                 Assert.False(vm.RestoreComponentCommand.CanExecute("LanguageServer"));
                 Assert.True(vm.HasPatcherUpdateMessage);
                 vm.ShowPatcherMonitorResult(new(patcher, "После изменения файлов патч больше не подтверждён: Antigravity IDE. Совместимые компоненты можно пропатчить повторно. Ответ модели не проверен.", false));
-                Assert.True(vm.PatchComponentCommand.CanExecute("Ide"));
+                Assert.False(vm.PatchComponentCommand.CanExecute("Ide"));
                 Assert.DoesNotContain("разблокирован", vm.PatcherBadgeToolTip);
                 foreach (var size in new[] { new Size(880, 580), new Size(1280, 720), new Size(1920, 1080) })
                 {
@@ -242,8 +242,10 @@ public sealed class UiCrashRegressionTests
                                 scroll.ScrollToHome(); scroll.UpdateLayout();
                             }
                             var installed = new AntigravityStatusResult { Summary = "Найдено компонентов: 2. Ответ модели не проверен." };
-                            installed.Ide.Path = patcher.Ide.Path; installed.Ide.State = "Patched";
-                            installed.LanguageServer.Path = patcher.LanguageServer.Path; installed.LanguageServer.State = "Patched";
+                            installed.Ide.Path = patcher.Ide.Path; installed.Ide.State = "LegacyModified";
+                            installed.LanguageServer.Path = patcher.LanguageServer.Path; installed.LanguageServer.State = "LegacyModified";
+                            installed.VsCode.Path = Path.Combine(root, "portable", "resources", "app", "extensions", "agy", "vscode", "extension.js");
+                            installed.VsCode.State = "Patched"; installed.VsCode.PatchRule = "hub-installer-1.11-v1";
                             vm.ShowPatcherMonitorResult(new(installed, "", false));
                             Assert.False(vm.PatchAllComponentsCommand.CanExecute(null));
                             Assert.False(vm.RestoreAllComponentsCommand.CanExecute(null));
@@ -270,11 +272,11 @@ public sealed class UiCrashRegressionTests
                             Assert.Contains("несколько установок", vm.PatcherPatchAllReason);
                             Render((FrameworkElement)window.Content, size, output is null ? null : Path.Combine(output, $"patcher-selection-required-{size.Width}x{size.Height}.png"));
                             installed.Agy.Path = Path.Combine(root, "standalone-cli", "agy.exe");
-                            installed.Agy.State = "Unpatched";
+                            installed.Agy.State = "LegacyModified";
                             installed.Agy.HasBackup = true;
                             installed.Agy.Details = "Совместимый патч CLI доступен независимо от выбора IDE.";
                             vm.ApplyPatcherResult(installed);
-                            Assert.True(vm.PatchComponentCommand.CanExecute("Agy"));
+                            Assert.False(vm.PatchComponentCommand.CanExecute("Agy"));
                             Assert.True(vm.RestoreComponentCommand.CanExecute("Agy"));
                             Assert.False(vm.PatchComponentCommand.CanExecute("Ide"));
                             Assert.False(vm.PatchAllComponentsCommand.CanExecute(null));

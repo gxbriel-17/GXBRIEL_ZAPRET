@@ -15,7 +15,7 @@ internal static class AntigravityRegionSchema
         ("name=", ",proto3,oneof")
     ];
     private const string Original = "ineligible";
-    private const string Modified = "gxeligible";
+    private const string LegacyModified = "gxeligible";
 
     internal static AntigravityPatchPlan? Analyze(Stream stream, PEHeaders headers)
     {
@@ -38,16 +38,16 @@ internal static class AntigravityRegionSchema
                 for (int i = 0; i < Anchors.Length; i++)
                 {
                     Find(text, Anchors[i].Prefix + Original + Anchors[i].Suffix, offset, Anchors[i].Prefix.Length, original[i]);
-                    Find(text, Anchors[i].Prefix + Modified + Anchors[i].Suffix, offset, Anchors[i].Prefix.Length, modified[i]);
+                    Find(text, Anchors[i].Prefix + LegacyModified + Anchors[i].Suffix, offset, Anchors[i].Prefix.Length, modified[i]);
                 }
             }
         }
         if (original.All(h => h.Count == 0) && modified.All(h => h.Count == 0)) return null;
         if (Enumerable.Range(0, Anchors.Length).Any(i => original[i].Count + modified[i].Count != 1))
             return new("Unknown", "Схема регионального поля неоднозначна или изменилась: нужны все три согласованные точки. Файл не изменён.", []);
-        var changes = original.SelectMany(h => h.Select(offset => new AntigravityByteChange(offset, Encoding.ASCII.GetBytes(Modified)))).ToArray();
-        return new(changes.Length == 0 ? "Patched" : changes.Length == 3 ? "Unpatched" : "Partial",
-            "Структурное правило AuthResult: подтверждены descriptor, JSON-имя и Go-тег (3/3). Работа входа и модели ещё не проверена.", changes);
+        bool changed = modified.Any(h => h.Count > 0);
+        return new(changed ? "LegacyModified" : "Unpatched",
+            $"Структурное поле AuthResult обнаружено ({(changed ? "признаки старой подмены" : "штатное имя")}); только диагностика, без записи.", []);
     }
 
     private static void Find(string text, string needle, long offset, int prefix, HashSet<long> matches)

@@ -71,8 +71,9 @@ public sealed class RecoveryCoordinator
         // 1. Bootstrap and self-heal runtime lists from persistent discovery + base lists
         try
         {
-            _discoveryStore.SelfHealAllRuntimeLists();
+            await Task.Run(_discoveryStore.SelfHealAllRuntimeLists, ct);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             progress?.Report(Loc.T("Предупреждение: ошибка самовосстановления списков: {0}", ex.Message));

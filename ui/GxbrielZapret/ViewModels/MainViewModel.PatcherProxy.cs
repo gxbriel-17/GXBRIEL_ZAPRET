@@ -8,7 +8,7 @@ public sealed partial class MainViewModel
 {
     private string _patcherProxyInput = "";
     public string PatcherProxyInput { get => _patcherProxyInput; set => SetField(ref _patcherProxyInput, value); }
-    private string _patcherProxyStatus = "AG_LS_PROXY направляет Language Server через ваш HTTP/HTTPS или SOCKS5 прокси. Нужен работающий прокси с выходом не из РФ/РБ для обхода блокировки региона Google (User location is not supported).";
+    private string _patcherProxyStatus = "AG_LS_PROXY направляет соединение Language Server через указанный HTTP/HTTPS или SOCKS5 прокси. Проверка прокси подтверждает только транспорт и не меняет eligibility аккаунта.";
     public string PatcherProxyStatus { get => _patcherProxyStatus; private set => SetField(ref _patcherProxyStatus, value); }
     public ObservableCollection<LocalProxyCandidate> DetectedLocalProxies { get; } = [];
     public bool HasDetectedLocalProxies => DetectedLocalProxies.Count > 0;
