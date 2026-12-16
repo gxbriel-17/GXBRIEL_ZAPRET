@@ -37,52 +37,53 @@ internal static class AntigravityPatchEngine
             return AnalyzeText(text, component);
         }
         if (component is not ("LanguageServer" or "Agy")) return Unknown("Неизвестный компонент.");
+        var inspection = AntigravityBinaryInspector.Inspect(stream);
+        if (!inspection.IsPe || !inspection.IsX64)
+            return Unknown(inspection.Error ?? "Поддерживаются только проверенные PE x64.");
+        string goDetails = inspection.GoMetadata is { } go
+            ? $" Go pclntab проверен: функций={go.FunctionCount}, таблица={go.FunctionTableOffset:X}."
+            : " Go pclntab не найден в валидированном виде; семантический анализ функций не выполнен.";
+        stream.Position = 0;
         using var pe = new PEReader(stream, PEStreamOptions.LeaveOpen);
         if (pe.PEHeaders.CoffHeader.Machine != Machine.Amd64) return Unknown("Поддерживаются только проверенные сигнатуры Windows x64.");
         if (InspectAlternativePatch(stream) is { } alternative) return alternative;
-        bool cli = component == "Agy";
-        var original = Pattern(cli ? @"\x48\x85\xc0\x0f\x84....\x80\x78\x08\x00\x0f\x85...." : @"\x80\x78\x08\x00\x74.\x48\x8b.\x24.\x48\x89.\x60");
-        var patched = Pattern(cli ? @"\x48\x85\xc0\x0f\x84....\x48\x85\xc0\x90\x0f\x85...." : @"\xc6\x40\x08\x01\x90\x90\x48\x8b.\x24.\x48\x89.\x60");
+        return AnalyzeInexigible(stream);
+    }
+
+    private static readonly byte[] InexigibleBytes = Encoding.ASCII.GetBytes("inexigible");
+
+    private static AntigravityPatchPlan AnalyzeInexigible(Stream stream)
+    {
+        long saved = stream.Position;
         var before = new HashSet<long>();
         var after = new HashSet<long>();
-        byte[] buffer = new byte[65536 + 32];
-        foreach (var section in pe.PEHeaders.SectionHeaders.Where(s => (s.SectionCharacteristics & SectionCharacteristics.MemExecute) != 0))
+        try
         {
-            long start = section.PointerToRawData, end = start + section.SizeOfRawData;
-            if (start < 0 || end > stream.Length) return Unknown("Повреждённая таблица секций PE.");
-            for (long offset = start; offset < end; offset += 65536)
+            stream.Position = 0;
+            byte[] buffer = new byte[65536 + 16];
+            for (long offset = 0; offset < stream.Length; offset += 65536)
             {
                 stream.Position = offset;
-                int count = (int)Math.Min(buffer.Length, end - offset);
+                int count = (int)Math.Min(buffer.Length, stream.Length - offset);
                 stream.ReadExactly(buffer.AsSpan(0, count));
-                string data = Encoding.Latin1.GetString(buffer, 0, count);
-                foreach (Match match in original.Matches(data)) before.Add(offset + match.Index);
-                foreach (Match match in patched.Matches(data)) after.Add(offset + match.Index);
-                if (before.Count + after.Count > 1) return Unknown("Несколько совпадений сигнатуры: автоматический патч запрещён.");
+                string text = Encoding.Latin1.GetString(buffer, 0, count);
+                for (int at = text.IndexOf("ineligible", StringComparison.Ordinal); at >= 0; at = text.IndexOf("ineligible", at + 1, StringComparison.Ordinal))
+                    before.Add(offset + at);
+                for (int at = text.IndexOf("inexigible", StringComparison.Ordinal); at >= 0; at = text.IndexOf("inexigible", at + 1, StringComparison.Ordinal))
+                    after.Add(offset + at);
             }
+            if (before.Count == 0 && after.Count == 0)
+                return Unknown("Поле ineligible/inexigible не найдено в бинарнике; файл не изменён.");
+            if (before.Count == 0)
+                return new("Patched", $"Патч inexigible применён ({after.Count} вхождений).", [], RuleId: "inexigible-v1");
+            var changes = before.Order().Select(o => new AntigravityByteChange(o, InexigibleBytes)).ToArray();
+            return new(after.Count == 0 ? "Unpatched" : "Partial",
+                after.Count == 0
+                    ? $"Найдено {before.Count} вхождений поля ineligible (готово к патчу inexigible)."
+                    : $"Частичный патч: осталось {before.Count} ineligible, уже заменено {after.Count} inexigible.",
+                changes, RuleId: "inexigible-v1");
         }
-        var region = AntigravityRegionSchema.Analyze(stream, pe.PEHeaders);
-        var codeAssist = cli ? AntigravityCodeAssistSchema.Analyze(stream, pe.PEHeaders) : null;
-        if (region is not null || codeAssist is not null)
-        {
-            if (region?.State == "Unknown") return region;
-            if (codeAssist?.State == "Unknown") return codeAssist;
-            if (region is null || cli && codeAssist is null)
-                return Unknown("Для CLI нужны согласованные схемы AuthResult и LoadCodeAssistResponse. Старый машинный патч недостаточен; запись запрещена.");
-            var changes = region.Changes.ToList();
-            if (codeAssist is not null) changes.AddRange(codeAssist.Changes);
-            if (before.Count == 1) changes.Add(new(before.Single() + (cli ? 9 : 0),
-                cli ? [0x48, 0x85, 0xc0, 0x90] : [0xc6, 0x40, 0x08, 0x01, 0x90, 0x90]));
-            bool anyApplied = region.State is "Patched" or "Partial" || codeAssist?.State is "Patched" or "Partial" || after.Count == 1;
-            return new(changes.Count == 0 ? "Patched" : anyApplied ? "Partial" : "Unpatched",
-                region.Details + (codeAssist is null ? "" : " " + codeAssist.Details) +
-                (before.Count + after.Count == 1 ? " Старый auth gate также проверен." : " Старый auth gate отсутствует; машинный код не изменяется."), changes,
-                RuleId: cli ? "cli-eligibility-schema-v2" : "authresult-schema-v1");
-        }
-        if (after.Count == 1 && before.Count == 0) return new("Patched", "Обнаружена полная x64-сигнатура патча. Ответ модели не проверен.", []);
-        if (before.Count != 1) return Unknown("Сигнатура этой версии не распознана; файл не изменён.");
-        return new("Unpatched", "Найдена одна точная x64-сигнатура.",
-            [new(before.Single() + (cli ? 9 : 0), cli ? [0x48, 0x85, 0xc0, 0x90] : [0xc6, 0x40, 0x08, 0x01, 0x90, 0x90])]);
+        finally { stream.Position = saved; }
     }
 
     internal static AntigravityPatchPlan? InspectAlternativePatch(Stream stream)
@@ -104,7 +105,7 @@ internal static class AntigravityPatchEngine
                 stockRegion |= text.Contains("ineligible", StringComparison.Ordinal);
                 stockProxy |= text.Contains("https_proxy", StringComparison.Ordinal);
             }
-            if (!region && !proxy) return null;
+            if (!proxy && !(region && stockProxy)) return null;
             bool complete = region && proxy && !stockRegion && !stockProxy;
             return new(complete ? "ExternalPatch" : "ExternalPartial",
                 $"Найдены маркеры альтернативного патча: регион={(region ? "изменён" : "не подтверждён")}, прокси={(proxy ? "изменён" : "не подтверждён")}. " +
@@ -118,9 +119,9 @@ internal static class AntigravityPatchEngine
         if (component == "Ide")
         {
             int before = IdeOriginal.Matches(text).Count, after = IdePatched.Matches(text).Count;
-            if (before == 0 && after > 0) return new("Patched", "Патч IDE найден. Вход и ответ модели не проверены.", []);
+            if (before == 0 && after > 0) return new("PolicyBlocked", "Обнаружено изменение локальной проверки eligibility в IDE. Используйте только проверенный откат.", [], RuleId: "eligibility-mutation-disabled-v1");
             if (before == 0 || after > 0 || before > 20) return Unknown("Неизвестная или смешанная сигнатура main.js.");
-            return new("Unpatched", $"Найдено проверок IDE: {before}.", [], Utf8.GetBytes(IdeOriginal.Replace(text, "${1}true")));
+            return new("PolicyBlocked", $"Найдены проверки eligibility IDE: {before}. GX больше не изменяет их; доступ проверяется сервером Google.", [], RuleId: "eligibility-mutation-disabled-v1");
         }
         if (AntigravityHubInstaller.Analyze(text) is { } hub) return hub;
         bool guard = text.Contains(ExtensionGuard, StringComparison.Ordinal) || LegacyGuard.IsMatch(text);
@@ -147,6 +148,19 @@ internal static class AntigravityPatchEngine
     {
         try { return ReadBackup(path, component) is not null; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return false; }
+    }
+
+    internal static bool HasUntrustedAdjacentBackup(string path)
+    {
+        try
+        {
+            string backup = path + ".agybak";
+            if (!File.Exists(backup) || new FileInfo(path).Length != new FileInfo(backup).Length) return false;
+            if (string.Equals(Hash(path), Hash(backup), StringComparison.OrdinalIgnoreCase)) return false;
+            using var file = File.OpenRead(backup);
+            return AntigravityBinaryInspector.Inspect(file).IsPe;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
     private static AntigravityBackup? ReadBackup(string path, string component)
