@@ -96,7 +96,7 @@ public static class AntigravityRepairService
         }
 
         var restored = await AntigravityPatcherService.RestoreAsync(target, ct, installationRoot).ConfigureAwait(false);
-        if (!restored.Succeeded)
+        if (!restored.Succeeded && (restored.ChangedCount > 0 || restored.Components.Any(c => c.CanRestore) || !restored.Components.Any(c => c.IsFound)))
         {
             return new AntigravityRepairReport(RepairOutcome.Failed, restored, restored.Summary);
         }
