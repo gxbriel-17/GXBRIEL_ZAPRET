@@ -103,8 +103,8 @@ public static class FinalistStabilityService
             .OrderByDescending(p => StabilityRatio(p))
             .ThenByDescending(p => p.SuccessfulRepeats >= 2 ? 1 : 0)
             .ThenByDescending(p => p.SuccessfulRepeats)
-            .ThenByDescending(p => scope != AutoScope.Discord ? (p.MedianVideoMbps ?? p.VerifiedVideoMbps ?? -1) : 0)
             .ThenBy(p => p.LatencyMs > 0 ? p.LatencyMs : long.MaxValue)
+            .ThenByDescending(p => scope != AutoScope.Discord ? (p.MedianVideoMbps ?? p.VerifiedVideoMbps ?? -1) : 0)
             .ThenBy(p => p.ReferenceId != null && refOrder.TryGetValue(p.ReferenceId, out int idx) ? idx : 999)
             .ToList();
 
