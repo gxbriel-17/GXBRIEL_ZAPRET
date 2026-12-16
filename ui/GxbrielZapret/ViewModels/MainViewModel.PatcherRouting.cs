@@ -140,18 +140,7 @@ public sealed partial class MainViewModel
             var feedback = _antigravityRouteFeedback;
             var result = feedback is null ? AntigravityRouteFeedbackResult.None : await Task.Run(feedback.Poll);
             if (IsPatcherBusy || !BuiltinAntigravityRoutingEnabled || feedback != _antigravityRouteFeedback) return;
-            if (result == AntigravityRouteFeedbackResult.SwitchRoute)
-            {
-                _antigravityRelay.NextRoute();
-                _lastBuiltinRelayStatus = _antigravityRelay.Status;
-                BuiltinAntigravityStatus = "В новой записи журнала App найден отказ по региону. GX переключил маршрут и переподключил API. Повторите сообщение в Antigravity. Ответ модели не проверен.";
-                return;
-            }
-            if (result == AntigravityRouteFeedbackResult.Exhausted)
-            {
-                BuiltinAntigravityStatus = "После переключений App продолжает сообщать отказ по региону. Автопереключение временно остановлено. Попробуйте позже или укажите свой прокси; повторный патч не устранит серверный отказ.";
-                return;
-            }
+            if (result is AntigravityRouteFeedbackResult.SwitchRoute or AntigravityRouteFeedbackResult.Exhausted) return;
             string status = _antigravityRelay.Status;
             if (status == _lastBuiltinRelayStatus) return;
             _lastBuiltinRelayStatus = status;

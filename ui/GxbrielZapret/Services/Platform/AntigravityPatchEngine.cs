@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
@@ -12,18 +13,21 @@ internal sealed record AntigravityByteChange(long Offset, byte[] Bytes);
 internal sealed record AntigravityPatchPlan(string State, string Details, IReadOnlyList<AntigravityByteChange> Changes, byte[]? Text = null, string RuleId = "");
 internal sealed record AntigravityBackup(int Version, string Target, string OriginalHash, string PatchedHash, string Component);
 
+public enum AntigravityBackupState
+{
+    Missing,
+    Valid,
+    Invalid,
+    Unavailable,
+    // The target hash matches OriginalHash in the manifest; this classification itself never writes the file.
+    Restored
+}
+
 internal static class AntigravityPatchEngine
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private const string ExtensionMarker = "/* GXBRIEL_AG_EXISTING_BINARY */";
-    private const string ExtensionGuard = ";" + ExtensionMarker + "{const gxAgPath=options.targetPathOverride||getInstalledTargetPath();if(gxAgPath&&await pathExists(gxAgPath)){return gxAgPath;}}";
-    private static Regex Pattern(string value) => new(value, RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
-    private static readonly Regex IdeOriginal = Pattern(@"(resetIsTierGCPTos\(\),)this\.[A-Za-z_$0-9]+\.isGoogleInternal");
-    private static readonly Regex IdePatched = Pattern(@"resetIsTierGCPTos\(\),true\b");
-    private static readonly Regex ExtensionAnchor = Pattern("outputChannel\\s*\\.\\s*appendLine\\s*\\(\\s*(['\"])\\[INSTALL\\]\\s*Checking Antigravity releases[^'\"]*\\1\\s*\\)\\s*;?");
-    private static readonly Regex ChannelOriginal = Pattern(@"const\s+isChannelChanged\s*=\s*manifestFetched\s*&&\s*lastInstalledUrl\s*!==\s*releaseBaseUrl\s*;");
-    private static readonly Regex ChannelPatched = Pattern(@"const\s+isChannelChanged\s*=\s*false\s*;");
-    private static readonly Regex LegacyGuard = Pattern(@"\{const __primary=options\.targetPathOverride\|\|getInstalledTargetPath\(\);const __candidates=\[__primary,.{0,256}\];for\(const __p of __candidates\)\{if\(__p&&await pathExists\(__p\)\)\{outputChannel\.appendLine\('\[INSTALL\] Existing binary found at '\+__p\+'\. Skipping version check and re-download\.'\);return __p;\}\}\}");
+    private static readonly TimeSpan OperationLockTimeout = TimeSpan.FromSeconds(5);
+    internal static Action<string>? TransactionCheckpointForTests { get; set; }
 
     public static AntigravityPatchPlan Analyze(Stream stream, string component)
     {
@@ -37,53 +41,29 @@ internal static class AntigravityPatchEngine
             return AnalyzeText(text, component);
         }
         if (component is not ("LanguageServer" or "Agy")) return Unknown("Неизвестный компонент.");
-        var inspection = AntigravityBinaryInspector.Inspect(stream);
-        if (!inspection.IsPe || !inspection.IsX64)
-            return Unknown(inspection.Error ?? "Поддерживаются только проверенные PE x64.");
-        string goDetails = inspection.GoMetadata is { } go
-            ? $" Go pclntab проверен: функций={go.FunctionCount}, таблица={go.FunctionTableOffset:X}."
-            : " Go pclntab не найден в валидированном виде; семантический анализ функций не выполнен.";
-        stream.Position = 0;
         using var pe = new PEReader(stream, PEStreamOptions.LeaveOpen);
-        if (pe.PEHeaders.CoffHeader.Machine != Machine.Amd64) return Unknown("Поддерживаются только проверенные сигнатуры Windows x64.");
+        if (pe.PEHeaders.CoffHeader.Machine != Machine.Amd64) return Unknown("Проверка встроенных схем ограничена x64; архитектура неизвестна для этого анализатора.");
         if (InspectAlternativePatch(stream) is { } alternative) return alternative;
-        return AnalyzeInexigible(stream);
+        bool cli = component == "Agy";
+        var region = AntigravityRegionSchema.Analyze(stream, pe.PEHeaders);
+        var codeAssist = cli ? AntigravityCodeAssistSchema.Analyze(stream, pe.PEHeaders) : null;
+        return AnalyzeNativeSchemas(component, region, codeAssist);
     }
 
-    private static readonly byte[] InexigibleBytes = Encoding.ASCII.GetBytes("inexigible");
-
-    private static AntigravityPatchPlan AnalyzeInexigible(Stream stream)
+    internal static AntigravityPatchPlan AnalyzeNativeSchemas(string component, AntigravityPatchPlan? region, AntigravityPatchPlan? codeAssist)
     {
-        long saved = stream.Position;
-        var before = new HashSet<long>();
-        var after = new HashSet<long>();
-        try
-        {
-            stream.Position = 0;
-            byte[] buffer = new byte[65536 + 16];
-            for (long offset = 0; offset < stream.Length; offset += 65536)
-            {
-                stream.Position = offset;
-                int count = (int)Math.Min(buffer.Length, stream.Length - offset);
-                stream.ReadExactly(buffer.AsSpan(0, count));
-                string text = Encoding.Latin1.GetString(buffer, 0, count);
-                for (int at = text.IndexOf("ineligible", StringComparison.Ordinal); at >= 0; at = text.IndexOf("ineligible", at + 1, StringComparison.Ordinal))
-                    before.Add(offset + at);
-                for (int at = text.IndexOf("inexigible", StringComparison.Ordinal); at >= 0; at = text.IndexOf("inexigible", at + 1, StringComparison.Ordinal))
-                    after.Add(offset + at);
-            }
-            if (before.Count == 0 && after.Count == 0)
-                return Unknown("Поле ineligible/inexigible не найдено в бинарнике; файл не изменён.");
-            if (before.Count == 0)
-                return new("Patched", $"Патч inexigible применён ({after.Count} вхождений).", [], RuleId: "inexigible-v1");
-            var changes = before.Order().Select(o => new AntigravityByteChange(o, InexigibleBytes)).ToArray();
-            return new(after.Count == 0 ? "Unpatched" : "Partial",
-                after.Count == 0
-                    ? $"Найдено {before.Count} вхождений поля ineligible (готово к патчу inexigible)."
-                    : $"Частичный патч: осталось {before.Count} ineligible, уже заменено {after.Count} inexigible.",
-                changes, RuleId: "inexigible-v1");
-        }
-        finally { stream.Position = saved; }
+        bool legacySchema = region?.State == "LegacyModified" || codeAssist?.State == "LegacyModified";
+        if (legacySchema)
+            return new("LegacyModified", "Обнаружена схема ответа, изменённая прежним патчером. Доступ и ответ модели не подтверждены; запись отключена.", []);
+        if (region?.State == "Unknown" || codeAssist?.State == "Unknown")
+            return Unknown("Структура компонента неоднозначна или повреждена; доступна только диагностика и официальный ремонт.");
+        if (component == "Agy" && (region is null || codeAssist is null))
+            return Unknown("Для CLI нужны обе согласованные схемы AuthResult и LoadCodeAssistResponse; запись отключена.");
+        if (component == "LanguageServer" && region is not null)
+            return new("Unpatched", "Структура AuthResult распознана только для диагностики. Запись в Language Server отключена.", [], RuleId: "eligibility-read-only-v1");
+        if (component == "Agy" && region is not null && codeAssist is not null)
+            return new("Unpatched", "Структуры AuthResult и LoadCodeAssistResponse распознаны только для диагностики. Запись в CLI отключена.", [], RuleId: "eligibility-read-only-v1");
+        return Unknown("Native-компонент не поддерживается для изменения. Запись отключена; используйте официальный установщик для ремонта.");
     }
 
     internal static AntigravityPatchPlan? InspectAlternativePatch(Stream stream)
@@ -105,7 +85,7 @@ internal static class AntigravityPatchEngine
                 stockRegion |= text.Contains("ineligible", StringComparison.Ordinal);
                 stockProxy |= text.Contains("https_proxy", StringComparison.Ordinal);
             }
-            if (!proxy && !(region && stockProxy)) return null;
+            if (!region && !proxy) return null;
             bool complete = region && proxy && !stockRegion && !stockProxy;
             return new(complete ? "ExternalPatch" : "ExternalPartial",
                 $"Найдены маркеры альтернативного патча: регион={(region ? "изменён" : "не подтверждён")}, прокси={(proxy ? "изменён" : "не подтверждён")}. " +
@@ -118,25 +98,14 @@ internal static class AntigravityPatchEngine
     {
         if (component == "Ide")
         {
-            int before = IdeOriginal.Matches(text).Count, after = IdePatched.Matches(text).Count;
-            if (before == 0 && after > 0) return new("PolicyBlocked", "Обнаружено изменение локальной проверки eligibility в IDE. Используйте только проверенный откат.", [], RuleId: "eligibility-mutation-disabled-v1");
-            if (before == 0 || after > 0 || before > 20) return Unknown("Неизвестная или смешанная сигнатура main.js.");
-            return new("PolicyBlocked", $"Найдены проверки eligibility IDE: {before}. GX больше не изменяет их; доступ проверяется сервером Google.", [], RuleId: "eligibility-mutation-disabled-v1");
+            bool legacy = text.Contains("resetIsTierGCPTos(),true", StringComparison.Ordinal);
+            if (legacy) return new("LegacyModified", "Обнаружена прежняя подмена признака Google Internal. Доступ и ответ модели не проверены.", []);
+            if (text.Contains("resetIsTierGCPTos(),this.", StringComparison.Ordinal) && text.Contains(".isGoogleInternal", StringComparison.Ordinal))
+                return new("Unpatched", "Штатная проверка IDE распознана только для диагностики. Запись отключена.", [], RuleId: "eligibility-read-only-v1");
+            return Unknown("IDE main.js поддерживается только для чтения; несовместимая версия или сигнатура не изменяется.");
         }
-        if (AntigravityHubInstaller.Analyze(text) is { } hub) return hub;
-        bool guard = text.Contains(ExtensionGuard, StringComparison.Ordinal) || LegacyGuard.IsMatch(text);
-        bool channel = ChannelPatched.IsMatch(text);
-        if (guard && channel) return new("Patched", "Обе части патча расширения найдены.", []);
-        if ((!guard && ExtensionAnchor.Matches(text).Count != 1) || (!channel && ChannelOriginal.Matches(text).Count != 1))
-            return Unknown("Не хватает точных сигнатур расширения; частичная запись запрещена.");
-        string updated = text;
-        if (!guard)
-        {
-            // Use only APIs present at the observed installer entry point; do not disable arbitrary downloads.
-            updated = ExtensionAnchor.Replace(updated, m => m.Value + ExtensionGuard, 1);
-        }
-        if (!channel) updated = ChannelOriginal.Replace(updated, "const isChannelChanged = false;", 1);
-        return new(guard || channel ? "Partial" : "Unpatched", "Проверены обе точки изменения расширения.", [], Utf8.GetBytes(updated));
+        if (component == "VsCode" && AntigravityHubInstaller.Analyze(text) is { } hub) return hub;
+        return Unknown("Для этого компонента нет проверенного правила изменения. Доступны диагностика и проверенное восстановление.");
     }
 
     private static AntigravityPatchPlan Unknown(string reason) => new("Unknown", reason, []);
@@ -144,91 +113,201 @@ internal static class AntigravityPatchEngine
     private static string Store(string path) => Path.Combine(AppPaths.AppDataRoot, "antigravity", "backups",
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))));
 
-    internal static bool CanRestore(string path, string component)
+    private static void WriteBytesDurably(string path, byte[] contents)
     {
-        try { return ReadBackup(path, component) is not null; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return false; }
+        using var destination = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            64 * 1024, FileOptions.WriteThrough);
+        destination.Write(contents);
+        destination.Flush(flushToDisk: true);
     }
 
-    internal static bool HasUntrustedAdjacentBackup(string path)
+    private static void CopyFileDurably(string source, string destinationPath)
     {
+        using var input = File.OpenRead(source);
+        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            64 * 1024, FileOptions.WriteThrough);
+        input.CopyTo(output);
+        output.Flush(flushToDisk: true);
+    }
+
+    private static void RemoveTransactionTemps(string directory, string pattern)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (string temporary in Directory.EnumerateFiles(directory, pattern, SearchOption.TopDirectoryOnly))
+            File.Delete(temporary);
+    }
+
+    private static void CleanupTransactionTemps(string target)
+    {
+        string targetDirectory = Path.GetDirectoryName(target)!;
+        RemoveTransactionTemps(targetDirectory, Path.GetFileName(target) + ".gx-*.tmp");
+
+        string store = Store(target);
+        RemoveTransactionTemps(store, "current.json.*.tmp");
+        RemoveTransactionTemps(store, "*.bin.*.tmp");
+    }
+
+    private static void EnsureBackup(string target, string backup, string expectedHash)
+    {
+        if (File.Exists(backup) && Hash(backup) == expectedHash) return;
+
+        RemoveTransactionTemps(Path.GetDirectoryName(backup)!, Path.GetFileName(backup) + ".*.tmp");
+        string temporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            string backup = path + ".agybak";
-            if (!File.Exists(backup) || new FileInfo(path).Length != new FileInfo(backup).Length) return false;
-            if (string.Equals(Hash(path), Hash(backup), StringComparison.OrdinalIgnoreCase)) return false;
-            using var file = File.OpenRead(backup);
-            return AntigravityBinaryInspector.Inspect(file).IsPe;
+            CopyFileDurably(target, temporary);
+            if (Hash(temporary) != expectedHash || Hash(target) != expectedHash)
+                throw new IOException("Резервная копия не совпадает с неизменённым исходным файлом.");
+
+            // A crash while copying leaves only a temporary file. The content-addressed
+            // backup becomes visible only after the full hash is durable and verified.
+            File.Move(temporary, backup, overwrite: true);
+            if (Hash(backup) != expectedHash)
+                throw new IOException("Контрольная сумма установленной резервной копии не совпала.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    internal static string GetOperationLockPath(string path) =>
+        Path.Combine(Store(Path.GetFullPath(path)), "operation.lock");
+
+    internal static FileStream AcquireOperationLock(string path, CancellationToken ct)
+    {
+        string lockPath = GetOperationLockPath(path);
+        string directory = Path.GetDirectoryName(lockPath)!;
+        Directory.CreateDirectory(directory);
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+            {
+                if (elapsed.Elapsed >= OperationLockTimeout)
+                    throw new IOException("Другой экземпляр GXBRIEL изменяет этот компонент. Повторите операцию позже.", ex);
+                Thread.Sleep(25);
+            }
+        }
+    }
+
+    internal static bool CanRestore(string path, string component)
+    {
+        return GetBackupState(path, component) == AntigravityBackupState.Valid;
+    }
+
+    internal static AntigravityBackupState GetBackupState(string path, string component) =>
+        InspectBackup(path, component, out _);
+
+    internal static AntigravityBackupState InspectBackup(string path, string component, out bool targetMatchesOriginal)
+    {
+        targetMatchesOriginal = false;
+        try
+        {
+            string manifest = Path.Combine(Store(path), "current.json");
+            FileAttributes manifestAttributes;
+            try { manifestAttributes = File.GetAttributes(manifest); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return AntigravityBackupState.Missing; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return AntigravityBackupState.Unavailable; }
+            if ((manifestAttributes & FileAttributes.Directory) != 0) return AntigravityBackupState.Invalid;
+
+            var manifestFile = new FileInfo(manifest);
+            if (manifestFile.Length > 8192) return AntigravityBackupState.Invalid;
+            var saved = JsonSerializer.Deserialize<AntigravityBackup>(File.ReadAllText(manifest));
+            if (saved is not { Version: 1 } || saved.Component != component ||
+                !string.Equals(saved.Target, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ||
+                !Regex.IsMatch(saved.OriginalHash ?? "", "^[A-F0-9]{64}$") ||
+                !Regex.IsMatch(saved.PatchedHash ?? "", "^[A-F0-9]{64}$"))
+                return AntigravityBackupState.Invalid;
+
+            string targetHash = Hash(path);
+            targetMatchesOriginal = targetHash == saved.OriginalHash;
+            if (!targetMatchesOriginal && targetHash != saved.PatchedHash) return AntigravityBackupState.Invalid;
+
+            string backup = Path.Combine(Path.GetDirectoryName(manifest)!, saved.OriginalHash + ".bin");
+            FileAttributes backupAttributes;
+            try { backupAttributes = File.GetAttributes(backup); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return AntigravityBackupState.Invalid; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return AntigravityBackupState.Unavailable; }
+            if ((backupAttributes & FileAttributes.Directory) != 0) return AntigravityBackupState.Invalid;
+            if (Hash(backup) != saved.OriginalHash) return AntigravityBackupState.Invalid;
+            return targetMatchesOriginal ? AntigravityBackupState.Restored : AntigravityBackupState.Valid;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        { return AntigravityBackupState.Unavailable; }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException)
+        { return AntigravityBackupState.Invalid; }
     }
 
     private static AntigravityBackup? ReadBackup(string path, string component)
     {
-        string dir = Store(path), manifest = Path.Combine(dir, "current.json");
-        if (!File.Exists(manifest) || new FileInfo(manifest).Length > 8192) return null;
-        var saved = JsonSerializer.Deserialize<AntigravityBackup>(File.ReadAllText(manifest));
-        if (saved is not { Version: 1 } || saved.Component != component || !string.Equals(saved.Target, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ||
-            !Regex.IsMatch(saved.OriginalHash ?? "", "^[A-F0-9]{64}$") || saved.PatchedHash != Hash(path)) return null;
-        string backup = Path.Combine(dir, saved.OriginalHash + ".bin");
-        return File.Exists(backup) && Hash(backup) == saved.OriginalHash ? saved : null;
+        try
+        {
+            string dir = Store(path), manifest = Path.Combine(dir, "current.json");
+            if (!File.Exists(manifest) || new FileInfo(manifest).Length > 8192) return null;
+            var saved = JsonSerializer.Deserialize<AntigravityBackup>(File.ReadAllText(manifest));
+            if (saved is not { Version: 1 } || saved.Component != component || !string.Equals(saved.Target, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ||
+                !Regex.IsMatch(saved.OriginalHash ?? "", "^[A-F0-9]{64}$") || saved.PatchedHash != Hash(path)) return null;
+            string backup = Path.Combine(dir, saved.OriginalHash + ".bin");
+            return File.Exists(backup) && Hash(backup) == saved.OriginalHash ? saved : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or FormatException)
+        {
+            return null;
+        }
     }
 
     internal static void Apply(string path, string component, CancellationToken ct)
     {
         path = Path.GetFullPath(path);
+        if (component != "VsCode") throw new InvalidOperationException("Изменение Language Server, IDE и CLI отключено; доступны диагностика и безопасное восстановление.");
+        using var operationLock = AcquireOperationLock(path, ct);
         RejectLink(path);
-        string initialHash = Hash(path);
-        // Upgrading a verified partial patch must retain the true original, not the intermediate file.
-        var previousBackup = ReadBackup(path, component);
+        CleanupTransactionTemps(path);
+        string originalHash = Hash(path);
         AntigravityPatchPlan plan;
         using (var source = File.OpenRead(path)) plan = Analyze(source, component);
-        if (plan.State == "Patched") return;
-        if (plan.State is not ("Unpatched" or "Partial")) throw new InvalidOperationException(plan.Details);
+        if (plan.RuleId != "hub-installer-1.11-v1" || plan.State is not ("Unpatched" or "Partial") || plan.Text is null)
+            throw new InvalidOperationException("NO WRITE: файл не соответствует проверенной схеме установщика Hub.");
         string temporary = path + ".gx-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             ct.ThrowIfCancellationRequested();
-            if (plan.Text is not null) File.WriteAllBytes(temporary, plan.Text);
-            else
-            {
-                File.Copy(path, temporary);
-                using var output = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.None);
-                foreach (var change in plan.Changes) { output.Position = change.Offset; output.Write(change.Bytes); }
-                output.Flush(true);
-            }
+            WriteBytesDurably(temporary, plan.Text);
             using (var check = File.OpenRead(temporary))
-                if (Analyze(check, component).State != "Patched") throw new IOException("Проверка подготовленного файла не пройдена.");
-            if (Hash(path) != initialHash) throw new IOException("Компонент обновился во время операции. Патч отменён.");
-            string dir = Store(path);
-            Directory.CreateDirectory(dir);
-            string backup = Path.Combine(dir, initialHash + ".bin");
-            if (!File.Exists(backup)) File.Copy(path, backup);
-            if (Hash(backup) != initialHash) throw new IOException("Контрольная сумма резервной копии не совпала.");
-            var saved = new AntigravityBackup(1, path, previousBackup?.OriginalHash ?? initialHash, Hash(temporary), component);
-            string manifest = Path.Combine(dir, "current.json"), manifestTemp = manifest + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            string? previousManifest = File.Exists(manifest) ? File.ReadAllText(manifest) : null;
-            bool committedManifest = false;
+                if (Analyze(check, component).State != "Patched") throw new IOException("Проверка подготовленного Hub installer файла не прошла.");
+            if (Hash(path) != originalHash) throw new IOException("Установщик изменился во время операции. Запись отменена.");
+            string directory = Store(path);
+            Directory.CreateDirectory(directory);
+            string backup = Path.Combine(directory, originalHash + ".bin");
+            EnsureBackup(path, backup, originalHash);
+            string manifest = Path.Combine(directory, "current.json");
+            string manifestTemp = manifest + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string? previous = File.Exists(manifest) ? File.ReadAllText(manifest) : null;
+            bool committed = false;
             try
             {
-                File.WriteAllText(manifestTemp, JsonSerializer.Serialize(saved));
+                WriteBytesDurably(manifestTemp, Encoding.UTF8.GetBytes(
+                    JsonSerializer.Serialize(new AntigravityBackup(1, path, originalHash, Hash(temporary), component))));
                 ct.ThrowIfCancellationRequested();
-                if (Hash(path) != initialHash) throw new IOException("Файл изменился до записи. Операция отменена.");
+                if (Hash(path) != originalHash) throw new IOException("Установщик обновился до записи. Операция отменена.");
                 File.Move(manifestTemp, manifest, true);
-                committedManifest = true;
+                committed = true;
+                TransactionCheckpointForTests?.Invoke("Apply.ManifestCommitted");
                 File.Replace(temporary, path, null);
+                TransactionCheckpointForTests?.Invoke("Apply.TargetReplaced");
+                if (Hash(path) != JsonDocument.Parse(File.ReadAllText(manifest)).RootElement.GetProperty("PatchedHash").GetString())
+                    throw new IOException("Проверка установленного файла после записи не прошла.");
             }
             catch
             {
-                // A locked target must not invalidate the manifest for an earlier working patch.
-                if (committedManifest)
+                if (committed)
                 {
-                    if (previousManifest is null) File.Delete(manifest);
-                    else
-                    {
-                        File.WriteAllText(manifestTemp, previousManifest);
-                        File.Move(manifestTemp, manifest, true);
-                    }
+                    if (previous is null) File.Delete(manifest);
+                    else { WriteBytesDurably(manifestTemp, Encoding.UTF8.GetBytes(previous)); File.Move(manifestTemp, manifest, true); }
                 }
                 throw;
             }
@@ -239,56 +318,24 @@ internal static class AntigravityPatchEngine
 
     internal static void Restore(string path, string component, CancellationToken ct)
     {
+        path = Path.GetFullPath(path);
+        using var operationLock = AcquireOperationLock(path, ct);
         RejectLink(path);
+        CleanupTransactionTemps(path);
         var saved = ReadBackup(path, component) ?? throw new InvalidOperationException("Нет проверенной резервной копии для текущей версии. Откат старой версии запрещён.");
         string temporary = path + ".gx-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.Copy(Path.Combine(Store(path), saved.OriginalHash + ".bin"), temporary);
+            CopyFileDurably(Path.Combine(Store(path), saved.OriginalHash + ".bin"), temporary);
             if (Hash(temporary) != saved.OriginalHash) throw new IOException("Резервная копия повреждена.");
             ct.ThrowIfCancellationRequested();
             if (Hash(path) != saved.PatchedHash) throw new IOException("Приложение обновилось. Откат отменён.");
+            TransactionCheckpointForTests?.Invoke("Restore.TempReady");
             File.Replace(temporary, path, null);
+            TransactionCheckpointForTests?.Invoke("Restore.TargetReplaced");
+            if (Hash(path) != saved.OriginalHash) throw new IOException("После атомарного восстановления контрольная сумма не совпала.");
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
-
-    internal static void ClearV8Caches(string componentPath, string? applicationDataRoot = null)
-    {
-        string? install = AntigravityDiscovery.InstallRootFor(componentPath);
-        if (install is null) return;
-        string profile = File.Exists(Path.Combine(install, "Antigravity IDE.exe")) ? "Antigravity IDE" : "Antigravity";
-        string appData = applicationDataRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        if (string.IsNullOrWhiteSpace(appData)) return;
-        string profileRoot = Path.GetFullPath(Path.Combine(appData, profile));
-        string[] cacheDirs = [Path.Combine(profileRoot, "CachedData"), Path.Combine(profileRoot, "Code Cache")];
-        foreach (var dir in cacheDirs)
-        {
-            if (!Directory.Exists(dir)) continue;
-            try
-            {
-                string target = Path.GetFullPath(dir);
-                if (!target.StartsWith(profileRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
-                RejectLink(target);
-                if (ContainsLink(target)) continue;
-                Directory.Delete(target, recursive: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    private static bool ContainsLink(string root)
-    {
-        var pending = new Stack<string>();
-        pending.Push(root);
-        while (pending.TryPop(out var directory))
-            foreach (string path in Directory.EnumerateFileSystemEntries(directory))
-            {
-                FileAttributes attributes = File.GetAttributes(path);
-                if ((attributes & FileAttributes.ReparsePoint) != 0) return true;
-                if ((attributes & FileAttributes.Directory) != 0) pending.Push(path);
-            }
-        return false;
     }
 
     private static void RejectLink(string path)

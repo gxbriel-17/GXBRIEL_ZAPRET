@@ -74,6 +74,8 @@ public sealed partial class MainViewModel
     }
     private string _patcherStatusMessage = "Компоненты ещё не проверены. Ответ модели не проверен.";
     public string PatcherStatusMessage { get => _patcherStatusMessage; private set => SetField(ref _patcherStatusMessage, value); }
+    private string _patcherStatusDetails = "";
+    public string PatcherStatusDetails { get => _patcherStatusDetails; private set => SetField(ref _patcherStatusDetails, value); }
     private string _patcherServerStatus = "Ответ модели не проверен.";
     public string PatcherServerStatus { get => _patcherServerStatus; private set => SetField(ref _patcherServerStatus, value); }
     private string _patcherLog = "";
@@ -99,12 +101,14 @@ public sealed partial class MainViewModel
          RestoreComponentCommand, BrowseAntigravityCommand, LaunchAntigravityCommand, CancelPatcherCommand, ResetAntigravityRootCommand,
          SelectInstallationCommand, TerminateAntigravityProcessesCommand, RestartAntigravityCommand, ForceCloseAntigravityCommand,
          SavePatcherProxyCommand, TestPatcherProxyCommand, ClearPatcherProxyCommand, ScanLocalProxiesCommand,
-         ToggleBuiltinAntigravityCommand, CheckBuiltinAntigravityCommand, NextBuiltinAntigravityRouteCommand];
+         ToggleBuiltinAntigravityCommand, CheckBuiltinAntigravityCommand, NextBuiltinAntigravityRouteCommand,
+         RunAntigravityHealthCheckCommand, CopyAntigravityHealthReportCommand];
 
     private void InitializePatcherCommands()
     {
         InitializePatcherProxyCommands();
         InitializeBuiltinAntigravityCommands();
+        InitializeAntigravityHealthCommands();
         CheckPatcherStatusCommand = new RelayCommand(async _ => await RefreshPatcherStatusAsync(), _ => CanRunPatcher);
         PatchAllComponentsCommand = new RelayCommand(async _ => await PatchComponentAsync("All"), _ => CanRunPatcher && !_patcherSelectionRequired && PatcherComponents.Any(c => c.CanPatch));
         RestoreAllComponentsCommand = new RelayCommand(async _ => await RestoreComponentAsync("All"), _ => CanRunPatcher && !_patcherSelectionRequired && PatcherComponents.Any(c => c.CanRestore));
@@ -156,7 +160,7 @@ public sealed partial class MainViewModel
                 var selected = PatcherComponents.Where(c => (target == "All" || c.Key == target) && (action == "Patch" ? c.CanPatch : c.CanRestore)).ToArray();
                 if (selected.Length == 0) { PatcherStatusMessage = "Нет подходящих компонентов для этой операции."; return; }
                 string text = string.Join(Environment.NewLine, selected.Select(c => c.Path)) +
-                    "\n\nПеред изменением файлов будет отправлен запрос на обычное закрытие Antigravity. Сохраните работу; принудительное завершение не используется. Откат доступен только для проверенной резервной копии текущей версии.";
+                    "\n\nПеред изменением файлов будет отправлен запрос на обычное закрытие Antigravity. Сохраните работу; принудительное завершение не используется. Откат доступен только из копии, привязанной к точному пути и SHA-256 целевого файла; совместимость версии всей установки отдельно не проверена.";
                 if (MessageBox.Show(text, action == "Patch" ? "Применить патч Antigravity?" : "Восстановить исходные файлы?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
                 PatcherStatusMessage = "Ожидаю закрытия Antigravity…";
                 var remaining = await AntigravityPatcherService.RequestCloseProcessesAsync(operationRoot, _patcherCts.Token);
@@ -188,14 +192,24 @@ public sealed partial class MainViewModel
                 if (check is not null) ShowPatcherMonitorResult(check);
                 return;
             }
-            var result = action switch
+            AntigravityStatusResult result;
+            if (action == "Restore")
             {
-                "Patch" => await AntigravityPatcherService.PatchAsync(target, _patcherCts.Token, operationRoot),
-                "Restore" => await AntigravityPatcherService.RestoreAsync(target, _patcherCts.Token, operationRoot),
-                _ => await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root)
-            };
-            ApplyPatcherResult(operationRoot != root ? await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root) : result);
-            PatcherStatusMessage = result.Summary;
+                var recovery = await AntigravityRepairService.RestoreExactAsync(operationRoot, _patcherCts.Token, target);
+                result = recovery.Status;
+                result.Succeeded = recovery.Outcome is RepairOutcome.RestoredExact or RepairOutcome.AlreadyRestored;
+                result.Summary = recovery.Message;
+            }
+            else
+            {
+                result = action == "Patch"
+                    ? await AntigravityPatcherService.PatchAsync(target, _patcherCts.Token, operationRoot)
+                    : await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root);
+            }
+            ApplyPatcherResult(operationRoot != root && action != "Restore"
+                ? await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root)
+                : result);
+            if (action != "Status" || !result.Succeeded) PatcherStatusMessage = result.Summary;
             AppendPatcherLog(result.Summary);
             if (action != "Status") Notify?.Invoke("GXBRIEL_ZAPRET · Antigravity", result.Summary);
             if (result.Succeeded)
@@ -204,7 +218,7 @@ public sealed partial class MainViewModel
                 if (check is not null)
                 {
                     ShowPatcherMonitorResult(check);
-                    PatcherStatusMessage = result.Summary;
+                    if (action != "Status" || !result.Succeeded) PatcherStatusMessage = result.Summary;
                 }
             }
         }
@@ -242,7 +256,11 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowPatcherBadge));
         OnPropertyChanged(nameof(PatcherBadgeColor));
         OnPropertyChanged(nameof(PatcherBadgeToolTip));
-        if (!string.IsNullOrWhiteSpace(result.Summary)) PatcherStatusMessage = result.Summary;
+        PatcherStatusDetails = result.Summary;
+        if (!string.IsNullOrWhiteSpace(result.Summary))
+            PatcherStatusMessage = result.Succeeded && !result.SelectionRequired
+                ? $"Проверка завершена. Найдено компонентов: {result.Components.Count(c => c.IsFound)}. Ответ модели не проверен."
+                : result.Summary;
         UpdateDetectedInstallations(result.Installations);
         RefreshPatcherCommandStates();
         foreach (var log in result.Logs) AppendPatcherLog(log);

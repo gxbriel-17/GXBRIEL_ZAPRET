@@ -12,7 +12,7 @@ internal static class AntigravityCodeAssistSchema
         "25.google.internal.cloud.code.v1internal.IneligibleTierR\x0fineligibleTiers";
     internal const string Tag = "protobuf:\"bytes,5,rep,name=ineligible_tiers,json=ineligibleTiers,proto3\" json:\"ineligible_tiers,omitempty\"";
     private static readonly string[] Anchors = [Descriptor, Tag];
-    private static string Modified(string anchor) => anchor.Replace("ineligible", "gxeligible", StringComparison.Ordinal);
+    private static string LegacyModified(string anchor) => anchor.Replace("ineligible", "gxeligible", StringComparison.Ordinal);
 
     internal static AntigravityPatchPlan? Analyze(Stream stream, PEHeaders headers)
     {
@@ -34,17 +34,16 @@ internal static class AntigravityCodeAssistSchema
                 for (int i = 0; i < Anchors.Length; i++)
                 {
                     Find(text, Anchors[i], offset, original[i]);
-                    Find(text, Modified(Anchors[i]), offset, modified[i]);
+                    Find(text, LegacyModified(Anchors[i]), offset, modified[i]);
                 }
             }
         }
         if (original.All(h => h.Count == 0) && modified.All(h => h.Count == 0)) return null;
         if (Enumerable.Range(0, Anchors.Length).Any(i => original[i].Count + modified[i].Count != 1))
             return new("Unknown", "Схема LoadCodeAssistResponse неоднозначна или неполна. Запись запрещена.", []);
-        var changes = original.SelectMany((matches, i) => matches.Select(offset =>
-            new AntigravityByteChange(offset, Encoding.ASCII.GetBytes(Modified(Anchors[i]))))).ToArray();
-        return new(changes.Length == 0 ? "Patched" : changes.Length == Anchors.Length ? "Unpatched" : "Partial",
-            "LoadCodeAssistResponse: проверены поле 5 IneligibleTier, JSON-имя и Go/JSON-тег (5 имён в 2 структурах).", changes);
+        bool changed = modified.Any(h => h.Count > 0);
+        return new(changed ? "LegacyModified" : "Unpatched",
+            $"LoadCodeAssistResponse: структура ответа обнаружена ({(changed ? "признаки старой подмены" : "штатная схема")}); только диагностика, без записи.", []);
     }
 
     private static void Find(string text, string needle, long offset, HashSet<long> matches)

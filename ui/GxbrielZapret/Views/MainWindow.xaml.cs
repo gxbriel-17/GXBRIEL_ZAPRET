@@ -56,6 +56,12 @@ public partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // The Antigravity screenshot run loads only read-only diagnostics in its isolated profile.
+        if (Environment.GetCommandLineArgs().Contains("--antigravity-visual", StringComparer.OrdinalIgnoreCase))
+        {
+            UpdateMaxButtonGlyph();
+            return;
+        }
         SetupTray();
         UpdateMaxButtonGlyph();
 
