@@ -8,6 +8,12 @@ namespace GxbrielZapret.Tests;
 public class WorkRankingLatencyTests
 {
     [Fact]
+    public void FastPickFinalistLimitCoversEntireReferenceCatalog()
+    {
+        Assert.Equal(FinalistStabilityService.FastPickMaxFinalists, ReferenceStrategyCatalog.All.Count);
+    }
+
+    [Fact]
     public void EqualStability_PrefersLowerLatencyOverVideoThroughput()
     {
         var fast = new Preset { Name = "fast", LatencyMs = 30, VerifiedVideoMbps = 20, SuccessfulRepeats = 2, RepeatCount = 2 };
