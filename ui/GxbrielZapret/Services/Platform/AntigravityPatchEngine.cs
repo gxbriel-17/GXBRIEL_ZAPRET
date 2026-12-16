@@ -86,10 +86,14 @@ internal static class AntigravityPatchEngine
                 stockProxy |= text.Contains("https_proxy", StringComparison.Ordinal);
             }
             if (!region && !proxy) return null;
-            bool complete = region && proxy && !stockRegion && !stockProxy;
+            // Agy Unlock patches the local binary separately from its runtime proxy
+            // launcher. AG_LS_PROXY is NOT required to exist inside the binary for
+            // the file patch to be complete. Connection health is a separate check.
+            bool complete = region && !stockRegion;
             return new(complete ? "ExternalPatch" : "ExternalPartial",
-                $"Найдены маркеры альтернативного патча: регион={(region ? "изменён" : "не подтверждён")}, прокси={(proxy ? "изменён" : "не подтверждён")}. " +
-                "Это отдельный способ изменения файла. Совместное применение патча GX запрещено; работоспособность и ответ модели не проверены.", []);
+                $"Маркеры стороннего изменения файла: eligibility={(region ? (stockRegion ? "смешанное состояние" : "изменено") : "не подтверждено")}; " +
+                $"прокси-строки={(proxy ? "найдены" : "отсутствуют")}, исходный https_proxy={(stockProxy ? "найден" : "не найден")}. " +
+                "Внешний патч и сетевой маршрут проверяются независимо. GX не накладывает изменение поверх стороннего; ответ модели не проверен.", []);
         }
         finally { stream.Position = saved; }
     }
