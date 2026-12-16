@@ -122,10 +122,6 @@ internal static class AntigravityLauncher
                 info.Environment["ALL_PROXY"] = chosenProxy;
                 info.Environment["all_proxy"] = chosenProxy;
             }
-            // Avoid both a stale NO_PROXY=* (direct bypass) and proxying loopback
-            // requests used by the application and local relay.
-            info.Environment["NO_PROXY"] = "localhost,127.0.0.1,::1";
-            info.Environment["no_proxy"] = "localhost,127.0.0.1,::1";
         }
         if (info.Environment.TryGetValue("GODEBUG", out string? goDebug) && goDebug is not null)
         {
