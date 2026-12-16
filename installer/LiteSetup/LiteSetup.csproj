@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <LiteAppVersion Condition="'$(LiteAppVersion)' == ''">4.0.16</LiteAppVersion>
+    <LiteAppVersion Condition="'$(LiteAppVersion)' == ''">4.0.17</LiteAppVersion>
     <Version>$(LiteAppVersion)</Version>
   </PropertyGroup>
   <ItemGroup>
