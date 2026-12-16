@@ -4,7 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:loc="clr-namespace:GxbrielZapret.Localization"
         xmlns:controls="clr-namespace:GxbrielZapret.Controls"
-        Title="GXBRIEL_ZAPRET" Height="720" Width="1280" MinHeight="580" MinWidth="880"
+        Title="GXBRIEL_ZAPRET" Height="720" Width="1280" MinHeight="560" MinWidth="880"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         Icon="/GXBRIEL_ZAPRET;component/Assets/app.ico"
@@ -53,7 +53,7 @@
     </shell:WindowChrome.WindowChrome>
 
     <!-- ============ Outer Floating Main Shell ============ -->
-    <Border x:Name="RootBorder" Margin="0" CornerRadius="20" Background="{StaticResource CanvasBgBrush}"
+    <Border x:Name="RootBorder" Margin="0" CornerRadius="16" Background="{StaticResource CanvasBgBrush}"
             BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
             ClipToBounds="True" RenderOptions.ClearTypeHint="Enabled">
         <!-- ContentRoot carries the app-wide UI-scale ScaleTransform (see MainWindow.ApplyUiScale) -->
@@ -152,13 +152,13 @@
             <!-- ============ Main Body: Isolated Sidebar Island (Left) + Content (Right) ============ -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="210"/>
+                    <ColumnDefinition Width="196" MinWidth="160"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- ============ Sidebar: Isolated Rounded Black Island ============ -->
-                <Border Grid.Column="0" Margin="12,12,0,16" CornerRadius="14" Background="{StaticResource SidebarBgBrush}"
-                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="12,14,12,14">
+                <Border Grid.Column="0" Margin="0" CornerRadius="0" Background="{StaticResource SidebarBgBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,1,0" Padding="12,12,10,12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -280,7 +280,7 @@
                             </Grid.RowDefinitions>
 
                             <!-- ================= STICKY PRODUCT HEADER & HERO CTA (OUTSIDE SCROLLVIEWER) ================= -->
-                            <Border Grid.Row="0" Padding="24,18,24,12" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1">
+                            <Border Grid.Row="0" Padding="24,12,24,10" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -328,14 +328,42 @@
                                 </Grid>
                             </Border>
 
-                            <ScrollViewer x:Name="HomeScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,14,24,20">
+                            <ScrollViewer x:Name="HomeScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,14,24,18">
                                 <StackPanel>
 
-                                <!-- ================= TIER 1: MAIN STATUS (LEFT) + TELEGRAM (RIGHT) ================= -->
-                                <controls:ResponsiveColumnsPanel MinColumnWidth="390" Gap="14">
+                                <Border CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14" Margin="0,0,0,14"
+                                        Visibility="{Binding ShowServiceChooser, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Loc 'Какие сервисы вам нужны?'}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"/>
+                                        <TextBlock Text="{loc:Loc 'Выберите, что показывать на главной. Настройка не меняет состояние обхода.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                                        <WrapPanel>
+                                            <CheckBox Content="YouTube" IsChecked="{Binding ServiceYouTubeSelected, Mode=TwoWay}" Margin="0,0,18,8"/>
+                                            <CheckBox Content="Discord" IsChecked="{Binding ServiceDiscordSelected, Mode=TwoWay}" Margin="0,0,18,8"/>
+                                            <CheckBox Content="Telegram" IsChecked="{Binding ServiceTelegramSelected, Mode=TwoWay}" Margin="0,0,18,8"/>
+                                            <CheckBox Content="League of Legends" IsChecked="{Binding ServiceLeagueSelected, Mode=TwoWay}" Margin="0,0,18,8"/>
+                                            <CheckBox Content="Fortnite" IsChecked="{Binding ServiceFortniteSelected, Mode=TwoWay}" Margin="0,0,18,8"/>
+                                        </WrapPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="{loc:Loc 'Пропустить'}" Command="{Binding SkipServiceSelectionCommand}" Style="{StaticResource GhostButton}" Padding="12,6" Margin="0,0,8,0"/>
+                                            <Button Content="{loc:Loc 'Готово'}" Command="{Binding CompleteServiceSelectionCommand}" Style="{StaticResource PrimaryButton}" Padding="16,6"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" Margin="0,0,0,14"
+                                        Visibility="{Binding ShowNoSelectedServices, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Loc 'Сервисы не выбраны'}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"/>
+                                        <TextBlock Text="{loc:Loc 'Выберите сервисы, чтобы видеть только нужный статус и действия.'}" Style="{StaticResource Muted}" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                                        <Button Content="{loc:Loc 'Выбрать сервисы'}" Command="{Binding OpenServiceSelectionCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="14,7"/>
+                                    </StackPanel>
+                                </Border>
+                                <Button Content="{loc:Loc 'Настроить сервисы'}" Command="{Binding OpenServiceSelectionCommand}" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Margin="0,0,0,10"
+                                        Visibility="{Binding ShowServiceSetupButton, Converter={StaticResource BoolToVis}}"/>
+                                <!-- A focused service overview: connection first, then its related Telegram controls. -->
+                                <controls:ResponsiveColumnsPanel MinColumnWidth="490" Gap="12">
 
                                     <!-- LEFT COLUMN: MAIN STATUS PANEL -->
-                                    <Border Grid.Column="0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" ClipToBounds="True">
+                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="20,18" ClipToBounds="True" Visibility="{Binding HasSelectedServices, Converter={StaticResource BoolToVis}}">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
@@ -565,7 +593,7 @@
                                     </Border>
 
                                     <!-- RIGHT COLUMN: TELEGRAM -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18">
+                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="20,18" Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
                                         <StackPanel>
                                             <!-- Top Header & State Toggle -->
                                             <DockPanel>
@@ -675,10 +703,10 @@
                                     </Border>
                                 </controls:ResponsiveColumnsPanel>
 
-                                <controls:ResponsiveColumnsPanel x:Name="HomeTools" Margin="0,16,0,0" MinColumnWidth="310" Gap="14">
+                                <controls:ResponsiveColumnsPanel x:Name="HomeTools" Margin="0,12,0,0" MinColumnWidth="490" Gap="12" Visibility="{Binding IsAdvancedMode, Converter={StaticResource BoolToVis}}">
 
                                     <!-- CARD 1: ТЕКУЩАЯ СТРАТЕГИЯ -->
-                                    <Border Grid.Column="0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <Grid>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -713,7 +741,7 @@
                                     </Border>
 
                                     <!-- CARD 2: ДОСТУПНОСТЬ СЕРВИСОВ -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Command="{Binding RunDiagnosticsCommand}" Style="{StaticResource GhostButton}"
@@ -788,7 +816,7 @@
                                     </Border>
 
                                     <!-- CARD 3: ЦЕЛЬ И АВТОПОДБОР -->
-                                    <Border Grid.Column="4" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="4" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="7,2" VerticalAlignment="Center">
@@ -872,8 +900,8 @@
                                     </Border>
                                 </controls:ResponsiveColumnsPanel>
 
-                                <!-- ================= TIER 3: WIDE MONOLITHIC PANEL (NETWORK HEALTH & TELEMETRY) ================= -->
-                                <Border Margin="0,10,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,14">
+                                <!-- Network context follows the actionable service and strategy controls. -->
+                                <Border Margin="0,8,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,12">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -1037,7 +1065,7 @@
 
                 <!-- ===================== Стратегии ===================== -->
                 <TabItem Header="{loc:Loc 'Стратегии'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -1545,7 +1573,7 @@
 
                 <!-- Хостлисты -->
                 <TabItem Header="{loc:Loc 'Хостлисты'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -1712,7 +1740,7 @@
 
                 <!-- Диагностика: автоподбор/генератор + матрица -->
                 <TabItem Header="{loc:Loc 'Диагностика'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.Resources>
                             <CollectionViewSource x:Key="GroupedDiag" Source="{Binding DiagRows}">
                                 <CollectionViewSource.GroupDescriptions>
@@ -2065,7 +2093,7 @@
 
                 <!-- Логи -->
                 <TabItem Header="{loc:Loc 'Журнал'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -2344,7 +2372,7 @@
 
                 <!-- Настройки -->
                 <TabItem Header="{loc:Loc 'Настройки'}">
-                    <Grid Margin="20,10,22,14">
+                    <Grid Margin="24,12,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>

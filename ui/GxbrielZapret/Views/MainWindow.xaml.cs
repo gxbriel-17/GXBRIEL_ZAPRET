@@ -225,13 +225,23 @@ public partial class MainWindow : Window
         if (MainTabs.Template?.FindName("PART_SelectedContentHost", MainTabs) is not ContentPresenter host)
             return;
 
-        var dur = TimeSpan.FromMilliseconds(220);
-        host.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur));
-        // Use a fresh (unfrozen) transform — the one baked into the template is sealed/frozen.
-        var tt = new TranslateTransform();
-        host.RenderTransform = tt;
-        tt.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(10, 0, dur) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        const double offset = 8;
+        var duration = TimeSpan.FromMilliseconds(190);
+        host.BeginAnimation(OpacityProperty, null);
+        host.Opacity = 0;
+        host.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+
+        // Reset before each transition so the entrance movement is visible on every tab change.
+        var transform = new TranslateTransform(0, offset);
+        host.RenderTransform = transform;
+        transform.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(offset, 0, duration)
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
     }
 
     // ---- window caption ----------------------------------------------------
@@ -570,6 +580,8 @@ public partial class MainWindow : Window
     {
         DismissInAppToast();
     }
+
+    internal void DismissInAppToastForHarness() => DismissInAppToast();
 
     private static Drawing.Icon? LoadIcon(string name)
     {
