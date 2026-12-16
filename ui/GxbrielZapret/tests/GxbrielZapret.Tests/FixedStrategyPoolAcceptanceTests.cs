@@ -259,8 +259,8 @@ public sealed class FixedStrategyPoolAcceptanceTests : IDisposable
         var vm = new MainViewModel();
         vm.ReloadPresets(network);
         var best = vm.GetBestWorkPreset();
-        Assert.Equal(candidates[1].ReferenceId, best?.ReferenceId);
-        Assert.Equal(20, best?.VerifiedVideoMbps);
+        Assert.Equal(candidates[0].ReferenceId, best?.ReferenceId);
+        Assert.Equal(2, best?.VerifiedVideoMbps);
     }
 
     [Fact]

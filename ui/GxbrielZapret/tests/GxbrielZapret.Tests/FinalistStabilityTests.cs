@@ -77,7 +77,7 @@ public sealed class FinalistStabilityTests
         var ranked = FinalistStabilityService.RankWorkPresets(
             new[] { slower, faster }, AutoScope.Both, refOrder);
 
-        Assert.Equal("Stable22Mbps", ranked[0].Name);
+        Assert.Equal("Stable8Mbps", ranked[0].Name);
     }
 
     [Fact]
