@@ -47,4 +47,18 @@ internal static class RouteMonitor
         }
         return samples;
     }
+
+    // Repeated TTL probes follow the actual destination route. Results are grouped by hop
+    // and responder because load balancing may change the address at a given TTL.
+    public static async Task<IReadOnlyList<RouteSample>> MonitorAsync(IPAddress destination, int rounds, CancellationToken ct)
+    {
+        var all = new List<RouteSample>();
+        for (int i = 0; i < Math.Clamp(rounds, 1, 5); i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            all.AddRange(await TraceAsync(destination, ct).ConfigureAwait(false));
+            if (i + 1 < rounds) await Task.Delay(1000, ct).ConfigureAwait(false);
+        }
+        return all;
+    }
 }
