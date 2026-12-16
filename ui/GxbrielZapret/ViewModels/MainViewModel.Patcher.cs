@@ -74,6 +74,8 @@ public sealed partial class MainViewModel
     }
     private string _patcherStatusMessage = "Компоненты ещё не проверены. Ответ модели не проверен.";
     public string PatcherStatusMessage { get => _patcherStatusMessage; private set => SetField(ref _patcherStatusMessage, value); }
+    private string _patcherStatusDetails = "";
+    public string PatcherStatusDetails { get => _patcherStatusDetails; private set => SetField(ref _patcherStatusDetails, value); }
     private string _patcherServerStatus = "Ответ модели не проверен.";
     public string PatcherServerStatus { get => _patcherServerStatus; private set => SetField(ref _patcherServerStatus, value); }
     private string _patcherLog = "";
@@ -207,7 +209,7 @@ public sealed partial class MainViewModel
             ApplyPatcherResult(operationRoot != root && action != "Restore"
                 ? await AntigravityPatcherService.GetStatusAsync(_patcherCts.Token, root)
                 : result);
-            PatcherStatusMessage = result.Summary;
+            if (action != "Status" || !result.Succeeded) PatcherStatusMessage = result.Summary;
             AppendPatcherLog(result.Summary);
             if (action != "Status") Notify?.Invoke("GXBRIEL_ZAPRET · Antigravity", result.Summary);
             if (result.Succeeded)
@@ -216,7 +218,7 @@ public sealed partial class MainViewModel
                 if (check is not null)
                 {
                     ShowPatcherMonitorResult(check);
-                    PatcherStatusMessage = result.Summary;
+                    if (action != "Status" || !result.Succeeded) PatcherStatusMessage = result.Summary;
                 }
             }
         }
@@ -254,7 +256,11 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowPatcherBadge));
         OnPropertyChanged(nameof(PatcherBadgeColor));
         OnPropertyChanged(nameof(PatcherBadgeToolTip));
-        if (!string.IsNullOrWhiteSpace(result.Summary)) PatcherStatusMessage = result.Summary;
+        PatcherStatusDetails = result.Summary;
+        if (!string.IsNullOrWhiteSpace(result.Summary))
+            PatcherStatusMessage = result.Succeeded && !result.SelectionRequired
+                ? $"Проверка завершена. Найдено компонентов: {result.Components.Count(c => c.IsFound)}. Ответ модели не проверен."
+                : result.Summary;
         UpdateDetectedInstallations(result.Installations);
         RefreshPatcherCommandStates();
         foreach (var log in result.Logs) AppendPatcherLog(log);

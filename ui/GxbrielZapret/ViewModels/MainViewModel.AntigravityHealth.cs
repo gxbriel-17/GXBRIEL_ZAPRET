@@ -23,6 +23,8 @@ public sealed partial class MainViewModel
         CopyAntigravityHealthReportCommand = new RelayCommand(_ => CopyAntigravityHealthReport(), _ => _antigravityHealthReport is not null);
     }
 
+    internal Task RunAntigravityVisualHealthAsync() => RunAntigravityHealthCheckAsync();
+
     private async Task RunAntigravityHealthCheckAsync()
     {
         if (!CanRunPatcher) return;

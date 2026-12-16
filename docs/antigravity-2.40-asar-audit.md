@@ -77,3 +77,13 @@ No compatible non-auth local change has been confirmed or applied, and model acc
 The 4.0.16 self-contained build from commit `d48cc92` is running on the Windows desktop. Its SHA-256 is `F991133AFD10FCABA800BBCA8E1C8A37BC34EBF38AD4BF0546A87F2FC6EB7729`. A fresh headless status run exited with code 0 and found the installed Antigravity 2.40.0 files unchanged. Language Server and `agy.exe` are classified as `eligibility-read-only-v1`, `app.asar` passes 1,197/1,197 integrity checks, and `ProcessRoute=APP_NOT_RUNNING` because Antigravity was closed for the isolated read-only check. The patch button correctly reports zero applicable changes for this installation.
 
 At 2026-12-15 15:07 UTC, a separate no-auth system transport check resolved `cloudaicompanion-pa.googleapis.com` to eight IPv4 records (no AAAA records returned), connected to TCP/443, and completed normal TLS certificate validation. No HTTP request, credentials, account data, or model prompt were sent. This establishes system-route DNS/TCP/TLS reachability only; it does not prove the Antigravity process's route, account eligibility, or model availability.
+
+## Windows visual QA, 2026-12-16
+
+The WPF Release window was rendered against the installed Antigravity using an isolated GX data profile and an `asInvoker` manifest for this QA run. The shipping manifest remains unchanged. The visual harness does not run startup maintenance or write Antigravity files. Both 1280×720 and 880×580 window sizes opened and rendered successfully. The path in the 1280×720 image is redacted.
+
+![1280×720](images/antigravity-qa/antigravity-1280x720.png)
+
+![880×580](images/antigravity-qa/antigravity-880x580.png)
+
+The screenshots show real diagnostic data with no applicable patch. They do not establish patch application, an authenticated model response, or installation of the shipping build. Issue #80 remains open pending functional acceptance.

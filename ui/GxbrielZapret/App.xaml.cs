@@ -21,6 +21,20 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (CommandLine.Value(e.Args, "--antigravity-visual") is { } visualOutput)
+        {
+            // This mode opens the real window without running startup maintenance.
+            string? data = CommandLine.Value(e.Args, "--appdataroot");
+            string? runtime = CommandLine.Value(e.Args, "--programdataroot");
+            if (string.IsNullOrWhiteSpace(data) || string.IsNullOrWhiteSpace(runtime)) { Shutdown(1); return; }
+            Directory.CreateDirectory(data);
+            Directory.CreateDirectory(runtime);
+            _readOnlyAntigravityStatus = true;
+            Loc.Init(CommandLine.Value(e.Args, "--lang"));
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Dispatcher.BeginInvoke(async () => await ScreenshotHarness.RunAntigravityAsync(visualOutput, CommandLine.Value(e.Args, "--antigravity-root")));
+            return;
+        }
         if (CommandLine.TryValue(e.Args, "--antigravity-status", Path.Combine(AppPaths.LogsDir, "antigravity-status.json"), out string antigravityReport))
         {
             // This diagnostic must not migrate user data or synchronize Hosts before reporting.
