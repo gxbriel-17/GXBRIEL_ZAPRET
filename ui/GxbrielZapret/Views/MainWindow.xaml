@@ -363,7 +363,7 @@
                                 <controls:ResponsiveColumnsPanel MinColumnWidth="490" Gap="12">
 
                                     <!-- LEFT COLUMN: MAIN STATUS PANEL -->
-                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" ClipToBounds="True" Visibility="{Binding HasSelectedServices, Converter={StaticResource BoolToVis}}">
+                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="20,18" ClipToBounds="True" Visibility="{Binding HasSelectedServices, Converter={StaticResource BoolToVis}}">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
@@ -593,7 +593,7 @@
                                     </Border>
 
                                     <!-- RIGHT COLUMN: TELEGRAM -->
-                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
+                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="20,18" Visibility="{Binding ShowTelegramCard, Converter={StaticResource BoolToVis}}">
                                         <StackPanel>
                                             <!-- Top Header & State Toggle -->
                                             <DockPanel>
@@ -706,7 +706,7 @@
                                 <controls:ResponsiveColumnsPanel x:Name="HomeTools" Margin="0,12,0,0" MinColumnWidth="490" Gap="12" Visibility="{Binding IsAdvancedMode, Converter={StaticResource BoolToVis}}">
 
                                     <!-- CARD 1: ТЕКУЩАЯ СТРАТЕГИЯ -->
-                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="0" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <Grid>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -741,7 +741,7 @@
                                     </Border>
 
                                     <!-- CARD 2: ДОСТУПНОСТЬ СЕРВИСОВ -->
-                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="2" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Command="{Binding RunDiagnosticsCommand}" Style="{StaticResource GhostButton}"
@@ -816,7 +816,7 @@
                                     </Border>
 
                                     <!-- CARD 3: ЦЕЛЬ И АВТОПОДБОР -->
-                                    <Border Grid.Column="4" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                    <Border Grid.Column="4" Style="{StaticResource CardInteractive}" CornerRadius="14" Background="{StaticResource CardBrush}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="7,2" VerticalAlignment="Center">
