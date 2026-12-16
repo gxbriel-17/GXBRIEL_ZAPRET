@@ -586,7 +586,9 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshAutostartStatus();
         RefreshTelegramProxyStatus();
         StartPatcherMonitoring();
-        _ = CheckAppUpdateAsync();
+        if (Settings.AppUpdateNotificationsEnabled)
+            StartHourlyAppUpdateLoop();
+        _ = CheckAppUpdateAsync(notifyIfAvailable: Settings.AppUpdateNotificationsEnabled);
     }
 
     // ---- helpers -----------------------------------------------------------
