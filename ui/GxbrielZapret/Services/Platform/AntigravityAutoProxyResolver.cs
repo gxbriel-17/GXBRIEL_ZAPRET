@@ -79,7 +79,7 @@ internal static class AntigravityAutoProxyResolver
     {
         if (string.IsNullOrWhiteSpace(server)) return null;
         string input = server.Trim();
-        if (!input.Contains('=', StringComparison.Ordinal))
+        if (input.IndexOf('=') < 0)
             return TryNormalize(WithScheme(input, "http"), out string? value) ? value : null;
 
         var entries = input.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
