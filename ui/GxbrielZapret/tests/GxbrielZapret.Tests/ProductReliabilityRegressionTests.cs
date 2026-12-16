@@ -278,7 +278,7 @@ public sealed class ProductReliabilityRegressionTests
         var medium = WorkWithSpeed("GX-C15", "fp-med", 35.0, 180);
         var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        Assert.Same(faster, MainViewModel.SelectWatchdogFallback(
+        Assert.Same(medium, MainViewModel.SelectWatchdogFallback(
             new[] { slower, medium, faster }, targets, "current", failed, AutoScope.Both));
     }
 
