@@ -710,8 +710,8 @@ public sealed partial class MainViewModel
     {
         int cap = fastPick ? FinalistStabilityService.FastPickMaxFinalists : FinalistStabilityService.FullScanMaxFinalists;
         var shortlist = finalists
-            .OrderByDescending(f => scope != AutoScope.Discord ? f.FirstResult.Flows?.YouTubeVideo.MegabitsPerSecond ?? -1 : 0)
-            .ThenBy(f => f.FirstResult.LatencyMs > 0 ? f.FirstResult.LatencyMs : long.MaxValue)
+            .OrderBy(f => f.FirstResult.LatencyMs > 0 ? f.FirstResult.LatencyMs : long.MaxValue)
+            .ThenByDescending(f => scope != AutoScope.Discord ? f.FirstResult.Flows?.YouTubeVideo.MegabitsPerSecond ?? -1 : 0)
             .Take(cap)
             .ToList();
 
@@ -1125,8 +1125,10 @@ public sealed partial class MainViewModel
             .Where(p => p.IsWorkFor(targets) &&
                         !string.Equals(p.Fingerprint, currentFingerprint, StringComparison.OrdinalIgnoreCase) &&
                         !recentlyFailedFingerprints.Contains(p.Fingerprint))
-            .OrderByDescending(p => scope != AutoScope.Discord ? p.VerifiedVideoMbps ?? -1 : 0)
+            .OrderByDescending(FinalistStabilityService.StabilityRatio)
+            .ThenByDescending(p => p.SuccessfulRepeats >= 2 ? 1 : 0)
             .ThenBy(p => p.LatencyMs > 0 ? p.LatencyMs : long.MaxValue)
+            .ThenByDescending(p => scope != AutoScope.Discord ? p.MedianVideoMbps ?? p.VerifiedVideoMbps ?? -1 : 0)
             .ThenBy(p => p.ReferenceId != null && refOrder.TryGetValue(p.ReferenceId, out int idx) ? idx : 999)
             .FirstOrDefault();
     }
