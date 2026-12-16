@@ -1837,6 +1837,8 @@
                                             Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"
                                             ToolTip="{loc:Loc 'Запустить Fast Pick: базовая проверка без обхода, затем стратегии по очереди до подтверждённой WORK.'}"
                                             Visibility="{Binding IsAutoSelecting, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"/>
+                                    <Button Content="{loc:Loc 'Сетевой монитор'}" Click="OpenNetworkMonitor"
+                                            Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
                                     <Button Content="{loc:Loc 'Диагностика'}" Command="{Binding RunDiagnosticsCommand}"
                                             Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"
                                             Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"/>
