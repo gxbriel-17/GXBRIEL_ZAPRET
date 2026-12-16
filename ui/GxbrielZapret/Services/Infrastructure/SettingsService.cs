@@ -372,10 +372,18 @@ public sealed class SettingsService
                 settings.SelectedServices |= SelectedServices.LeagueOfLegends;
             if (settings.FortniteBypass)
                 settings.SelectedServices |= SelectedServices.Fortnite;
+            // Preserve existing service selection while introducing PoE 2 as an opt-in target.
             if (settings.SelectedServices.ToAutoScope() is { } migratedScope)
                 settings.SelectedStrategyScope = migratedScope;
             settings.ServiceSelectionCompleted = true;
             settings.SchemaVersion = 7;
+            changed = true;
+        }
+
+        var normalizedServices = settings.SelectedServices.Normalize();
+        if (normalizedServices != settings.SelectedServices)
+        {
+            settings.SelectedServices = normalizedServices;
             changed = true;
         }
 

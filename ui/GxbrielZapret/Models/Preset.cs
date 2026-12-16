@@ -1,4 +1,5 @@
 using GxbrielZapret.Localization;
+using GxbrielZapret.Services.Strategies;
 
 namespace GxbrielZapret.Models;
 
@@ -151,6 +152,7 @@ public sealed class Preset : System.ComponentModel.INotifyPropertyChanged
     public int SuccessfulRepeats { get; set; }
     public int RepeatCount { get; set; }
     public double? MedianVideoMbps { get; internal set; }
+    public Dictionary<string, ServiceCandidateAssessment> ServiceAssessments { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public string ProbeScore => TotalCount > 0 ? $"{PassCount}/{TotalCount}" : "—";
     public string LastTestedDisplay => LastTestedAt.HasValue ? LastTestedAt.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") : "—";

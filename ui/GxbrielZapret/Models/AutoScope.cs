@@ -1,13 +1,7 @@
 namespace GxbrielZapret.Models;
 
-/// <summary>What the auto-selector optimises for: a strategy that works for Discord
-/// and YouTube at the same time.
-/// NOTE: Telegram is intentionally NOT a scope — it isn't handled by a DPI desync at all but by the
-/// built-in tg-ws-proxy (TelegramProxyService). Autoselect scores by a TLS handshake to the goal
-/// host, which can't validate a proxied MTProto path anyway, so Telegram stays out of the picker.
-/// NOTE: Riot/LoL uses standalone diagnostics (RiotDiagnosticsService) and is intentionally NOT a scope
-/// for strategy scoring — game traffic and client endpoints must not mutate global WORK/BROKEN status.</summary>
-public enum AutoScope { Both, Discord, YouTube }
+/// <summary>Legacy web-only strategy scope retained for persisted settings and probe APIs.</summary>
+public enum AutoScope { Both, Discord, YouTube, SelectedServices }
 
 public static class AutoScopeExt
 {
@@ -15,6 +9,7 @@ public static class AutoScopeExt
     {
         AutoScope.Discord => "Discord",
         AutoScope.YouTube => "YouTube",
+        AutoScope.SelectedServices => "выбранные сервисы",
         _ => "Discord + YouTube",
     };
 
@@ -32,6 +27,7 @@ public static class AutoScopeExt
         string[] youtube = { "www.youtube.com", "youtu.be", "i.ytimg.com", "redirector.googlevideo.com" };
         return s switch
         {
+            AutoScope.SelectedServices => [],
             AutoScope.Discord => discord,
             AutoScope.YouTube => youtube,
             _ => discord.Concat(youtube).ToArray()

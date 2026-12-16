@@ -144,6 +144,30 @@ public sealed class FullScanServiceVerificationTests : IDisposable
         Assert.False(preset.IsWork);
     }
 
+    [Fact]
+    public void SelectedServiceWorkCanBePersistedWithoutRequiringWebTargets()
+    {
+        var service = new PresetService();
+        service.LoadForNetwork("telegram-only");
+        var preset = service.ReferencePresets[0];
+        var now = DateTimeOffset.UtcNow;
+        var evidence = new ServiceProbeEvidence(SelectedServices.Telegram, ServiceProbeStage.Chat,
+            ServiceProbeStatus.Passed, now, TimeSpan.FromMilliseconds(50), "Telegram chat handshake", LatencyMs: 50,
+            P95Ms: 50, LossRate: 0, Attempts: 3);
+        var assessment = new ServiceCandidateAssessment("GX-B01",
+            new Dictionary<SelectedServices, IReadOnlyList<ServiceProbeEvidence>>
+            {
+                [SelectedServices.Telegram] = [evidence]
+            }, now, "4");
+
+        service.UpdateStrategyProbeState(preset, "WORK", "verified_selected_services_4",
+            new Dictionary<string, bool>(), 0, 0, 50, "telegram-only", serviceAssessment: assessment);
+
+        Assert.True(preset.IsWork);
+        Assert.False(preset.IsWorkFor(AutoScope.Both.GoalHosts()));
+        Assert.True(preset.ServiceAssessments["4"].MeetsSelectedServices([SelectedServices.Telegram]));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(4)]

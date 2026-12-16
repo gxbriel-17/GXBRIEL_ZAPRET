@@ -25,6 +25,7 @@ public sealed class StrategyProbeState
     public int SuccessfulRepeats { get; set; }
     public int RepeatCount { get; set; }
     public double? MedianVideoMbps { get; set; }
+    public Dictionary<string, ServiceCandidateAssessment> ServiceAssessments { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class StrategyCatalogStateDocument

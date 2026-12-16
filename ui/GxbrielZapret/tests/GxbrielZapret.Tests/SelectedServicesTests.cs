@@ -34,6 +34,16 @@ public sealed class SelectedServicesTests
     public void NonWebSelectionDoesNotCreateAnEngineScope(SelectedServices selected) =>
         Assert.Null(selected.ToAutoScope());
 
+    [Fact]
+    public void Poe2CanBeSelectedAndEnumeratedWithoutChangingLegacyWebScope()
+    {
+        var selected = SelectedServices.PathOfExile2 | SelectedServices.YouTube;
+
+        Assert.Contains(SelectedServices.PathOfExile2, selected.ToServiceList());
+        Assert.Contains(SelectedServices.YouTube, selected.ToServiceList());
+        Assert.Equal(AutoScope.YouTube, selected.ToAutoScope());
+    }
+
     [Theory]
     [InlineData(false, false, false, true)]
     [InlineData(true, false, false, false)]
@@ -63,9 +73,20 @@ public sealed class SelectedServicesTests
         Assert.True(settings.SelectedServices.Includes(SelectedServices.Telegram));
         Assert.True(settings.SelectedServices.Includes(SelectedServices.LeagueOfLegends));
         Assert.True(settings.SelectedServices.Includes(SelectedServices.Fortnite));
+        Assert.False(settings.SelectedServices.Includes(SelectedServices.PathOfExile2));
         Assert.Equal(AutoScope.YouTube, settings.SelectedStrategyScope);
         Assert.True(settings.DesiredTelegramEnabled);
         Assert.True(settings.DesiredBypassEnabled);
+    }
+
+    [Fact]
+    public void LegacySelectionIsStableAndPoe2RemainsOptIn()
+    {
+        var settings = new AppSettings { SchemaVersion = 7, SelectedServices = SelectedServicesExt.Default };
+        Assert.False(SettingsService.MigrateInMemory(settings));
+        Assert.Equal(SelectedServicesExt.Default, settings.SelectedServices);
+        settings.SelectedServices |= SelectedServices.PathOfExile2;
+        Assert.True(settings.SelectedServices.Includes(SelectedServices.PathOfExile2));
     }
 
     [Fact]

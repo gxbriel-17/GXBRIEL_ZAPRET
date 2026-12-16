@@ -21,7 +21,7 @@ public sealed record ApplicationFlowResult(FlowEvidence YouTubeVideo, FlowEviden
         Enum.IsDefined(scope) && YouTubeVideo is not null && DiscordGateway is not null &&
         (scope is AutoScope.Discord || YouTubeVideo is { Passed: true, Bytes: >= ApplicationFlowProbe.VideoSampleBytes }) &&
         (scope is AutoScope.YouTube || DiscordGateway?.Passed == true);
-    public string Summary => $"YouTube: {YouTubeVideo.Detail} · Discord: {DiscordGateway.Detail} · Голос не проверен.";
+    public string Summary => $"YouTube: {YouTubeVideo.Detail} · Discord Gateway: {DiscordGateway.Detail} · Voice: NOT_TESTED.";
 }
 
 public static class ApplicationFlowProbe

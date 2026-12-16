@@ -95,7 +95,9 @@ public sealed class AutoSelectService : IDisposable
                 }
 
                 // A perfect candidate is good enough — stop early (unless rechecking the full WORK pool).
-                if (stopOnFirstPerfect && score.Fail == 0) break;
+                // This method only has endpoint-level transport evidence; a zero-failure TLS/HTTP
+                // score is not equivalent to a verified application flow. Never call it "perfect".
+                if (stopOnFirstPerfect && score.ApplicationVerified && score.Fail == 0) break;
             }
 
             return best is not null && bestScore is not null ? (best, bestScore) : null;
