@@ -288,7 +288,7 @@ public sealed class UiCrashRegressionTests
                             var tools = window.HomeTools;
                             var toolBounds = tools.Children.OfType<Border>()
                                 .Select(b => b.TransformToAncestor(tools).TransformBounds(new Rect(new Point(), b.RenderSize))).ToList();
-                            Assert.Equal(3, toolBounds.Count);
+                            Assert.Equal(2, toolBounds.Count);
                             for (int i = 0; i < toolBounds.Count; i++)
                             {
                                 Assert.True(toolBounds[i].Right <= tools.ActualWidth + 1, "A home tool overflows its panel.");
@@ -357,12 +357,13 @@ public sealed class UiCrashRegressionTests
                     tgProxy.Stop();
                 }
 
-                // Viewports matching 820x540 (100%), 1366x768 @ 125% (1092x614 DIP), and 1920x1080 @ 200% (960x540 DIP)
+                // Viewports matching 820x540 (100%), 880x580, 1200x680, 1280x720, 1920x1080, 1366x768 @ 125% (1092x614 DIP), and 1920x1080 @ 200% (960x540 DIP)
                 vm.SelectedTabIndex = 0;
-                foreach (var size in new[] { new Size(820, 540), new Size(1092, 614), new Size(960, 540) })
+                foreach (var size in new[] { new Size(820, 540), new Size(880, 580), new Size(1092, 614), new Size(960, 540), new Size(1200, 680), new Size(1280, 720), new Size(1920, 1080) })
                 {
                     var rootElement = (FrameworkElement)window.Content;
-                    Render(rootElement, size);
+                    string? shotPath = output is null ? null : Path.Combine(output, $"home-{(int)size.Width}x{(int)size.Height}.png");
+                    Render(rootElement, size, shotPath);
                     var heroBtn = window.HeroCtaButton;
                     Assert.NotNull(heroBtn);
                     Assert.False(window.HomeScrollViewer.IsAncestorOf(heroBtn),
@@ -371,6 +372,22 @@ public sealed class UiCrashRegressionTests
                     var bottomLeft = heroBtn.TransformToAncestor(rootElement).Transform(new Point(0, heroBtn.ActualHeight));
                     Assert.True(bottomLeft.Y <= size.Height,
                         $"HeroCtaButton bottom ({bottomLeft.Y:F1}) clipped below viewport {size.Height} at {size}");
+                    Assert.True(window.HomeScrollViewer.ExtentWidth <= window.HomeScrollViewer.ViewportWidth + 1.0,
+                        $"HomeScrollViewer overflowed horizontally ({window.HomeScrollViewer.ExtentWidth:F1} > {window.HomeScrollViewer.ViewportWidth:F1}) at {size}");
+
+                    if (size.Width >= 1200 && size.Height >= 680)
+                    {
+                        var autoCard = window.HomeAutoSelectCard;
+                        var diagCard = window.HomeDiagnosticsCard;
+                        Assert.NotNull(autoCard);
+                        Assert.NotNull(diagCard);
+                        var autoBottom = autoCard.TransformToAncestor(rootElement).Transform(new Point(0, autoCard.ActualHeight));
+                        var diagBottom = diagCard.TransformToAncestor(rootElement).Transform(new Point(0, diagCard.ActualHeight));
+                        Assert.True(autoBottom.Y <= size.Height,
+                            $"HomeAutoSelectCard bottom ({autoBottom.Y:F1}) must fit above the fold ({size.Height}) at {size}");
+                        Assert.True(diagBottom.Y <= size.Height,
+                            $"HomeDiagnosticsCard bottom ({diagBottom.Y:F1}) must fit above the fold ({size.Height}) at {size}");
+                    }
                 }
 
                 vm.Shutdown();

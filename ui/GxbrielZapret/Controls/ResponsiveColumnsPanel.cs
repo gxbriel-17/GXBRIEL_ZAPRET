@@ -13,9 +13,13 @@ public sealed class ResponsiveColumnsPanel : Panel
         nameof(Gap), typeof(double), typeof(ResponsiveColumnsPanel),
         new FrameworkPropertyMetadata(14d, FrameworkPropertyMetadataOptions.AffectsMeasure),
         value => value is double gap && double.IsFinite(gap) && gap >= 0);
+    public static readonly DependencyProperty StretchRowHeightsProperty = DependencyProperty.Register(
+        nameof(StretchRowHeights), typeof(bool), typeof(ResponsiveColumnsPanel),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsArrange));
 
     public double MinColumnWidth { get => (double)GetValue(MinColumnWidthProperty); set => SetValue(MinColumnWidthProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
+    public bool StretchRowHeights { get => (bool)GetValue(StretchRowHeightsProperty); set => SetValue(StretchRowHeightsProperty, value); }
 
     private UIElement[] VisibleChildren => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed).ToArray();
     private int ColumnCount(double width, int count) => Math.Clamp((int)((width + Gap) / (MinColumnWidth + Gap)), 1, Math.Max(1, count));
@@ -42,10 +46,14 @@ public sealed class ResponsiveColumnsPanel : Panel
         double top = 0;
         for (int row = 0; row < children.Length; row += columns)
         {
-            double height = children.Skip(row).Take(columns).Max(c => c.DesiredSize.Height);
+            double rowHeight = children.Skip(row).Take(columns).Max(c => c.DesiredSize.Height);
             for (int column = 0; column < columns && row + column < children.Length; column++)
-                children[row + column].Arrange(new Rect(column * (columnWidth + Gap), top, columnWidth, height));
-            top += height + Gap;
+            {
+                var child = children[row + column];
+                double h = StretchRowHeights ? rowHeight : child.DesiredSize.Height;
+                child.Arrange(new Rect(column * (columnWidth + Gap), top, columnWidth, h));
+            }
+            top += rowHeight + Gap;
         }
         return finalSize;
     }

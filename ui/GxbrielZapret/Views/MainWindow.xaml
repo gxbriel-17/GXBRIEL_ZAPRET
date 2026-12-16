@@ -152,7 +152,7 @@
             <!-- ============ Main Body: Isolated Sidebar Island (Left) + Content (Right) ============ -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="210"/>
+                    <ColumnDefinition Width="196"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
@@ -279,107 +279,50 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
 
-                            <!-- ================= STICKY PRODUCT HEADER & HERO CTA (OUTSIDE SCROLLVIEWER) ================= -->
-                            <Border Grid.Row="0" Padding="24,18,24,12" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{loc:Loc 'Главная'}" Style="{StaticResource H1}" VerticalAlignment="Center"/>
-                                            <Border CornerRadius="14" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
-                                                    Padding="10,4" VerticalAlignment="Center" Margin="12,0,0,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Width="6" Height="6" Fill="{StaticResource Muted2Brush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{Binding ActiveNetworkName}" MaxWidth="180" TextTrimming="CharacterEllipsis" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock Text="{loc:Loc 'Состояние обхода и доступность сервисов'}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
-                                    </StackPanel>
-
-                                    <Button x:Name="HeroCtaButton" Grid.Column="1" Command="{Binding ToggleCommand}" Style="{StaticResource HeroActionButton}"
-                                            Height="42" MinWidth="220" Padding="18,0" HorizontalAlignment="Right" VerticalAlignment="Center" TabIndex="1"
-                                            AutomationProperties.Name="{Binding HeroButtonText}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
-                                                  Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                                                <Path.Style>
-                                                    <Style TargetType="Path">
-                                                        <Setter Property="Data" Value="{StaticResource Icon.Play}"/>
-                                                        <Setter Property="Fill" Value="White"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                                <Setter Property="Data" Value="{StaticResource Icon.Stop}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Path.Style>
-                                            </Path>
-                                            <Path Data="{StaticResource Icon.Loader}" Stroke="White" StrokeThickness="2" Width="13" Height="13" Stretch="Uniform"
-                                                  VerticalAlignment="Center" Margin="0,0,9,0"
-                                                  Style="{StaticResource SpinningIcon}"
-                                                  Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}}"/>
-                                            <TextBlock Text="{Binding HeroButtonText}" FontFamily="{StaticResource DisplayFont}" FontSize="13.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </Border>
-
-                            <ScrollViewer x:Name="HomeScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,14,24,20">
+                            <!-- ================= STICKY UNIFIED HEADER & HERO CTA (OUTSIDE SCROLLVIEWER) ================= -->
+                            <Border Grid.Row="0" Padding="20,14,20,12" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1">
                                 <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <!-- Row 1: Title + Single State Badge + Uptime + Active Network -->
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{loc:Loc 'Главная'}" Style="{StaticResource H1}" VerticalAlignment="Center"/>
+                                                <Border CornerRadius="7" Padding="9,3" Background="{Binding State, Converter={StaticResource StateToSoftBrush}}" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                                 Fill="{Binding State, Converter={StaticResource StateToBrush}}">
+                                                            <Ellipse.Style>
+                                                                <Style TargetType="Ellipse">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                                            <DataTrigger.EnterActions>
+                                                                                <BeginStoryboard Name="PulseDot">
+                                                                                    <Storyboard>
+                                                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                                                         From="1" To="0.35" Duration="0:0:1"
+                                                                                                         AutoReverse="True" RepeatBehavior="Forever"/>
+                                                                                    </Storyboard>
+                                                                                </BeginStoryboard>
+                                                                            </DataTrigger.EnterActions>
+                                                                            <DataTrigger.ExitActions>
+                                                                                <StopStoryboard BeginStoryboardName="PulseDot"/>
+                                                                            </DataTrigger.ExitActions>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Ellipse.Style>
+                                                        </Ellipse>
+                                                        <TextBlock Text="{Binding State, Converter={StaticResource StateToText}}"
+                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                   Foreground="{Binding State, Converter={StaticResource StateToBrush}}"/>
+                                                    </StackPanel>
+                                                </Border>
 
-                                <!-- ================= TIER 1: MAIN STATUS (LEFT) + TELEGRAM (RIGHT) ================= -->
-                                <controls:ResponsiveColumnsPanel MinColumnWidth="390" Gap="14">
-
-                                    <!-- LEFT COLUMN: MAIN STATUS PANEL -->
-                                    <Border Grid.Column="0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18" ClipToBounds="True">
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
-                                            </Grid.RowDefinitions>
-
-                                            <!-- Row 0: State Badge & Uptime -->
-                                            <Grid Grid.Row="0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border CornerRadius="7" Padding="8,3" Background="{Binding State, Converter={StaticResource StateToSoftBrush}}" VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                                     Fill="{Binding State, Converter={StaticResource StateToBrush}}">
-                                                                <Ellipse.Style>
-                                                                    <Style TargetType="Ellipse">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                                                <DataTrigger.EnterActions>
-                                                                                    <BeginStoryboard Name="PulseDot">
-                                                                                        <Storyboard>
-                                                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                                                                             From="1" To="0.35" Duration="0:0:1"
-                                                                                                             AutoReverse="True" RepeatBehavior="Forever"/>
-                                                                                        </Storyboard>
-                                                                                    </BeginStoryboard>
-                                                                                </DataTrigger.EnterActions>
-                                                                                <DataTrigger.ExitActions>
-                                                                                    <StopStoryboard BeginStoryboardName="PulseDot"/>
-                                                                                </DataTrigger.ExitActions>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Ellipse.Style>
-                                                            </Ellipse>
-                                                            <TextBlock Text="{Binding State, Converter={StaticResource StateToText}}"
-                                                                       FontSize="11" FontWeight="SemiBold"
-                                                                       Foreground="{Binding State, Converter={StaticResource StateToBrush}}"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                </StackPanel>
-
-                                                <!-- Live Uptime when Running -->
-                                                <Border CornerRadius="7" BorderThickness="1" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                <Border CornerRadius="7" BorderThickness="1" Padding="8,3" Margin="8,0,0,0" VerticalAlignment="Center"
                                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
@@ -393,185 +336,275 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
+                                                    <TextBlock Text="{Binding RunningDurationFormatted}" FontSize="12" FontWeight="Medium"
+                                                               FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsManagedAutostartRunning}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+
+                                                <Border CornerRadius="14" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                                                        Padding="10,3" VerticalAlignment="Center" Margin="8,0,0,0">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <Path Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                            <Path.Style>
-                                                                <Style TargetType="Path">
-                                                                    <Setter Property="Data" Value="{StaticResource Icon.Activity}"/>
-                                                                    <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsManagedAutostartRunning}" Value="True">
-                                                                            <Setter Property="Data" Value="{StaticResource Icon.AlertTriangle}"/>
-                                                                            <Setter Property="Fill" Value="{StaticResource WarnBrush}"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Path.Style>
-                                                        </Path>
-                                                        <TextBlock Text="{Binding RunningDurationFormatted}" FontSize="11" FontWeight="Medium"
-                                                                   FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsManagedAutostartRunning}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
+                                                        <Ellipse Width="6" Height="6" Fill="{StaticResource Muted2Brush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{Binding ActiveNetworkName}" MaxWidth="190" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Border>
-                                            </Grid>
+                                            </WrapPanel>
 
-                                            <!-- Row 1: Headline & Subtitle -->
-                                            <StackPanel Grid.Row="1" Margin="0,12,0,0">
-                                                <TextBlock Text="{Binding State, Converter={StaticResource StateToText}}"
-                                                           FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{StaticResource FgBrush}"/>
+                                            <!-- Row 2: Single Unified Active Strategy Line (no duplicate cards) -->
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,5,0,0">
+                                                <Path Data="{StaticResource Icon.Zap}" Fill="{StaticResource SoftMauveBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="{Binding ActiveStrategySimpleName}" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource FgBrush}" TextTrimming="CharacterEllipsis" MaxWidth="360" VerticalAlignment="Center"/>
+                                                <Border CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                        Background="{Binding StrategyCardBadgeStatus, Converter={StaticResource DiagSoftBrush}}">
+                                                    <TextBlock Text="{Binding StrategyCardBadgeText}" FontSize="11.5" FontWeight="SemiBold"
+                                                               Foreground="{Binding StrategyCardBadgeStatus, Converter={StaticResource DiagBrush}}"/>
+                                                </Border>
+                                                <Button Command="{Binding GoToStrategiesCommand}" Style="{StaticResource GhostButton}" Height="24" Padding="8,0" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{loc:Loc 'Сменить'}" FontSize="11.5"/>
+                                                </Button>
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <Button x:Name="HeroCtaButton" Grid.Column="1" Command="{Binding ToggleCommand}" Style="{StaticResource HeroActionButton}"
+                                                Height="42" MinWidth="205" Padding="18,0" HorizontalAlignment="Right" VerticalAlignment="Center" TabIndex="1"
+                                                AutomationProperties.Name="{Binding HeroButtonText}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
+                                                      Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                                    <Path.Style>
+                                                        <Style TargetType="Path">
+                                                            <Setter Property="Data" Value="{StaticResource Icon.Play}"/>
+                                                            <Setter Property="Fill" Value="White"/>
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsTransitioning}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                                                    <Setter Property="Data" Value="{StaticResource Icon.Stop}"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                                <TextBlock Text="{Binding ActiveStrategySimpleSubtitle}" Style="{StaticResource Muted}" FontSize="12" Margin="0,3,0,0"/>
-
-                                                <!-- Service scope + real check status. Green appears only after diagnostics confirms availability. -->
-                                                <WrapPanel Margin="0,10,0,0" Orientation="Horizontal">
-                                                    <Border CornerRadius="8" Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Discord}" Fill="{StaticResource Brand.Discord}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Discord" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="{Binding DiscordReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Border CornerRadius="8" Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.YouTube}" Fill="{StaticResource Brand.YouTube}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="YouTube" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="{Binding YouTubeReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Border CornerRadius="8" Background="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
-                                                            ToolTip="{Binding TelegramProxyStatus}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Telegram}" Fill="{StaticResource Brand.Telegram}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Telegram" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="{Binding TelegramReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Border CornerRadius="8" Background="{Binding LeagueReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
-                                                            ToolTip="{Binding RiotDiagStatusText}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Gamepad}" Fill="{StaticResource Brand.LoL}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="League of Legends" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="{Binding LeagueReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding LeagueReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Border CornerRadius="8" Background="{Binding FortniteReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,4" Margin="0,0,7,5"
-                                                            ToolTip="{Binding FortniteDiagStatusText}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Gamepad}" Fill="{StaticResource AccentBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Fortnite" FontSize="11" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="{Binding FortniteReachabilityText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding FortniteReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <Button Command="{Binding QuickCheckServicesCommand}" Style="{StaticResource GhostButton}" Height="25" Padding="8,2" Margin="0,0,0,5"
-                                                            ToolTip="{loc:Loc 'Быстрая проверка доступности сервисов: YouTube, Discord, League of Legends, Fortnite'}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Refresh}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                            <TextBlock FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Text" Value="{loc:Loc 'Проверить'}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsQuickChecking}" Value="True">
-                                                                                <Setter Property="Text" Value="{loc:Loc 'Проверка…'}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </StackPanel>
-                                                    </Button>
-                                                </WrapPanel>
-
-                                                <!-- Autostart Banner -->
-                                                <Border CornerRadius="8" Background="#1FE7B456" BorderBrush="#55E7B456" BorderThickness="1"
-                                                        Padding="10,8" Margin="0,10,0,0"
-                                                        Visibility="{Binding IsManagedAutostartRunning, Converter={StaticResource BoolToVis}}">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Path Grid.Column="0" Data="{StaticResource Icon.AlertTriangle}" Fill="{StaticResource WarnBrush}"
-                                                              Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding ExternalEngineStatusText}"
-                                                                   FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource FgBrush}"
-                                                                   VerticalAlignment="Center"/>
-                                                        <Button Grid.Column="2" Content="{loc:Loc 'Остановить'}" Command="{Binding StopCommand}"
-                                                                Style="{StaticResource DangerButton}" Padding="10,4" FontSize="11"
-                                                                Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                </Border>
-
-                                                <!-- Strategy Change Banner -->
-                                                <Border CornerRadius="8" Background="#1FE7B456" BorderBrush="#55E7B456" BorderThickness="1"
-                                                        Padding="10,8" Margin="0,10,0,0"
-                                                        Visibility="{Binding IsStrategyChangePending, Converter={StaticResource BoolToVis}}">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Path Grid.Column="0" Data="{StaticResource Icon.AlertTriangle}" Fill="{StaticResource WarnBrush}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Top" Margin="0,2,8,0"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding RunningPresetLine}" FontSize="11.5" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                                                        <Button Grid.Column="2" Content="{Binding ApplyStrategyButtonText}" Command="{Binding ApplyStrategyCommand}"
-                                                                Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                </Border>
+                                                    </Path.Style>
+                                                </Path>
+                                                <Path Data="{StaticResource Icon.Loader}" Stroke="White" StrokeThickness="2" Width="13" Height="13" Stretch="Uniform"
+                                                      VerticalAlignment="Center" Margin="0,0,9,0"
+                                                      Style="{StaticResource SpinningIcon}"
+                                                      Visibility="{Binding IsTransitioning, Converter={StaticResource BoolToVis}}"/>
+                                                <TextBlock Text="{Binding HeroButtonText}" FontFamily="{StaticResource DisplayFont}" FontSize="13.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
                                             </StackPanel>
+                                        </Button>
+                                    </Grid>
 
-                                            <!-- Row 2: Preset Pill -->
-                                            <Grid Grid.Row="2" Margin="0,12,0,0">
-                                                <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
-                                                        Padding="12,6" VerticalAlignment="Center">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Path Grid.Column="0" Data="{StaticResource Icon.Zap}" Fill="{StaticResource SoftMauveBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                                        <StackPanel Grid.Column="1">
-                                                            <TextBlock Text="{loc:Loc 'Выбранный профиль'}" Style="{StaticResource Muted}" FontSize="11"/>
-                                                            <TextBlock Text="{Binding ActiveStrategySimpleName}" FontFamily="{StaticResource DisplayFont}" FontWeight="Medium" FontSize="11.5" Foreground="{StaticResource FgBrush}" TextTrimming="CharacterEllipsis"/>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </Grid>
+                                    <!-- Pending Strategy Change Banner (collapsed when inactive) -->
+                                    <Border CornerRadius="8" Background="#1FE7B456" BorderBrush="#55E7B456" BorderThickness="1"
+                                            Padding="10,7" Margin="0,10,0,0"
+                                            Visibility="{Binding IsStrategyChangePending, Converter={StaticResource BoolToVis}}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Path Grid.Column="0" Data="{StaticResource Icon.AlertTriangle}" Fill="{StaticResource WarnBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding RunningPresetLine}" FontSize="12" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <Button Grid.Column="2" Content="{Binding ApplyStrategyButtonText}" Command="{Binding ApplyStrategyCommand}"
+                                                    Style="{StaticResource PrimaryButton}" Padding="12,5" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
+                                </StackPanel>
+                            </Border>
 
-                                    <!-- RIGHT COLUMN: TELEGRAM -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,18">
+                            <ScrollViewer x:Name="HomeScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,12,20,16">
+                                <StackPanel>
+
+                                <!-- ================= TIER 1 (ABOVE THE FOLD): AUTOSELECT + DIAGNOSTICS ================= -->
+                                <controls:ResponsiveColumnsPanel x:Name="HomeTools" MinColumnWidth="360" Gap="12" StretchRowHeights="False">
+
+                                    <!-- LEFT CARD: ЦЕЛЬ И АВТОПОДБОР (RAISED TO FIRST SCREEN) -->
+                                    <Border x:Name="HomeAutoSelectCard" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
                                         <StackPanel>
-                                            <!-- Top Header & State Toggle -->
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="{Binding TelegramProxyButtonText}"
+                                                <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="8,3" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ScopeTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource FgMutedBrush}"/>
+                                                </Border>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border CornerRadius="6" Width="26" Height="26" Background="#229D829A" Margin="0,0,8,0">
+                                                        <Path Data="{StaticResource Icon.Search}" Fill="{StaticResource SoftMauveBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="{loc:Loc 'Автоподбор стратегии'}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
+                                                               FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </DockPanel>
+
+                                            <TextBlock Text="{Binding ActiveStrategySimpleSubtitle}" Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+                                            <!-- Scope Chips: DC + YT, Discord, YouTube -->
+                                            <WrapPanel Margin="0,10,0,10">
+                                                <RadioButton Style="{StaticResource ChipButton}" IsChecked="{Binding ScopeBoth, Mode=TwoWay}" Margin="0,0,6,4">
+                                                    <TextBlock Text="Discord + YouTube" VerticalAlignment="Center" FontSize="12"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource ChipButton}" IsChecked="{Binding ScopeDiscord, Mode=TwoWay}" Margin="0,0,6,4">
+                                                    <TextBlock Text="Discord" VerticalAlignment="Center" FontSize="12"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource ChipButton}" IsChecked="{Binding ScopeYouTube, Mode=TwoWay}" Margin="0,0,0,4">
+                                                    <TextBlock Text="YouTube" VerticalAlignment="Center" FontSize="12"/>
+                                                </RadioButton>
+                                            </WrapPanel>
+
+                                            <!-- AutoSelect Actions when Idle -->
+                                            <WrapPanel Visibility="{Binding IsAutoRunning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                                <Button Command="{Binding RunAutoSelectCommand}" Style="{StaticResource PrimaryButton}"
+                                                        Margin="0,0,8,4" Height="34" Padding="14,0" ToolTip="{Binding AutoSelectPrimaryTooltip}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.Search}" Fill="White" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{loc:Loc 'Подобрать'}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Command="{Binding FullVerifyProfilesCommand}" Style="{StaticResource GhostButton}"
+                                                        Margin="0,0,8,4" Height="34" Padding="12,0" TabIndex="1" ToolTip="{Binding FullScanTooltip}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.Activity}" Fill="{StaticResource AccentBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{loc:Loc 'Полная проверка'}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Command="{Binding RecheckWorkPoolCommand}" Style="{StaticResource GhostButton}"
+                                                        Margin="0,0,0,4" Height="34" Padding="12,0" TabIndex="2" ToolTip="{loc:Loc 'Быстро перепроверить только WORK-кандидатов'}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.Refresh}" Fill="{StaticResource SoftMauveBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{loc:Loc 'WORK-пул'}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </WrapPanel>
+
+                                            <!-- Running Progress (collapsed when idle) -->
+                                            <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource MauveGlowBrush}" BorderThickness="1"
+                                                    Padding="10,8" Visibility="{Binding IsAutoRunning, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding AutoStatusText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding CurrentCandidateName}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SoftMauveBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Command="{Binding StopAutoSelectCommand}" Style="{StaticResource GhostButton}"
+                                                                Padding="10,4" FontSize="12" VerticalAlignment="Center">
+                                                            <TextBlock Text="{loc:Loc 'Стоп'}" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center"/>
+                                                        </Button>
+                                                    </Grid>
+                                                    <ProgressBar Value="{Binding AutoProgress, Mode=OneWay}" Minimum="0" Maximum="1" Height="4" Style="{StaticResource ModernProgressBar}" Margin="0,6,0,4"/>
+                                                    <TextBlock Text="{Binding AutoStatsSummary}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource FgMutedBrush}" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- RIGHT CARD: ДОСТУПНОСТЬ И ДИАГНОСТИКА (STRUCTURED STATUSES, #90) -->
+                                    <Border x:Name="HomeDiagnosticsCard" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Command="{Binding RunDiagnosticsCommand}" Style="{StaticResource GhostButton}"
+                                                        Height="30" Padding="10,0"
+                                                        Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"
+                                                        ToolTip="{loc:Loc 'Проверить доступность прямо сейчас'}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.Activity}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                        <TextBlock Text="{loc:Loc 'Проверить'}" FontSize="12"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button DockPanel.Dock="Right" Command="{Binding StopDiagnosticsCommand}" Style="{StaticResource GhostButton}"
+                                                        Height="30" Padding="10,0"
+                                                        Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="{loc:Loc 'Стоп'}" FontSize="12" Foreground="{StaticResource DangerBrush}"/>
+                                                </Button>
+
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border CornerRadius="6" Width="26" Height="26" Background="#224C6C81" Margin="0,0,8,0">
+                                                        <Path Data="{StaticResource Icon.Activity}" Fill="{StaticResource IceBlueBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="{loc:Loc 'Доступность сервисов'}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
+                                                               FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </DockPanel>
+
+                                            <!-- Structured Service Status Chips (readable 12 DIP) -->
+                                            <WrapPanel Margin="0,10,0,0" Orientation="Horizontal">
+                                                <Border CornerRadius="8" Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10,6" Margin="0,0,8,6"
+                                                        ToolTip="{Binding DiscordProbeDetails}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.Discord}" Fill="{StaticResource Brand.Discord}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Discord" FontSize="12" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding DiscordReachabilityText}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border CornerRadius="8" Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10,6" Margin="0,0,8,6"
+                                                        ToolTip="{Binding YouTubeProbeDetails}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.YouTube}" Fill="{StaticResource Brand.YouTube}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="YouTube" FontSize="12" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding YouTubeReachabilityText}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border CornerRadius="8" Background="{Binding LeagueReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10,6" Margin="0,0,8,6"
+                                                        ToolTip="{Binding RiotDiagStatusText}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.Gamepad}" Fill="{StaticResource Brand.LoL}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="LoL" FontSize="12" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding LeagueReachabilityText}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding LeagueReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border CornerRadius="8" Background="{Binding FortniteReachabilityStatus, Converter={StaticResource DiagSoftBrush}}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10,6" Margin="0,0,0,6"
+                                                        ToolTip="{Binding FortniteDiagStatusText}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource Icon.ShieldCheck}" Fill="{StaticResource IceBlueBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Fortnite" FontSize="12" FontWeight="Medium" Foreground="{StaticResource FgBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding FortniteReachabilityText}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding FortniteReachabilityStatus, Converter={StaticResource DiagBrush}}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </WrapPanel>
+
+                                            <!-- Diagnostic Hint & Non-Truncated Summary (#90) -->
+                                            <TextBlock Text="{Binding ServiceProbeHint}" FontSize="12" Foreground="{StaticResource FgMutedBrush}"
+                                                       TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <Grid Margin="0,6,0,0" Visibility="{Binding LastApplicationFlowSummary, Converter={StaticResource StringNotEmptyToVis}}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding LastApplicationFlowSummary}" FontSize="12" Foreground="{StaticResource FgBrush}"
+                                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                <Button Grid.Column="1" Command="{Binding GoToDiagnosticsCommand}" Style="{StaticResource GhostButton}"
+                                                        Height="26" Padding="8,0" Margin="8,0,0,0" VerticalAlignment="Top">
+                                                    <TextBlock Text="{loc:Loc 'Подробнее'}" FontSize="11.5"/>
+                                                </Button>
+                                            </Grid>
+
+                                            <!-- Live progress bar while quick diagnostics is running -->
+                                            <StackPanel Margin="0,8,0,0" Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}}">
+                                                <ProgressBar Value="{Binding DiagProgress, Mode=OneWay}" Minimum="0" Maximum="100" Height="4" Style="{StaticResource ModernProgressBar}"/>
+                                                <TextBlock Text="{Binding DiagProgressText}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource FgMutedBrush}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </controls:ResponsiveColumnsPanel>
+
+                                <!-- ================= TIER 2: COMPACT TELEGRAM CARD (EXPANDS WHEN ACTIVE) ================= -->
+                                <Border Margin="0,12,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,12">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="{Binding TelegramProxyButtonText}"
                                                         Command="{Binding EnableTelegramCommand}"
-                                                        Padding="12,4" FontSize="11" Height="28">
+                                                        Padding="14,4" FontSize="12" Height="30">
                                                     <Button.Style>
                                                         <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
                                                             <Style.Triggers>
@@ -584,66 +617,52 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
+                                            </StackPanel>
 
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border CornerRadius="7" Width="24" Height="24" Background="#2425435D" Margin="0,0,8,0">
-                                                        <Path Data="{StaticResource Icon.Telegram}" Fill="{StaticResource Brand.Telegram}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                                    </Border>
-                                                    <TextBlock Text="Telegram" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
-                                                               FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </DockPanel>
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border CornerRadius="7" Width="26" Height="26" Background="#2425435D" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                    <Path Data="{StaticResource Icon.Telegram}" Fill="{StaticResource Brand.Telegram}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock Text="Telegram" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
+                                                           FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <Border CornerRadius="7" Padding="8,3" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                        Background="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
+                                                    <TextBlock Text="{Binding TelegramReachabilityText}" FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding TelegramProxyStatus}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            </WrapPanel>
+                                        </DockPanel>
 
-                                            <!-- Live Status Text -->
-                                            <Grid Margin="0,8,0,8">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                         Fill="{Binding TelegramReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding TelegramProxyStatus}" Style="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap"/>
-                                            </Grid>
-
-                                            <!-- Clean Channels Overview -->
-                                            <Border CornerRadius="10" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
-                                                    Padding="10,8" Margin="0,0,0,12">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="{loc:Loc 'Сообщения'}" Style="{StaticResource Muted}" FontSize="9.5"/>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center" Margin="0,0,5,0"
-                                                                     Fill="{Binding TelegramChatStatus, Converter={StaticResource DiagBrush}}"/>
-                                                            <TextBlock Text="{Binding TelegramChatChannelText}" FontSize="11" FontWeight="Medium"
-                                                                       Foreground="{Binding TelegramChatStatus, Converter={StaticResource DiagBrush}}"/>
-                                                        </StackPanel>
+                                        <!-- Expanded Telegram Channels & Actions (only when proxy is running) -->
+                                        <Grid Margin="0,10,0,0" Visibility="{Binding IsTelegramProxyRunning, Converter={StaticResource BoolToVis}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10,5" Margin="0,0,8,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{loc:Loc 'Сообщения:'}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,6,0"/>
+                                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,5,0"
+                                                                 Fill="{Binding TelegramChatStatus, Converter={StaticResource DiagBrush}}"/>
+                                                        <TextBlock Text="{Binding TelegramChatChannelText}" FontSize="12" FontWeight="SemiBold"
+                                                                   Foreground="{Binding TelegramChatStatus, Converter={StaticResource DiagBrush}}"/>
                                                     </StackPanel>
-                                                    <StackPanel Grid.Column="1">
-                                                        <TextBlock Text="{loc:Loc 'Медиа'}" Style="{StaticResource Muted}" FontSize="9.5"/>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center" Margin="0,0,5,0"
-                                                                     Fill="{Binding TelegramMediaStatus, Converter={StaticResource DiagBrush}}"/>
-                                                            <TextBlock Text="{Binding TelegramMediaChannelText}" FontSize="11" FontWeight="Medium"
-                                                                       Foreground="{Binding TelegramMediaStatus, Converter={StaticResource DiagBrush}}"/>
-                                                        </StackPanel>
+                                                </Border>
+                                                <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10,5">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{loc:Loc 'Медиа:'}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,6,0"/>
+                                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,5,0"
+                                                                 Fill="{Binding TelegramMediaStatus, Converter={StaticResource DiagBrush}}"/>
+                                                        <TextBlock Text="{Binding TelegramMediaChannelText}" FontSize="12" FontWeight="SemiBold"
+                                                                   Foreground="{Binding TelegramMediaStatus, Converter={StaticResource DiagBrush}}"/>
                                                     </StackPanel>
-                                                </Grid>
-                                            </Border>
+                                                </Border>
+                                            </WrapPanel>
 
-                                            <!-- Action buttons: Open in Telegram, Copy link -->
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.3*"/>
-                                                    <ColumnDefinition Width="6"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-
-                                                <Button Grid.Column="0" Command="{Binding OpenTelegramProxyLinkCommand}" Height="32" Padding="6,0"
-                                                        IsEnabled="{Binding IsTelegramProxyRunning}"
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <Button Command="{Binding OpenTelegramProxyLinkCommand}" Height="30" Padding="10,0" Margin="0,0,6,0"
                                                         ToolTip="{loc:Loc 'Открыть официальный диалог подключения прокси в клиенте Telegram'}">
                                                     <Button.Style>
                                                         <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
@@ -658,378 +677,59 @@
                                                         </Style>
                                                     </Button.Style>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.ExternalLink}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="{Binding TelegramProxyActionText}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                        <Path Data="{StaticResource Icon.ExternalLink}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                        <TextBlock Text="{Binding TelegramProxyActionText}" FontSize="12" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
 
-                                                <Button Grid.Column="2" Command="{Binding CopyTelegramProxyLinkCommand}" Style="{StaticResource GhostButton}" Height="32" Padding="4,0"
+                                                <Button Command="{Binding CopyTelegramProxyLinkCommand}" Style="{StaticResource GhostButton}" Height="30" Padding="10,0"
                                                         ToolTip="{loc:Loc 'Скопировать tg:// ссылку на прокси'}">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.Copy}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="{loc:Loc 'Ссылка'}" FontSize="10.5" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                </Button>
-                                            </Grid>
-                                        </StackPanel>
-                                    </Border>
-                                </controls:ResponsiveColumnsPanel>
-
-                                <controls:ResponsiveColumnsPanel x:Name="HomeTools" Margin="0,16,0,0" MinColumnWidth="310" Gap="14">
-
-                                    <!-- CARD 1: ТЕКУЩАЯ СТРАТЕГИЯ -->
-                                    <Border Grid.Column="0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
-                                        <StackPanel>
-                                            <Grid>
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border CornerRadius="6" Width="24" Height="24" Background="#268E708B" Margin="0,0,8,0">
-                                                        <Path Data="{StaticResource Icon.Zap}" Fill="{StaticResource SoftMauveBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                                    </Border>
-                                                    <TextBlock Text="{loc:Loc 'Текущая стратегия'}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
-                                                               FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                                <!-- Truthful Status Badge -->
-                                                <Border CornerRadius="6" Padding="7,2" HorizontalAlignment="Right"
-                                                        Background="{Binding StrategyCardBadgeStatus, Converter={StaticResource DiagSoftBrush}}">
-                                                    <TextBlock Text="{Binding StrategyCardBadgeText}" FontSize="9.5" FontWeight="SemiBold"
-                                                               Foreground="{Binding StrategyCardBadgeStatus, Converter={StaticResource DiagBrush}}"/>
-                                                </Border>
-                                            </Grid>
-
-                                            <!-- Strategy Name & Tagline -->
-                                            <TextBlock Text="{Binding ActiveStrategySimpleName}" FontFamily="{StaticResource DisplayFont}"
-                                                       FontWeight="SemiBold" FontSize="15" Margin="0,12,0,0" Foreground="{StaticResource FgBrush}" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding ActiveStrategySimpleSubtitle}" Style="{StaticResource Muted}"
-                                                       FontSize="11.5" Margin="0,3,0,14" TextTrimming="CharacterEllipsis"/>
-
-                                            <!-- Action button: Change Strategy -->
-                                            <Button Command="{Binding GoToStrategiesCommand}" Style="{StaticResource GhostButton}" Height="32">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource Icon.Sliders}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{loc:Loc 'Сменить стратегию'}" FontSize="11"/>
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- CARD 2: ДОСТУПНОСТЬ СЕРВИСОВ -->
-                                    <Border Grid.Column="2" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
-                                        <StackPanel>
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Command="{Binding RunDiagnosticsCommand}" Style="{StaticResource GhostButton}"
-                                                        Height="26" Padding="8,0"
-                                                        Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"
-                                                        ToolTip="{loc:Loc 'Проверить доступность прямо сейчас'}">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.Activity}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="{loc:Loc 'Проверить'}" FontSize="10.5"/>
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button DockPanel.Dock="Right" Command="{Binding StopDiagnosticsCommand}" Style="{StaticResource GhostButton}"
-                                                        Height="26" Padding="8,0"
-                                                        Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="{loc:Loc 'Стоп'}" FontSize="10.5" Foreground="{StaticResource DangerBrush}"/>
-                                                </Button>
-
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border CornerRadius="6" Width="24" Height="24" Background="#224C6C81" Margin="0,0,8,0">
-                                                        <Path Data="{StaticResource Icon.Activity}" Fill="{StaticResource IceBlueBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                                    </Border>
-                                                    <TextBlock Text="{loc:Loc 'Доступность'}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
-                                                               FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </DockPanel>
-
-                                            <!-- Live Service Reachability Pills (Discord & YouTube) -->
-                                            <Grid Margin="0,10,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="8"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <!-- Discord Reachability -->
-                                                <Border Grid.Column="0" CornerRadius="8" Padding="8,6"
-                                                        ToolTip="{Binding DiscordProbeDetails}"
-                                                        Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.Discord}" Fill="{StaticResource Brand.Discord}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                        <StackPanel>
-                                                            <TextBlock Text="Discord" FontSize="10.5" FontWeight="SemiBold"/>
-                                                            <TextBlock Text="{Binding DiscordReachabilityText}" FontSize="10"
-                                                                        Foreground="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <!-- YouTube Reachability -->
-                                                <Border Grid.Column="2" CornerRadius="8" Padding="8,6"
-                                                        ToolTip="{Binding YouTubeProbeDetails}"
-                                                        Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.YouTube}" Fill="{StaticResource Brand.YouTube}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                        <StackPanel>
-                                                            <TextBlock Text="YouTube" FontSize="10.5" FontWeight="SemiBold"/>
-                                                            <TextBlock Text="{Binding YouTubeReachabilityText}" FontSize="10"
-                                                                        Foreground="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                            </Grid>
-
-                                            <!-- Live progress bar while quick diagnostics is running -->
-                                            <TextBlock Text="{Binding ServiceProbeHint}" FontSize="10" Foreground="{StaticResource FgMutedBrush}"
-                                                       TextWrapping="Wrap" Margin="0,8,0,0"/>
-                                            <TextBlock Text="{Binding LastApplicationFlowSummary}" FontSize="10" Foreground="{StaticResource FgMutedBrush}"
-                                                       TextWrapping="Wrap" Margin="0,5,0,0" MaxHeight="30" TextTrimming="CharacterEllipsis" ToolTip="{Binding LastApplicationFlowSummary}"/>
-                                            <StackPanel Margin="0,8,0,0" Visibility="{Binding IsDiagnosing, Converter={StaticResource BoolToVis}}">
-                                                <ProgressBar Value="{Binding DiagProgress, Mode=OneWay}" Minimum="0" Maximum="100" Height="3" Style="{StaticResource ModernProgressBar}"/>
-                                                <TextBlock Text="{Binding DiagProgressText}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource FgMutedBrush}" Margin="0,2,0,0"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- CARD 3: ЦЕЛЬ И АВТОПОДБОР -->
-                                    <Border Grid.Column="4" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,14">
-                                        <StackPanel>
-                                            <DockPanel>
-                                                <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="7,2" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ScopeTitle}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource FgMutedBrush}"/>
-                                                </Border>
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border CornerRadius="6" Width="24" Height="24" Background="#229D829A" Margin="0,0,8,0">
-                                                        <Path Data="{StaticResource Icon.Search}" Fill="{StaticResource SoftMauveBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                                    </Border>
-                                                    <TextBlock Text="{loc:Loc 'Автоподбор'}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
-                                                               FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </DockPanel>
-
-                                            <!-- Scope Chips: Discord + YouTube, Discord, YouTube -->
-                                            <WrapPanel Margin="0,8,0,8">
-                                                <RadioButton Style="{StaticResource ChipButton}" IsChecked="{Binding ScopeBoth, Mode=TwoWay}" Margin="0,0,4,2">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="DC + YT" VerticalAlignment="Center" FontSize="10"/>
-                                                    </StackPanel>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource ChipButton}" IsChecked="{Binding ScopeDiscord, Mode=TwoWay}" Margin="0,0,4,2">
-                                                    <TextBlock Text="Discord" VerticalAlignment="Center" FontSize="10"/>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource ChipButton}" IsChecked="{Binding ScopeYouTube, Mode=TwoWay}" Margin="0,0,0,2">
-                                                    <TextBlock Text="YouTube" VerticalAlignment="Center" FontSize="10"/>
-                                                </RadioButton>
-                                            </WrapPanel>
-
-                                            <!-- AutoSelect Buttons when Idle / Progress when Running -->
-                                            <StackPanel>
-                                                <WrapPanel Visibility="{Binding IsAutoRunning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-
-                                                    <Button Grid.Column="0" Command="{Binding FullVerifyProfilesCommand}" Style="{StaticResource GhostButton}"
-                                                            Margin="0,0,6,6" Height="30" TabIndex="1" ToolTip="{Binding FullScanTooltip}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Search}" Fill="{StaticResource AccentBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                            <TextBlock Text="{loc:Loc 'Полная проверка'}" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <Button Grid.Column="2" Command="{Binding RecheckWorkPoolCommand}" Style="{StaticResource GhostButton}"
-                                                            Margin="0,0,6,6" Height="30" TabIndex="2" ToolTip="{loc:Loc 'Быстро перепроверить только WORK-кандидатов'}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Refresh}" Fill="{StaticResource SoftMauveBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                            <TextBlock Text="{loc:Loc 'WORK-пул'}" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <Button Grid.Column="4" Command="{Binding RunAutoSelectCommand}" Style="{StaticResource GhostButton}"
-                                                            Height="30" ToolTip="{Binding AutoSelectPrimaryTooltip}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource Icon.Search}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                            <TextBlock Text="{loc:Loc 'Подобрать'}" FontSize="10.5" VerticalAlignment="Center"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                </WrapPanel>
-
-                                                <!-- Running Progress -->
-                                                <Border CornerRadius="8" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource MauveGlowBrush}" BorderThickness="1"
-                                                        Padding="8,6" Visibility="{Binding IsAutoRunning, Converter={StaticResource BoolToVis}}">
-                                                    <StackPanel>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*"/>
-                                                                <ColumnDefinition Width="Auto"/>
-                                                            </Grid.ColumnDefinitions>
-                                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
-                                                                <TextBlock Text="{Binding AutoStatusText}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}" TextTrimming="CharacterEllipsis"/>
-                                                                <TextBlock Text="{Binding CurrentCandidateName}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SoftMauveBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
-                                                            </StackPanel>
-                                                            <Button Grid.Column="1" Command="{Binding StopAutoSelectCommand}" Style="{StaticResource GhostButton}"
-                                                                    Padding="4,2" FontSize="9.5" VerticalAlignment="Center">
-                                                                <TextBlock Text="{loc:Loc 'Стоп'}" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center"/>
-                                                            </Button>
-                                                        </Grid>
-                                                        <ProgressBar Value="{Binding AutoProgress, Mode=OneWay}" Minimum="0" Maximum="1" Height="3" Style="{StaticResource ModernProgressBar}" Margin="0,4,0,3"/>
-                                                        <TextBlock Text="{Binding AutoStatsSummary}" FontSize="9.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource FgMutedBrush}"/>
-                                                    </StackPanel>
-                                                </Border>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                </controls:ResponsiveColumnsPanel>
-
-                                <!-- ================= TIER 3: WIDE MONOLITHIC PANEL (NETWORK HEALTH & TELEMETRY) ================= -->
-                                <Border Margin="0,10,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="20,14">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-
-                                        <!-- Header Row: Title + Timeframe Pills + Status Badge -->
-                                        <DockPanel Grid.Row="0">
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Border CornerRadius="10" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="9,3" Margin="0,0,10,0">
-                                                    <TextBlock Text="{loc:Loc 'История появится после проверок'}" FontSize="10.5" Foreground="{StaticResource FgMutedBrush}" FontWeight="Medium"/>
-                                                </Border>
-
-                                                <Border CornerRadius="7" Padding="8,3"
-                                                        Background="{Binding NetworkReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
-                                                    <TextBlock Text="{Binding NetworkReachabilityText}" FontSize="10" FontWeight="SemiBold"
-                                                               Foreground="{Binding NetworkReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
-                                                </Border>
-                                            </StackPanel>
-
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Border CornerRadius="6" Width="24" Height="24" Background="#2225435D" Margin="0,0,8,0">
-                                                    <Path Data="{StaticResource Icon.Activity}" Fill="{StaticResource IceBlueBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                                </Border>
-                                                <TextBlock Text="{loc:Loc 'Состояние сети и маршрутизация'}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}"
-                                                           FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </DockPanel>
-
-                                        <!-- Row 1: Honest network summary. No chart is shown until the app has real time-series metrics. -->
-                                        <Border Grid.Row="1" CornerRadius="14" Background="{StaticResource SurfaceAltBrush}"
-                                                BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
-                                                Padding="14,10" Margin="0,10,0,0">
-                                            <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                </Grid.RowDefinitions>
-                                                <Grid Grid.Row="0">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{Binding NetworkHealthSummaryText}"
-                                                               FontSize="13" FontWeight="SemiBold"
-                                                               Foreground="{StaticResource FgBrush}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Grid.Column="1" Text="{loc:Loc 'История: после проверок'}"
-                                                               FontSize="10.5" Foreground="{StaticResource FgMutedBrush}" Margin="14,0,0,0"/>
-                                                </Grid>
-
-                                                <WrapPanel Grid.Row="1" Margin="0,8,0,0">
-                                                    <Border CornerRadius="12" Padding="9,5" Margin="0,0,8,0"
-                                                            Background="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
-                                                        <TextBlock Text="{Binding DiscordReachabilityText, StringFormat=Discord · {0}}"
-                                                                   FontSize="11" FontWeight="SemiBold"
-                                                                   Foreground="{Binding DiscordReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
-                                                    </Border>
-                                                    <Border CornerRadius="12" Padding="9,5" Margin="0,0,8,0"
-                                                            Background="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
-                                                        <TextBlock Text="{Binding YouTubeReachabilityText, StringFormat=YouTube · {0}}"
-                                                                   FontSize="11" FontWeight="SemiBold"
-                                                                   Foreground="{Binding YouTubeReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
-                                                    </Border>
-                                                    <Border CornerRadius="12" Padding="9,5">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Background" Value="{StaticResource NeutralSoftBrush}"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                        <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <TextBlock Text="{Binding TelegramProxyStatus, StringFormat=Telegram · {0}}"
-                                                                   FontSize="11" FontWeight="SemiBold">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="{StaticResource NeutralBrush}"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsTelegramProxyRunning}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
-                                                    </Border>
-                                                </WrapPanel>
-                                            </Grid>
-                                        </Border>
-
-                                        <!-- Row 2: 4 Telemetry Metrics & Right Action Buttons -->
-                                        <Grid Grid.Row="2" Margin="0,10,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <!-- 4 Telemetry Metrics -->
-                                            <Grid Grid.Column="0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-
-                                                <Border Grid.Column="0" CornerRadius="10" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="12,10" Margin="0,0,8,0">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{loc:Loc 'Сеть'}" Style="{StaticResource Muted}" FontSize="9.5"/>
-                                                        <TextBlock Text="{Binding ActiveNetworkName}" MaxWidth="180" TextTrimming="CharacterEllipsis" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}" Margin="0,2,0,0"/>
-                                                    </StackPanel>
-                                                </Border>
-
-                                                <Border Grid.Column="1" CornerRadius="10" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="12,10" Margin="0,0,8,0">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{loc:Loc 'Проверка'}" Style="{StaticResource Muted}" FontSize="9.5"/>
-                                                        <TextBlock Text="{Binding NetworkReachabilityText}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
-                                                </Border>
-
-                                                <Border Grid.Column="2" CornerRadius="10" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="12,10" Margin="0,0,8,0">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{loc:Loc 'Движок'}" Style="{StaticResource Muted}" FontSize="9.5"/>
-                                                        <TextBlock Text="{Binding EngineVersion}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
-                                                </Border>
-
-                                                <Border Grid.Column="3" CornerRadius="10" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="12,10">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{loc:Loc 'Стратегия'}" Style="{StaticResource Muted}" FontSize="9.5"/>
-                                                        <TextBlock Text="{Binding ActiveStrategySimpleName}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource FgBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
-                                                </Border>
-                                            </Grid>
-
-                                            <!-- Right action buttons -->
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                                                <Button Command="{Binding GoToDiagnosticsCommand}" Style="{StaticResource GhostButton}" Height="36" Padding="12,0" Margin="0,0,8,0">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.Activity}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                        <TextBlock Text="{loc:Loc 'Диагностика'}" FontSize="11"/>
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Command="{Binding GoToHelpCommand}" Style="{StaticResource GhostButton}" Height="36" Padding="12,0">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{StaticResource Icon.HelpCircle}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                        <TextBlock Text="{loc:Loc 'Справка'}" FontSize="11"/>
+                                                        <Path Data="{StaticResource Icon.Copy}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                        <TextBlock Text="{loc:Loc 'Ссылка'}" FontSize="12" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
                                             </StackPanel>
                                         </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- ================= TIER 3: COMPACT NETWORK SUMMARY & QUICK LINKS ================= -->
+                                <Border Margin="0,12,0,0" CornerRadius="14" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="18,12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding NetworkHealthSummaryText}" FontSize="13" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource FgBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <Border CornerRadius="7" Padding="8,2" VerticalAlignment="Center"
+                                                        Background="{Binding NetworkReachabilityStatus, Converter={StaticResource DiagSoftBrush}}">
+                                                    <TextBlock Text="{Binding NetworkReachabilityText}" FontSize="11.5" FontWeight="SemiBold"
+                                                               Foreground="{Binding NetworkReachabilityStatus, Converter={StaticResource DiagBrush}}"/>
+                                                </Border>
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding EngineVersion, StringFormat='Движок: {0}'}" FontSize="12" Foreground="{StaticResource FgMutedBrush}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Command="{Binding GoToDiagnosticsCommand}" Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Margin="0,0,8,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource Icon.Activity}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{loc:Loc 'Диагностика'}" FontSize="12"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Command="{Binding GoToHelpCommand}" Style="{StaticResource GhostButton}" Height="32" Padding="12,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource Icon.HelpCircle}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{loc:Loc 'Справка'}" FontSize="12"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
-</Border>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                         </Grid>

@@ -37,10 +37,10 @@
     <Color x:Key="C.BorderStrong">#2EFFFFFF</Color>
     <Color x:Key="C.BorderHover">#4AFFFFFF</Color>
 
-    <!-- Clean Typography (Soft Crisp White & Mauve Gray) -->
+    <!-- Clean Typography (Soft Crisp White & High-Contrast Mauve Gray) -->
     <Color x:Key="C.Fg">#FFF3F1F6</Color>
-    <Color x:Key="C.FgMuted">#FFABA4B5</Color>
-    <Color x:Key="C.Muted2">#FF888194</Color>
+    <Color x:Key="C.FgMuted">#FFB9B2C4</Color>
+    <Color x:Key="C.Muted2">#FF9E97AB</Color>
 
     <!-- Atmospheric Lighting (Mauve, Dusty Rose, Pale Pink) -->
     <Color x:Key="C.MauveGlow">#FF96778C</Color>
