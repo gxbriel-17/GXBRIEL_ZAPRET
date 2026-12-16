@@ -19,7 +19,7 @@ internal readonly record struct WsResult(TgWebSocket? Ws, WsStage Stage, int Sta
 }
 
 /// <summary>Minimal client WebSocket over a raw <see cref="SslStream"/>: connects to an IP with an
-/// independent SNI/Host, skips certificate validation (the transport carries its own MTProto crypto),
+/// independent SNI/Host, enforces standard OS TLS certificate and TargetHost validation,
 /// and speaks client-masked binary frames — mirroring tg-ws-proxy's raw_websocket.</summary>
 internal sealed class TgWebSocket : IDisposable
 {

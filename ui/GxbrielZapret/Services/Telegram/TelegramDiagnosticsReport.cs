@@ -2,6 +2,14 @@ using System.Text;
 
 namespace GxbrielZapret.Services.Telegram;
 
+public enum TelegramEvidenceStatus
+{
+    NotTested,
+    Inconclusive,
+    Pass,
+    Fail
+}
+
 public sealed class TelegramProbeStep
 {
     public string TargetName { get; set; } = "";
@@ -9,6 +17,7 @@ public sealed class TelegramProbeStep
     public string Lane { get; set; } = "chat";
     public string DnsSource { get; set; } = "";
     public string AttemptedEndpoint { get; set; } = "";
+    public TelegramEvidenceStatus Status { get; set; } = TelegramEvidenceStatus.NotTested;
     public bool DnsOk { get; set; } = true;
     public string? DnsError { get; set; }
     public bool TcpOk { get; set; }
@@ -19,6 +28,14 @@ public sealed class TelegramProbeStep
     public string? WsError { get; set; }
     public bool MtProtoResPqOk { get; set; }
     public long LatencyMs { get; set; }
+    public long? TtfbMs { get; set; }
+    public double? ThroughputMbps { get; set; }
+    public long? BytesTransferred { get; set; }
+    public int Http429Count { get; set; }
+    public int ReconnectCount { get; set; }
+    public DateTimeOffset? LastVerifiedUtc { get; set; }
+    public long? P50Ms { get; set; }
+    public long? P95Ms { get; set; }
     public string OutcomeSummary { get; set; } = "";
 }
 
@@ -26,6 +43,7 @@ public sealed class TelegramDiagnosticsReport
 {
     public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
     public bool OverallOk { get; set; }
+    public TelegramEvidenceStatus OverallStatus { get; set; } = TelegramEvidenceStatus.NotTested;
     public string Summary { get; set; } = "";
     public List<TelegramProbeStep> Steps { get; set; } = new();
 

@@ -14,21 +14,8 @@ internal enum DirectTicket { Skip, Known, Probe }
 /// rest shuffled).</summary>
 internal sealed class CfProxyBalancer
 {
-    private const string Suffix = ".co.uk";
-
-    private static readonly string[] Encoded =
-    {
-        "virkgj.com", "vmmzovy.com", "mkuosckvso.com", "zaewayzmplad.com", "twdmbzcm.com",
-        "awzwsldi.com", "clngqrflngqin.com", "tjacxbqtj.com", "bxaxtxmrw.com", "dmohrsgmohcrwb.com",
-        "vwbmtmoi.com", "khgrre.com", "ulihssf.com", "tmhqsdqmfpmk.com", "xwuwoqbm.com",
-        "orgcnunpj.com", "zhkuldz.com", "zypoljnslxa.com", "efabnxaowuzs.com", "zaftuzsftqdq.com",
-    };
-
-    /// <summary>The decoded Cloudflare fronting base domains (…co.uk). Exposed so the engine can seed a
-    /// hostlist and desync the proxy's OWN upstream TLS — mobile DPI (TSPU) corrupts the tunnel
-    /// mid-stream, and only a continuous packet-level desync on these connections survives it. Declared
-    /// after <see cref="Encoded"/> so the static initializer sees the source array (textual order).</summary>
-    public static IReadOnlyList<string> AllBaseDomains { get; } = Encoded.Select(Decode).ToArray();
+    /// <summary>The decoded Cloudflare fronting base domains (…co.uk) from <see cref="TelegramEndpointCatalog"/>.</summary>
+    public static IReadOnlyList<string> AllBaseDomains => TelegramEndpointCatalog.DefaultFronts;
 
     /// <summary>How long a successful direct-path connect is trusted, so the connections that follow
     /// use it straight away instead of queueing behind a fresh probe.</summary>
@@ -41,7 +28,7 @@ internal sealed class CfProxyBalancer
     private readonly ConcurrentDictionary<int, byte> _directProbe = new();     // dc → a probe is in flight
     private int _mediaTurn;                                                // round-robin cursor, media lane
 
-    public CfProxyBalancer() => _domains = Encoded.Select(Decode).ToArray();
+    public CfProxyBalancer() => _domains = TelegramEndpointCatalog.DefaultFronts.ToArray();
 
     /// <summary>Pseudo-front under which the direct DC IP shares this cooldown store. It has no base
     /// domain of its own, but it fails the same way (and costs the same 8 s timeout) when blocked.</summary>
@@ -131,23 +118,5 @@ internal sealed class CfProxyBalancer
         if (ok) _directGoodUntil[dc] = Environment.TickCount64 + DirectGoodMs;
         else _directGoodUntil.TryRemove(dc, out _); // it just failed — the next connection must re-probe
         if (ticket == DirectTicket.Probe) _directProbe.TryRemove(dc, out _);
-    }
-
-    private static string Decode(string s)
-    {
-        if (!s.EndsWith(".com", StringComparison.Ordinal)) return s;
-        string p = s[..^4];
-        int n = p.Count(char.IsLetter);
-        var sb = new StringBuilder(p.Length);
-        foreach (char c in p)
-        {
-            if (char.IsLetter(c))
-            {
-                int b = c > '`' ? 97 : 65;
-                sb.Append((char)(((c - b - n) % 26 + 26) % 26 + b));
-            }
-            else sb.Append(c);
-        }
-        return sb.ToString() + Suffix;
     }
 }

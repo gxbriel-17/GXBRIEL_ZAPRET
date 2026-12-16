@@ -92,16 +92,7 @@ public sealed class RouteItem
 /// </summary>
 public sealed class RouteManager
 {
-    private const string Suffix = ".co.uk";
     public const string DirectKey = "direct";
-
-    private static readonly string[] EncodedFronts =
-    {
-        "virkgj.com", "vmmzovy.com", "mkuosckvso.com", "zaewayzmplad.com", "twdmbzcm.com",
-        "awzwsldi.com", "clngqrflngqin.com", "tjacxbqtj.com", "bxaxtxmrw.com", "dmohrsgmohcrwb.com",
-        "vwbmtmoi.com", "khgrre.com", "ulihssf.com", "tmhqsdqmfpmk.com", "xwuwoqbm.com",
-        "orgcnunpj.com", "zhkuldz.com", "zypoljnslxa.com", "efabnxaowuzs.com", "zaftuzsftqdq.com",
-    };
 
     private readonly List<string> _baseDomains;
     private readonly ConcurrentDictionary<string, RouteItem> _routes = new(StringComparer.OrdinalIgnoreCase);
@@ -116,7 +107,7 @@ public sealed class RouteManager
 
     public RouteManager()
     {
-        _baseDomains = EncodedFronts.Select(Decode).ToList();
+        _baseDomains = TelegramEndpointCatalog.DefaultFronts.ToList();
 
         // Seed Direct route as Unknown until verified by a real network relay
         _routes[DirectKey] = new RouteItem(DirectKey, "Direct DC (149.154.167.220)", isDirect: true, baseDomain: "web.telegram.org")
@@ -571,23 +562,5 @@ public sealed class RouteManager
     {
         return _laneHealth.TryGetValue(LaneKey(key, dc, isMedia), out var entry) &&
                Environment.TickCount64 < entry.CooldownUntilTick;
-    }
-
-    private static string Decode(string s)
-    {
-        if (!s.EndsWith(".com", StringComparison.Ordinal)) return s;
-        string p = s[..^4];
-        int n = p.Count(char.IsLetter);
-        var sb = new StringBuilder(p.Length);
-        foreach (char c in p)
-        {
-            if (char.IsLetter(c))
-            {
-                int b = c > '`' ? 97 : 65;
-                sb.Append((char)(((c - b - n) % 26 + 26) % 26 + b));
-            }
-            else sb.Append(c);
-        }
-        return sb.ToString() + Suffix;
     }
 }
