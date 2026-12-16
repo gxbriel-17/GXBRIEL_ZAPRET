@@ -28,6 +28,7 @@ public static class AntigravityProxyManager
 {
     private static readonly (string Name, string Host, int Port, string Scheme)[] KnownProxies =
     [
+        ("Agy Unlock / Xray mixed (HTTP)", "127.0.0.1", 8000, "http"),
         ("Xray / v2rayN (HTTP)", "127.0.0.1", 10809, "http"),
         ("Xray / v2rayN (SOCKS5)", "127.0.0.1", 10808, "socks5"),
         ("Clash / Mihomo (HTTP)", "127.0.0.1", 7890, "http"),
