@@ -220,39 +220,58 @@ public static class ApplicationFlowProbe
             received, mbps, firstByteMs, elapsed);
     }
 
+    public sealed record DiscordFlowStages(FlowEvidence Https, FlowEvidence Gateway, FlowEvidence Voice);
+
     public static async Task<FlowEvidence> ProbeDiscordAsync(CancellationToken ct)
     {
+        var stages = await ProbeDiscordStagesAsync(ct).ConfigureAwait(false);
+        return stages.Https.Passed == true ? stages.Gateway : stages.Https;
+    }
+
+    public static async Task<DiscordFlowStages> ProbeDiscordStagesAsync(CancellationToken ct)
+    {
+        var skipped = new FlowEvidence(null, "Gateway не проверен");
+        var voice = new FlowEvidence(null, "UDP/голос требуют активной голосовой сессии Discord");
+        FlowEvidence https = new(null, "HTTPS не проверен");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
-        var timer = Stopwatch.StartNew();
         using var socket = new ClientWebSocket();
         socket.Options.Proxy = null;
+        var timer = Stopwatch.StartNew();
         try
         {
             using var response = await YouTubeApplicationProbe.Client.GetAsync("https://discord.com/api/v10/gateway", HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) return new(false, $"API: HTTP {(int)response.StatusCode}");
+            if (!response.IsSuccessStatusCode)
+                return new(new(false, $"HTTPS API: HTTP {(int)response.StatusCode}"), skipped, voice);
             string json = await YouTubeApplicationProbe.ReadBoundedAsync(response.Content, 65536, true, deadline.Token).ConfigureAwait(false);
-            if (!IsDiscordGatewayResponse(json)) return new(false, "API не вернул корректный Gateway");
+            if (!IsDiscordGatewayResponse(json)) return new(new(false, "HTTPS API не вернул корректный Gateway"), skipped, voice);
+            https = new(true, "HTTPS API доступен", FirstByteMs: timer.ElapsedMilliseconds);
+            timer.Restart();
             await socket.ConnectAsync(new Uri("wss://gateway.discord.gg/?v=10&encoding=json"), deadline.Token).ConfigureAwait(false);
             using var packet = new MemoryStream();
             byte[] buffer = new byte[4096];
             while (packet.Length < 65536)
             {
                 var message = await socket.ReceiveAsync(buffer.AsMemory(), deadline.Token).ConfigureAwait(false);
-                if (message.MessageType != WebSocketMessageType.Text) return new(false, "Gateway закрыл соединение или вернул не JSON");
-                if (packet.Length + message.Count > 65536) return new(false, "Gateway прислал слишком большой ответ");
+                if (message.MessageType != WebSocketMessageType.Text || packet.Length + message.Count > 65536)
+                    return new(https, new(false, "Gateway закрыл соединение или вернул некорректный ответ"), voice);
                 packet.Write(buffer, 0, message.Count);
                 if (!message.EndOfMessage) continue;
-                return IsGatewayHello(Encoding.UTF8.GetString(packet.ToArray()))
-                    ? new(true, "API + WebSocket Hello получены; вход в аккаунт и голос не проверены", FirstByteMs: timer.ElapsedMilliseconds)
-                    : new(false, "Gateway не прислал корректный Hello");
+                var gateway = IsGatewayHello(Encoding.UTF8.GetString(packet.ToArray()))
+                    ? new FlowEvidence(true, "WebSocket Hello получен", FirstByteMs: timer.ElapsedMilliseconds)
+                    : new FlowEvidence(false, "Gateway не прислал корректный Hello");
+                return new(https, gateway, voice);
             }
-            return new(false, "Gateway прислал слишком большой ответ");
+            return new(https, new(false, "Gateway прислал слишком большой ответ"), voice);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return new(false, "API/Gateway: тайм-аут"); }
-        catch (Exception ex) when (ex is HttpRequestException or WebSocketException or IOException or JsonException or InvalidOperationException)
-        { return new(false, "API/Gateway: " + ex.Message); }
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or WebSocketException or IOException or JsonException or InvalidOperationException)
+        {
+            string detail = ex is OperationCanceledException ? "тайм-аут" : ex.Message;
+            return https.Passed == true
+                ? new(https, new(false, "Gateway: " + detail), voice)
+                : new(new(false, "HTTPS API: " + detail), skipped, voice);
+        }
         finally { socket.Abort(); }
     }
 
