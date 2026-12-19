@@ -22,4 +22,13 @@ public sealed class StrategyOptimizationCoordinatorTests
         Assert.Equal("stable", result.SelectedStrategyId);
         Assert.Single(coordinator.History);
     }
+    [Fact]
+    public async Task MissingMeasurementsCannotWin()
+    {
+        var result = await new StrategyOptimizationCoordinator().OptimizeAsync(
+            new(["missing"], [OptimizationTarget.Poe2], CurrentStrategyId: "missing"),
+            (id, target, _) => Task.FromResult(new StrategyQualitySample(id, target, [], 0, 0)));
+        Assert.Null(result.SelectedStrategyId);
+        Assert.Empty(result.Ranking);
+    }
 }

@@ -127,8 +127,11 @@ public static class ServiceAwareCandidateRanker
                     ? 100.0 / (1.0 + SelectedServicePriorities.Percentile(current.Select(x => (double)x.P95Ms!.Value).Order().ToArray(), 0.95))
                     : measured.Length == current.Length ? 100.0 / (1.0 + SelectedServicePriorities.Percentile(measured, 0.95)) : null;
                 double reliability = current.Average(x => Math.Clamp(1.0 - (x.LossRate ?? 0), 0, 1));
+                // Penalize measured variation between consecutive probes.
+                var jitter = current.Where(x => x.JitterMs.HasValue).Select(x => Math.Max(0, x.JitterMs!.Value)).ToArray();
+                double stability = jitter.Length == 0 ? 1 : 1.0 / (1.0 + jitter.Average() / 100.0);
                 double? score = latencyScore.HasValue && current.All(x => x.LossRate.HasValue)
-                    ? latencyScore.Value * reliability * Math.Clamp(weight.Reliability, 0, 1) : null;
+                    ? latencyScore.Value * reliability * stability * Math.Clamp(weight.Reliability, 0, 1) : null;
                 serviceScores[weight.Service] = score;
                 if (score.HasValue)
                 {
