@@ -55,6 +55,7 @@ public sealed class AppSettings
     /// <summary>Simple (one-click) vs Advanced (full tabs) interface. Defaults to simple for user-friendly out-of-the-box experience.</summary>
     public bool SimpleMode { get; set; } = true;
     public string ThemeMode { get; set; } = "system";
+    public List<string> DisabledCustomTargets { get; set; } = new();
     public Dictionary<string, int> ServicePriorityLevels { get; set; } = new();
 
     /// <summary>UI language: "ru" (default) or "en". Applied once at startup — the switch on
@@ -263,6 +264,7 @@ public sealed class SettingsService
         SimpleMode = current.SimpleMode,
         ThemeMode = current.ThemeMode,
         ServicePriorityLevels = new Dictionary<string, int>(current.ServicePriorityLevels ?? new()),
+        DisabledCustomTargets = new List<string>(current.DisabledCustomTargets ?? new()),
         ActivePresetName = current.ActivePresetName,
         SelectedPresetName = current.SelectedPresetName,
         FavoriteStrategyIds = new List<string>(current.FavoriteStrategyIds),
