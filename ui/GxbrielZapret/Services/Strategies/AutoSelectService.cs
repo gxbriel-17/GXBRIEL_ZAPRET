@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
@@ -14,7 +14,8 @@ public sealed record AutoHostResult(string Host, DiagStatus Tls12, DiagStatus Tl
 public sealed record AutoScore(
     string Name, int Ok, int Fail, int Total,
     ComboStrategy? Strategy = null, IReadOnlyList<AutoHostResult>? Hosts = null,
-    bool ApplicationVerified = true, string? VerificationSummary = null)
+    bool ApplicationVerified = true, string? VerificationSummary = null,
+    ServiceCandidateAssessment? Assessment = null, long? TotalMs = null)
 {
     public bool IsStrictWork => ApplicationVerified && Total > 0 && Fail == 0 && Ok == Total;
     public string Detail => VerificationSummary ?? (Fail == 0 ? Loc.T("всё прошло ({0}/{1})", Ok, Total) : Loc.T("{0}/{1} прошло, ошибок: {2}", Ok, Total, Fail));

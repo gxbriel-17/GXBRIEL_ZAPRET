@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using GxbrielZapret.Localization;
@@ -338,7 +338,7 @@ public sealed partial class MainViewModel
                     p.Value ? DiagStatus.Ok : DiagStatus.Fail))
                 .ToList(),
             ApplicationVerified: res.IsWork,
-            VerificationSummary: res.Summary);
+            VerificationSummary: res.Summary, Assessment: res.ServiceAssessment, TotalMs: res.PhaseTimings?.TotalMs);
 
     private void ShowCanonicalProbeResult(Canonical5ProbeResult res)
     {

@@ -1,4 +1,4 @@
-<Window x:Class="GxbrielZapret.Views.CheckWindow"
+﻿<Window x:Class="GxbrielZapret.Views.CheckWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:GxbrielZapret.Localization"
@@ -244,8 +244,31 @@
                             <TextBlock Text="{loc:Loc 'Это существующие стратегии из фиксированного каталога. Выберите одну или запустите сразу.'}"
                                        Style="{StaticResource Muted}" FontSize="11" Margin="0,2,0,0"
                                        TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,8,0,0">
+                                <ToggleButton x:Name="CompareMode" Content="{loc:Loc 'Таблица сравнения'}" Padding="8,4" Margin="0,0,8,0"/>
+                                <ComboBox ItemsSource="{Binding ComparisonServices}" SelectedItem="{Binding ComparisonService, Mode=TwoWay}"
+                                          Visibility="{Binding IsChecked, ElementName=CompareMode, Converter={StaticResource BoolToVis}}" MinWidth="100"/>
+                            </WrapPanel>
                         </StackPanel>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <Grid Grid.Row="1">
+                        <DataGrid ItemsSource="{Binding ComparisonView}" IsReadOnly="True" AutoGenerateColumns="False"
+                                  CanUserSortColumns="True" CanUserAddRows="False" HeadersVisibility="Column"
+                                  Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource FgBrush}"
+                                  Visibility="{Binding IsChecked, ElementName=CompareMode, Converter={StaticResource BoolToVis}}"
+                                  AutomationProperties.Name="Сравнение стратегий">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="GX" Binding="{Binding Candidate}" SortMemberPath="Candidate"/>
+                                <DataGridTextColumn Header="{loc:Loc 'Сервис'}" Binding="{Binding Service}" SortMemberPath="Service"/>
+                                <DataGridTextColumn Header="{loc:Loc 'Этап'}" Binding="{Binding Stage}" SortMemberPath="Stage"/>
+                                <DataGridTextColumn Header="{loc:Loc 'Статус'}" Binding="{Binding Status}" SortMemberPath="Status"/>
+                                <DataGridTextColumn Header="p95, ms" Binding="{Binding P95Ms, TargetNullValue=—}" SortMemberPath="P95Ms"/>
+                                <DataGridTextColumn Header="{loc:Loc 'Ошибки'}" Binding="{Binding FailedStages, TargetNullValue=—}" SortMemberPath="FailedStages"/>
+                                <DataGridTextColumn Header="ms" Binding="{Binding DurationMs, StringFormat=F0}" SortMemberPath="DurationMs"/>
+                                <DataGridTextColumn Header="{loc:Loc 'Источник'}" Binding="{Binding Source}" SortMemberPath="Source"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      Visibility="{Binding IsChecked, ElementName=CompareMode, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                             <ItemsControl ItemsSource="{Binding PassedStrategies}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -362,6 +385,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
+                        </Grid>
                         <TextBlock Grid.Row="2" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="{loc:Loc 'Пока ни одна стратегия не прошла проверку.'}">
                             <TextBlock.Style>

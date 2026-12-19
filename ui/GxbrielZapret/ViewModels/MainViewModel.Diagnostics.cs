@@ -1,4 +1,4 @@
-using System.Net.NetworkInformation;
+﻿using System.Net.NetworkInformation;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
@@ -629,6 +629,14 @@ public sealed partial class MainViewModel
         { AutoStatusText = ex.Message; }
     }
 
+    private IReadOnlyList<Poe2ProbeSample> _poeChartSamples = Array.Empty<Poe2ProbeSample>();
+    public IReadOnlyList<Poe2ProbeSample> PoeChartSamples
+    {
+        get => _poeChartSamples;
+        private set { if (SetField(ref _poeChartSamples, value)) OnPropertyChanged(nameof(HasPoeChartSamples)); }
+    }
+    public bool HasPoeChartSamples => PoeChartSamples.Count > 0;
+
     private async Task RunPoe2DiagnosticsAsync()
     {
         if (IsPoe2Diagnosing) return;
@@ -646,6 +654,7 @@ public sealed partial class MainViewModel
             string targetHost = target.Host;
             int targetPort = target.Port;
 
+            PoeChartSamples = Array.Empty<Poe2ProbeSample>();
             var samples = new List<Poe2ProbeSample>();
             while (true)
             {
@@ -653,6 +662,7 @@ public sealed partial class MainViewModel
                 var sample = await Poe2DiagnosticsService.ProbeTcpLatencyAsync(targetHost, targetPort, 5000, ct);
                 samples.Add(sample);
                 if (samples.Count > 120) samples.RemoveAt(0);
+                PoeChartSamples = samples.ToArray();
 
                 var stats = PoeTcpStatistics.Calculate(samples);
                 var okSamples = samples.Where(s => s.Succeeded).ToList();
