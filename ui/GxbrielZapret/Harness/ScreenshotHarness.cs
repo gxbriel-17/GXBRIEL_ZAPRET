@@ -87,6 +87,34 @@ internal static class ScreenshotHarness
 
             var vm = (MainViewModel)window.DataContext;
 
+            if (Environment.GetCommandLineArgs().Contains("--dashboard-review", StringComparer.OrdinalIgnoreCase))
+            {
+                window.DismissInAppToastForHarness();
+                vm.UiScale = 1.0;
+                vm.IsSimpleMode = false;
+                vm.SelectedTabIndex = 0;
+                vm.SetSimulatedStateForHarness(Services.Engine.EngineState.Stopped);
+                foreach (bool light in new[] { false, true })
+                {
+                    if (light) vm.ThemeIsLight = true;
+                    else vm.ThemeIsDark = true;
+                    foreach (var size in new[] { (1280, 720), (1920, 1080), (880, 560) })
+                    {
+                        window.Width = size.Item1;
+                        window.Height = size.Item2;
+                        await SettleAndSnap(window, Path.Combine(outDir, $"dashboard-{(light ? "light" : "dark")}-{size.Item1}x{size.Item2}.png"));
+                    }
+                }
+                foreach (double scale in new[] { 1.25, 1.5, 2.0 })
+                {
+                    vm.UiScale = scale;
+                    window.Width = 1280;
+                    window.Height = 720;
+                    await SettleAndSnap(window, Path.Combine(outDir, $"dashboard-scale-{scale * 100:F0}.png"));
+                }
+                return;
+            }
+
             // Layout review must not start the Telegram proxy or run strategy probes.
             if (Environment.GetCommandLineArgs().Contains("--visual-only", StringComparer.OrdinalIgnoreCase))
             {

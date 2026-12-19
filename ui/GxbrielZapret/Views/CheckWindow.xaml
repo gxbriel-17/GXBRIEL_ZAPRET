@@ -14,7 +14,7 @@
         <!-- Self-contained expand chevron with smooth rotation -->
         <Style x:Key="MiniChevron" TargetType="ToggleButton">
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{StaticResource FgMutedBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource FgMutedBrush}"/>
             <Setter Property="Width" Value="28"/>
             <Setter Property="Height" Value="28"/>
             <Setter Property="Template">
@@ -38,11 +38,11 @@
                                         <RotateTransform Angle="90"/>
                                     </Setter.Value>
                                 </Setter>
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource SurfaceAltBrush}"/>
-                                <Setter Property="Foreground" Value="{StaticResource FgBrush}"/>
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -51,8 +51,8 @@
         </Style>
     </Window.Resources>
 
-    <Border Margin="10" Background="{StaticResource CardBrush}" CornerRadius="22"
-            BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}"
+    <Border Margin="10" Background="{DynamicResource CardBrush}" CornerRadius="22"
+            BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}"
             ClipToBounds="True" RenderOptions.ClearTypeHint="Enabled">
         <!-- ContentRoot carries the app-wide UI scale (see CheckWindow.OnLoaded) -->
         <Grid x:Name="ContentRoot" Margin="22">
@@ -98,18 +98,18 @@
                                Margin="0,0,96,0"/>
                         <TextBlock Text="{Binding AutoProgressText}" FontWeight="SemiBold" FontSize="13"
                                    HorizontalAlignment="Right" VerticalAlignment="Center"
-                                   Foreground="{StaticResource AccentBrush}"/>
+                                   Foreground="{DynamicResource AccentBrush}"/>
                     </Grid>
                     <ProgressBar Value="{Binding AutoProgress, Mode=OneWay}" IsIndeterminate="{Binding IsAutoProgressIndeterminate}" Minimum="0" Maximum="1" Height="6"
                                  Margin="0,8,0,0" Style="{StaticResource ModernProgressBar}"/>
-                    <Border Background="{StaticResource SurfaceAltBrush}" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
-                        <TextBlock Text="{Binding AutoProbeDetail}" Foreground="{StaticResource FgBrush}"
+                    <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
+                        <TextBlock Text="{Binding AutoProbeDetail}" Foreground="{DynamicResource FgBrush}"
                                    FontSize="12" TextWrapping="Wrap" MinHeight="34"/>
                     </Border>
                 </StackPanel>
                 <!-- done -->
-                <Border CornerRadius="8" Padding="12,10" Background="{StaticResource SurfaceAltBrush}"
-                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                <Border CornerRadius="8" Padding="12,10" Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
                         Visibility="{Binding IsAutoRunning, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                     <TextBlock Text="{Binding AutoStatusText}" Style="{StaticResource Muted}"
                                TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -123,7 +123,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border CornerRadius="8" Padding="13,10" Margin="0,0,8,0"
-                                    Background="{StaticResource BgBrush}" BorderThickness="1"
+                                    Background="{DynamicResource BgBrush}" BorderThickness="1"
                                     BorderBrush="{Binding Status, Converter={StaticResource DiagBrush}}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
@@ -162,7 +162,7 @@
                         <TextBlock Grid.Row="0" Text="{loc:Loc 'ПРОВЕРКА ЦЕЛЕЙ'}" Style="{StaticResource Muted}" FontSize="11" FontWeight="SemiBold"/>
                         <TextBlock Grid.Row="1" Text="{Binding CurrentCandidateName}" FontWeight="SemiBold"
                                    FontSize="13.5" Margin="0,4,0,8" TextTrimming="CharacterEllipsis"
-                                   Foreground="{StaticResource AccentBrush}"/>
+                                   Foreground="{DynamicResource AccentBrush}"/>
 
                         <Border Grid.Row="2" Padding="12,0,12,8">
                             <Grid>
@@ -183,7 +183,7 @@
                             <ItemsControl ItemsSource="{Binding CheckTargets}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border CornerRadius="8" Background="{StaticResource BgBrush}"
+                                        <Border CornerRadius="8" Background="{DynamicResource BgBrush}"
                                                 Padding="12,8" Margin="0,0,0,6">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -249,8 +249,8 @@
                             <ItemsControl ItemsSource="{Binding PassedStrategies}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border CornerRadius="8" Background="{StaticResource BgBrush}"
-                                                BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                                        <Border CornerRadius="8" Background="{DynamicResource BgBrush}"
+                                                BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
                                                 Margin="0,0,0,7" Opacity="0">
                                             <Border.Triggers>
                                                 <EventTrigger RoutedEvent="FrameworkElement.Loaded">
@@ -270,8 +270,8 @@
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <Border Grid.Column="0" Width="22" Height="22" CornerRadius="6" VerticalAlignment="Center"
-                                                            Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1">
-                                                        <Path Data="{StaticResource Icon.Check}" Fill="{StaticResource AccentBrush}" Width="11" Height="11"
+                                                            Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+                                                        <Path Data="{StaticResource Icon.Check}" Fill="{DynamicResource AccentBrush}" Width="11" Height="11"
                                                               Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
                                                     <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
@@ -333,7 +333,7 @@
                                                             Command="{Binding DataContext.ApplyScoreCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"/>
                                                     <Button Grid.Column="2" Width="34" Height="30" Padding="0"
-                                                            Background="{StaticResource SuccessBrush}"
+                                                            Background="{DynamicResource SuccessBrush}"
                                                             BorderThickness="0" Cursor="Hand"
                                                             ToolTip="{loc:Loc 'Выбрать и сразу запустить обход с этой стратегией'}"
                                                             Command="{Binding DataContext.ApplyScoreAndStartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -380,8 +380,8 @@
             </Grid>
 
             <Border Grid.Row="2" Margin="0,14,0,0" Padding="28"
-                    Background="{StaticResource SurfaceAltBrush}" CornerRadius="12"
-                    BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                    Background="{DynamicResource SurfaceAltBrush}" CornerRadius="12"
+                    BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
                     Visibility="{Binding HasAutoScanResults, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560">
                     <TextBlock Text="{loc:Loc 'Стратегии не проверялись'}" FontSize="18" FontWeight="SemiBold"

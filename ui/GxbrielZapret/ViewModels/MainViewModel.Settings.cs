@@ -12,6 +12,21 @@ namespace GxbrielZapret.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
+    public bool ThemeIsSystem { get => ThemeService.Normalize(Settings.ThemeMode) == "system"; set { if (value) SetThemeMode("system"); } }
+    public bool ThemeIsLight { get => Settings.ThemeMode == "light"; set { if (value) SetThemeMode("light"); } }
+    public bool ThemeIsDark { get => Settings.ThemeMode == "dark"; set { if (value) SetThemeMode("dark"); } }
+
+    private void SetThemeMode(string mode)
+    {
+        if (Settings.ThemeMode == mode) return;
+        Settings.ThemeMode = mode;
+        _settingsSvc.Save();
+        ThemeService.Apply(mode);
+        OnPropertyChanged(nameof(ThemeIsSystem));
+        OnPropertyChanged(nameof(ThemeIsLight));
+        OnPropertyChanged(nameof(ThemeIsDark));
+    }
+
     // ---- settings toggles (bound to checkboxes) ----------------------------
 
     public bool AutoUpdateEngine

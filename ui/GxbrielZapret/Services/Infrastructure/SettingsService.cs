@@ -54,6 +54,8 @@ public sealed class AppSettings
 
     /// <summary>Simple (one-click) vs Advanced (full tabs) interface. Defaults to simple for user-friendly out-of-the-box experience.</summary>
     public bool SimpleMode { get; set; } = true;
+    public string ThemeMode { get; set; } = "system";
+    public Dictionary<string, int> ServicePriorityLevels { get; set; } = new();
 
     /// <summary>UI language: "ru" (default) or "en". Applied once at startup — the switch on
     /// Главная/Настройки is restart-to-apply (the XAML strings resolve at parse time). Only the
@@ -258,6 +260,8 @@ public sealed class SettingsService
     {
         Language = current.Language,
         SimpleMode = current.SimpleMode,
+        ThemeMode = current.ThemeMode,
+        ServicePriorityLevels = new Dictionary<string, int>(current.ServicePriorityLevels ?? new()),
         ActivePresetName = current.ActivePresetName,
         SelectedPresetName = current.SelectedPresetName,
         FavoriteStrategyIds = new List<string>(current.FavoriteStrategyIds),
