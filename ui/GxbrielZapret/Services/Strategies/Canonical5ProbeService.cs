@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
@@ -12,7 +12,8 @@ namespace GxbrielZapret.Services.Strategies;
 
 public sealed record ProbeLaunchOptions(string? HostlistPath = null, bool GameFilter = false,
     bool LeagueTcp2099Bypass = false, bool RiotEntitlementsBypass = false,
-    bool RiotXmppChatBypass = false, bool FortniteBypass = false, bool? YouTubeWindowSizeOverride = null)
+    bool RiotXmppChatBypass = false, bool FortniteBypass = false, bool? YouTubeWindowSizeOverride = null,
+    YouTubeWsMode YouTubeWsActionMode = YouTubeWsMode.Disabled)
 {
     public List<string> BuildArguments(Preset preset, bool bypassAll, bool disableQuic) =>
         EngineService.BuildArguments(preset, HostlistPath, gameFilter: GameFilter, bypassAll: bypassAll,
@@ -20,13 +21,13 @@ public sealed record ProbeLaunchOptions(string? HostlistPath = null, bool GameFi
             riotEntitlementsBypass: RiotEntitlementsBypass,
             riotXmppChatBypass: RiotXmppChatBypass,
             fortniteBypass: FortniteBypass,
-            forLaunch: true, youTubeWindowSizeOverride: YouTubeWindowSizeOverride);
+            forLaunch: true, youTubeWindowSizeOverride: YouTubeWindowSizeOverride, youTubeWsActionMode: YouTubeWsActionMode);
 
     public string VerificationKey(bool bypassAll, bool disableQuic)
     {
         string list = HostlistPath is null ? "" : Path.GetFullPath(HostlistPath);
         string contents = File.Exists(list) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(list))) : "missing";
-        return $"{BlockcheckProfileStore.OptionsKey(bypassAll, disableQuic)};game={GameFilter};league={LeagueTcp2099Bypass};riot={RiotEntitlementsBypass};riotchat={RiotXmppChatBypass};fortnite={FortniteBypass};ytWindow={YouTubeWindowSizeOverride};list={list};sha={contents}";
+        return $"{BlockcheckProfileStore.OptionsKey(bypassAll, disableQuic)};game={GameFilter};league={LeagueTcp2099Bypass};riot={RiotEntitlementsBypass};riotchat={RiotXmppChatBypass};fortnite={FortniteBypass};ytWindow={YouTubeWindowSizeOverride};ytWs={YouTubeWsActionMode};list={list};sha={contents}";
     }
 }
 

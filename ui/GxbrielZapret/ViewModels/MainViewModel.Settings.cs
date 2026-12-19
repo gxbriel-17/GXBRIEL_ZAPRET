@@ -1,4 +1,5 @@
-﻿using GxbrielZapret.Localization;
+﻿using GxbrielZapret.Services.Strategies;
+using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Network;
 using GxbrielZapret.Services.Infrastructure;
@@ -254,6 +255,26 @@ public sealed partial class MainViewModel
 
     /// <summary>Flowseal-style game filter: widen capture to game ports (&gt;1023) when on.
     /// Pushes the value into the engine; a running engine is relaunched so it takes effect now.</summary>
+    public IReadOnlyList<string> YouTubeWsModes { get; } =
+        new[] { "disabled", "ws-fake", "ws-disorder", "ws-disorder2" };
+
+    public string SelectedYouTubeWsMode
+    {
+        get => YouTubeWsProfileService.ToModeString(YouTubeWsProfileService.ParseMode(Settings.YouTubeWsActionMode));
+        set
+        {
+            var mode = YouTubeWsProfileService.ParseMode(value);
+            string normalized = YouTubeWsProfileService.ToModeString(mode);
+            if (Settings.YouTubeWsActionMode == normalized) return;
+            Settings.YouTubeWsActionMode = normalized;
+            _engine.YouTubeWsActionMode = mode;
+            _settingsSvc.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CommandPreview));
+            Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Режим YouTube сохранён. Применится при следующем запуске движка."));
+        }
+    }
+
     public bool? YouTubeWindowSizeOverride
     {
         get => Settings.YouTubeWindowSizeOverride;

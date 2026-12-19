@@ -78,6 +78,7 @@ public sealed class AppSettings
     /// (80,443 + Discord voice) so game traffic is left untouched and games run natively.</summary>
     public bool GameFilter { get; set; }
     public bool? YouTubeWindowSizeOverride { get; set; }
+    public string YouTubeWsActionMode { get; set; } = "disabled";
     public bool ScheduledDiagnosticsEnabled { get; set; }
 
     /// <summary>Targeted League of Legends session bypass from Flowseal community recipes:

@@ -1,4 +1,4 @@
-using GxbrielZapret.Localization;
+﻿using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Services.Engine;
 using GxbrielZapret.Services.Network;
@@ -392,7 +392,8 @@ public sealed partial class MainViewModel
                                                Settings.DebugLog, Settings.LeagueTcp2099Bypass,
                                                Settings.RiotEntitlementsBypass,
                                                Settings.RiotXmppChatBypass,
-                                               Settings.FortniteBypass, Settings.YouTubeWindowSizeOverride);
+                                               Settings.FortniteBypass, Settings.YouTubeWindowSizeOverride,
+                                               YouTubeWsProfileService.ParseMode(Settings.YouTubeWsActionMode));
 
     // ---- hostlists ---------------------------------------------------------
 
