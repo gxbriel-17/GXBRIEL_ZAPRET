@@ -1,4 +1,4 @@
-﻿<Window x:Class="GxbrielZapret.Views.MainWindow"
+<Window x:Class="GxbrielZapret.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -426,8 +426,8 @@
                             <ScrollViewer x:Name="HomeScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Border Padding="20,16,20,20" MinHeight="{Binding ViewportHeight, ElementName=HomeScrollViewer}">
       <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <controls:ResponsiveColumnsPanel x:Name="HomeTools" MinColumnWidth="420" Gap="12" StretchRowHeights="True" FillAvailableHeight="True">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <controls:ResponsiveColumnsPanel x:Name="HomeTools" MinColumnWidth="420" Gap="12" StretchRowHeights="True" FillAvailableHeight="False">
             <Border x:Name="HomeServicesCard" Style="{StaticResource DashboardSection}">
                 <Grid>
                     <Grid.RowDefinitions>
