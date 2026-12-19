@@ -2048,6 +2048,11 @@
                                             <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                                                 <StackPanel>
                                                     <TextBlock Text="{loc:Loc 'YouTube'}" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                                                    <TextBlock Text="{loc:Loc 'Действия WS для googlevideo'}" Margin="0,0,0,6"/>
+                                                    <ComboBox ItemsSource="{Binding YouTubeWsModes}" SelectedItem="{Binding SelectedYouTubeWsMode, Mode=TwoWay}"
+                                                              HorizontalAlignment="Left" MinWidth="160" AutomationProperties.Name="YouTube WS"/>
+                                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,8"
+                                                        Text="{loc:Loc 'disabled сохраняет действия профиля. Варианты Flowseal используют совместимые действия без wssize retry. Применяется при следующем запуске.'}"/>
                                                     <CheckBox Content="{loc:Loc 'Окно TCP YouTube — по профилю / вкл. / выкл.'}"
                                                               IsThreeState="True" IsChecked="{Binding YouTubeWindowSizeOverride}" Margin="0,4,0,12"/>
                                                 </StackPanel>

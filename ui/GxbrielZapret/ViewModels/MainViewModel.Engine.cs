@@ -1,3 +1,4 @@
+﻿using GxbrielZapret.Services.Strategies;
 using System.Windows;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
@@ -272,6 +273,7 @@ public sealed partial class MainViewModel
             if (!cleanup.Clean) throw new InvalidOperationException(cleanup.Message);
 
             _engine.YouTubeWindowSizeOverride = Settings.YouTubeWindowSizeOverride;
+            _engine.YouTubeWsActionMode = YouTubeWsProfileService.ParseMode(Settings.YouTubeWsActionMode);
             _engine.GameFilter = Settings.GameFilter;
             _engine.LeagueTcp2099Bypass = Settings.LeagueTcp2099Bypass;
             _engine.RiotEntitlementsBypass = Settings.RiotEntitlementsBypass;
@@ -485,6 +487,7 @@ public sealed partial class MainViewModel
             State = EngineState.Starting;
 
             _engine.YouTubeWindowSizeOverride = Settings.YouTubeWindowSizeOverride;
+            _engine.YouTubeWsActionMode = YouTubeWsProfileService.ParseMode(Settings.YouTubeWsActionMode);
             _engine.GameFilter = Settings.GameFilter;
             _engine.LeagueTcp2099Bypass = Settings.LeagueTcp2099Bypass;
             _engine.RiotEntitlementsBypass = Settings.RiotEntitlementsBypass;

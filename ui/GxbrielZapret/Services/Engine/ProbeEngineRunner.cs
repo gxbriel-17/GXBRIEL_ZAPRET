@@ -1,7 +1,8 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Text;
 using GxbrielZapret.Services.Infrastructure;
+using GxbrielZapret.Services.Strategies;
 using GxbrielZapret.Services.Platform;
 
 namespace GxbrielZapret.Services.Engine;
@@ -92,6 +93,7 @@ internal sealed class ProbeEngineRunner : IProbeEngineRunner
         // Supply-chain integrity gate: verify SHA-256 before starting candidate process
         string targetExe = _exeOverride ?? AppPaths.WinwsExe;
         EngineValidator.EnsureEngineVerified(targetExe);
+        YouTubeWsProfileService.EnsureCompatible(args, Path.GetDirectoryName(Path.GetFullPath(targetExe))!);
         var psi = new ProcessStartInfo
         {
             // Resolved per Start (not cached in the ctor) so the paths keep the same late binding they

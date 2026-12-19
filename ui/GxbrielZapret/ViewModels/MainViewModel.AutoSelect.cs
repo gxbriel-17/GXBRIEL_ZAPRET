@@ -315,7 +315,8 @@ public sealed partial class MainViewModel
 
     private ProbeLaunchOptions CurrentProbeLaunchOptions => new(ActiveHostlistPath, Settings.GameFilter,
         Settings.LeagueTcp2099Bypass, Settings.RiotEntitlementsBypass,
-        Settings.RiotXmppChatBypass, Settings.FortniteBypass, Settings.YouTubeWindowSizeOverride);
+        Settings.RiotXmppChatBypass, Settings.FortniteBypass, Settings.YouTubeWindowSizeOverride,
+        YouTubeWsProfileService.ParseMode(Settings.YouTubeWsActionMode));
 
     private void EnsureProbeContext(string network, AutoScope scope, string optionsKey)
     {

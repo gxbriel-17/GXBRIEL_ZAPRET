@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Text;
 using GxbrielZapret.Localization;
@@ -6,6 +6,7 @@ using GxbrielZapret.Models;
 using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Network;
 using GxbrielZapret.Services.Platform;
+using GxbrielZapret.Services.Strategies;
 
 namespace GxbrielZapret.Services.Engine;
 
@@ -42,6 +43,7 @@ public sealed partial class EngineService : IDisposable
     /// Set from settings by the VM; consumed by <see cref="Start"/> and the {WF_TCP}/{WF_UDP} tokens.</summary>
     public bool GameFilter { get; set; }
     public bool? YouTubeWindowSizeOverride { get; set; }
+    public YouTubeWsMode YouTubeWsActionMode { get; set; }
 
     /// <summary>Optional LoL-only workaround: capture TCP 2099 and apply syndata only to ipset-lol.
     /// Disabled by default because LoL/Riot is often fixed by excluding it from catch-all desync,
@@ -117,7 +119,7 @@ public sealed partial class EngineService : IDisposable
         bool gameFilter = false, bool bypassAll = false, bool disableQuic = false,
         bool coverTgProxy = false, bool debugLog = false, bool leagueTcp2099Bypass = false,
         bool riotEntitlementsBypass = false, bool riotXmppChatBypass = false, bool fortniteBypass = false,
-        bool forLaunch = false, bool? youTubeWindowSizeOverride = null)
+        bool forLaunch = false, bool? youTubeWindowSizeOverride = null, YouTubeWsMode youTubeWsActionMode = YouTubeWsMode.Disabled)
     {
         var args = new List<string>();
 
@@ -137,6 +139,11 @@ public sealed partial class EngineService : IDisposable
             "--lua-init=@" + Path.Combine(AppPaths.LuaDir, "zapret-antidpi.lua"),
             "--lua-init=@" + Path.Combine(AppPaths.LuaDir, "zapret-auto.lua"),
         });
+
+        var windowArgs = YouTubeWindowSize.Apply(preset.Args, youTubeWindowSizeOverride);
+        var wsArgs = YouTubeWsProfileService.Apply(windowArgs, youTubeWsActionMode);
+        if (!ReferenceEquals(windowArgs, wsArgs))
+            args.Add("--blob=gx_yt_zero:0x00000000");
 
         // {WF_TCP}/{WF_UDP}: WinDivert capture width (the ports the kernel hands to winws2 — a profile's
         // --filter-tcp can only match what was captured). Keep the default capture narrow so Riot/LoL
@@ -184,7 +191,7 @@ public sealed partial class EngineService : IDisposable
         // re-scoped/dropped afterwards (see ScopeCatchAllToTargets), so the exclude is irrelevant.
         string excludeName = bypassAll ? EffectiveExcludeName(forLaunch) : "exclude";
 
-        foreach (var raw in YouTubeWindowSize.Apply(preset.Args, youTubeWindowSizeOverride))
+        foreach (var raw in wsArgs)
         {
             string effectiveRaw = raw;
             // GXB-206: Guarantee GameFilter capture policy on all presets (including GX-C hardcoded --wf-* literals)
@@ -719,10 +726,10 @@ public sealed partial class EngineService : IDisposable
     public static string PreviewCommandLine(Preset preset, string? hostlistPath,
         bool gameFilter = false, bool bypassAll = false, bool disableQuic = false,
         bool coverTgProxy = false, bool debugLog = false, bool leagueTcp2099Bypass = false,
-        bool riotEntitlementsBypass = false, bool riotXmppChatBypass = false, bool fortniteBypass = false, bool? youTubeWindowSizeOverride = null)
+        bool riotEntitlementsBypass = false, bool riotXmppChatBypass = false, bool fortniteBypass = false, bool? youTubeWindowSizeOverride = null, YouTubeWsMode youTubeWsActionMode = YouTubeWsMode.Disabled)
     {
         var sb = new StringBuilder("winws2.exe");
-        foreach (var a in BuildArguments(preset, hostlistPath, gameFilter, bypassAll, disableQuic, coverTgProxy, debugLog, leagueTcp2099Bypass, riotEntitlementsBypass, riotXmppChatBypass, fortniteBypass, youTubeWindowSizeOverride: youTubeWindowSizeOverride))
+        foreach (var a in BuildArguments(preset, hostlistPath, gameFilter, bypassAll, disableQuic, coverTgProxy, debugLog, leagueTcp2099Bypass, riotEntitlementsBypass, riotXmppChatBypass, fortniteBypass, youTubeWindowSizeOverride: youTubeWindowSizeOverride, youTubeWsActionMode: youTubeWsActionMode))
             sb.Append(a.Contains(' ') ? $" \"{a}\"" : $" {a}");
         return sb.ToString();
     }
@@ -755,6 +762,10 @@ public sealed partial class EngineService : IDisposable
             // Supply-chain integrity gate: verify SHA-256 against pinned manifest before launching
             EngineValidator.EnsureEngineVerified();
 
+            var launchArguments = BuildArguments(preset, hostlistPath, GameFilter, BypassAllSites, DisableQuic,
+                                             CoverTgProxy, DebugLog, LeagueTcp2099Bypass, RiotEntitlementsBypass,
+                                             RiotXmppChatBypass, FortniteBypass, forLaunch: true, youTubeWindowSizeOverride: YouTubeWindowSizeOverride, youTubeWsActionMode: YouTubeWsActionMode);
+            YouTubeWsProfileService.EnsureCompatible(launchArguments, AppPaths.EngineDir);
             SetState(EngineState.Starting);
             _stopRequested = false;
 
@@ -772,10 +783,7 @@ public sealed partial class EngineService : IDisposable
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            foreach (var a in BuildArguments(preset, hostlistPath, GameFilter, BypassAllSites, DisableQuic,
-                                             CoverTgProxy, DebugLog, LeagueTcp2099Bypass, RiotEntitlementsBypass,
-                                             RiotXmppChatBypass, FortniteBypass, forLaunch: true, youTubeWindowSizeOverride: YouTubeWindowSizeOverride))
-                psi.ArgumentList.Add(a);
+            foreach (var a in launchArguments) psi.ArgumentList.Add(a);
 
             OpenLogFile(preset);
             Emit(Loc.T("[engine] Путь: {0}", psi.FileName));
