@@ -103,7 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
                                          _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart)));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
-        ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
+        ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); RecentLogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
         ClearProxyLogCommand = new RelayCommand(_ => ProxyLogLines.Clear());
         CopyLogCommand = new RelayCommand(_ => CopyLinesToClipboard(LogView?.Cast<string>() ?? Array.Empty<string>(), Loc.T("Журнал движка")));
         CopyProxyLogCommand = new RelayCommand(_ => CopyLinesToClipboard(ProxyLogLines, Loc.T("Журнал Telegram")));
@@ -283,6 +283,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ICollectionView PresetsView { get; }
     public ObservableCollection<string> Hostlists { get; } = new();
     public ObservableCollection<string> LogLines { get; } = new();
+    public ObservableCollection<string> RecentLogLines { get; } = new();
     public ICollectionView LogView { get; }
     /// <summary>Telegram-proxy output — kept separate from the engine log so the Журнал tab can show
     /// each on its own sub-tab (engine vs proxy) instead of one interleaved stream.</summary>
@@ -615,6 +616,9 @@ public sealed partial class MainViewModel : ObservableObject
         OnUi(() =>
         {
             LogLines.Add(stamped);
+            RecentLogLines.Insert(0, stamped);
+            while (RecentLogLines.Count > 5)
+                RecentLogLines.RemoveAt(RecentLogLines.Count - 1);
             TrimLogCollection(LogLines);
         });
     }
