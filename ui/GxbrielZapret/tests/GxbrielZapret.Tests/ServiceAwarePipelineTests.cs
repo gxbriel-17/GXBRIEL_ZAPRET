@@ -89,7 +89,7 @@ public sealed class ServiceAwarePipelineTests
     }
 
     [Fact]
-    public async Task CandidateAssessmentCollectsThreeSamplesAndReportsLossAndP95()
+    public async Task CandidateAssessmentReportsFailuresAndOmitsUncertainTailPercentile()
     {
         var service = (SelectedServices)(1 << 6);
         int calls = 0;
@@ -110,7 +110,7 @@ public sealed class ServiceAwarePipelineTests
         Assert.Equal(3, calls);
         Assert.Equal(3, measured.Attempts);
         Assert.Equal(40, measured.LatencyMs);
-        Assert.Equal(120, measured.P95Ms);
+        Assert.Null(measured.P95Ms);
         Assert.Equal(0, measured.LossRate);
         Assert.True(assessment.MeetsSelectedServices([service]));
     }

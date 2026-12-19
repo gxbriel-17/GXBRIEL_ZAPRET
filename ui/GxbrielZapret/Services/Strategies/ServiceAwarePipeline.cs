@@ -38,6 +38,7 @@ public sealed record ServiceProbeEvidence(
     long? LatencyMs = null,
     long? P95Ms = null,
     double? JitterMs = null,
+    // Fraction of failed application probes; never measured IP packet loss.
     double? LossRate = null,
     int Attempts = 1,
     string? ErrorCode = null)
@@ -115,17 +116,16 @@ public static class ServiceAwareCandidateRanker
                     continue;
                 }
 
-                if (current.Any(x => !x.LatencyMs.HasValue || !x.P95Ms.HasValue || !x.LossRate.HasValue))
+                if (current.Any(x => !x.LatencyMs.HasValue || !x.LossRate.HasValue || (!x.P95Ms.HasValue && x.Attempts < 3)))
                 {
                     exclusions.Add($"{weight.Service}: repeated latency/loss metrics are incomplete");
                     serviceScores[weight.Service] = null;
                     continue;
                 }
 
-                var measured = current.Select(x => (double)x.P95Ms!.Value).Order().ToArray();
-                double? latencyScore = current.All(x => x.P95Ms.HasValue)
-                    ? 100.0 / (1.0 + SelectedServicePriorities.Percentile(current.Select(x => (double)x.P95Ms!.Value).Order().ToArray(), 0.95))
-                    : measured.Length == current.Length ? 100.0 / (1.0 + SelectedServicePriorities.Percentile(measured, 0.95)) : null;
+                // A short series can establish a median and variation without claiming a tail percentile.
+                var measured = current.Select(x => (double)(x.P95Ms ?? x.LatencyMs!.Value)).Order().ToArray();
+                double? latencyScore = 100.0 / (1.0 + SelectedServicePriorities.Percentile(measured, 0.95));
                 double reliability = current.Average(x => Math.Clamp(1.0 - (x.LossRate ?? 0), 0, 1));
                 // Penalize measured variation between consecutive probes.
                 var jitter = current.Where(x => x.JitterMs.HasValue).Select(x => Math.Max(0, x.JitterMs!.Value)).ToArray();
@@ -211,28 +211,40 @@ public sealed class SelectedServiceProbeRunner
                 var passedSamples = samples.Where(x => x.Passed == true).ToArray();
                 bool? ytPassed = samples.Any(x => x.Passed == false) ? false : samples.All(x => x.Passed == true) ? true : null;
                 long[] transfer = passedSamples.Where(x => x.TransferMs.HasValue).Select(x => x.TransferMs!.Value).Order().ToArray();
-                long? ytP95 = transfer.Length == 3 ? transfer[2] : null;
+                long? ytP95 = transfer.Length >= 20 ? transfer[(int)Math.Ceiling(transfer.Length * .95) - 1] : null;
                 double? ytLoss = samples.All(x => x.Passed.HasValue) ? (double)samples.Count(x => x.Passed != true) / samples.Count : null;
                 result = [Evidence(service, ServiceProbeStage.Media, ytPassed,
                     string.Join(" | ", samples.Select(x => x.Detail)), timer.Elapsed,
-                    transfer.Length > 0 ? FinalistStabilityService.Median(transfer) : null, p95: ytP95, loss: ytLoss) with { JitterMs = FlowJitter(passedSamples.Select(x => x.TransferMs)) }];
+                    transfer.Length > 0 ? FinalistStabilityService.Median(transfer) : null, p95: ytP95, loss: ytLoss) with { JitterMs = FlowJitter(passedSamples.Select(x => x.TransferMs)), Attempts = samples.Count }];
                 break;
             }
             case SelectedServices.Discord:
             {
-                var samples = new List<FlowEvidence>(3);
+                var stages = new List<ApplicationFlowProbe.DiscordFlowStages>(3);
                 for (int i = 0; i < 3; i++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    samples.Add(await ApplicationFlowProbe.ProbeDiscordAsync(ct).ConfigureAwait(false));
+                    stages.Add(await ApplicationFlowProbe.ProbeDiscordStagesAsync(ct).ConfigureAwait(false));
                 }
+                var samples = stages.Select(x => x.Gateway).ToList();
+                var httpsSamples = stages.Select(x => x.Https).ToArray();
                 bool? dcPassed = samples.Any(x => x.Passed == false) ? false : samples.All(x => x.Passed == true) ? true : null;
                 long[] firstBytes = samples.Where(x => x.Passed == true && x.FirstByteMs.HasValue).Select(x => x.FirstByteMs!.Value).Order().ToArray();
-                long? dcP95 = firstBytes.Length == 3 ? firstBytes[2] : null;
+                long? dcP95 = firstBytes.Length >= 20 ? firstBytes[(int)Math.Ceiling(firstBytes.Length * .95) - 1] : null;
                 double? dcLoss = samples.All(x => x.Passed.HasValue) ? (double)samples.Count(x => x.Passed != true) / samples.Count : null;
-                result = [Evidence(service, ServiceProbeStage.Gateway, dcPassed,
-                    string.Join(" | ", samples.Select(x => x.Detail)) + " | Voice: NOT_TESTED", timer.Elapsed,
-                    firstBytes.Length > 0 ? FinalistStabilityService.Median(firstBytes) : null, p95: dcP95, loss: dcLoss) with { JitterMs = FlowJitter(samples.Select(x => x.FirstByteMs)) }];
+                var httpsTimes = httpsSamples.Where(x => x.Passed == true && x.FirstByteMs.HasValue).Select(x => x.FirstByteMs!.Value).Order().ToArray();
+                bool? httpsPassed = httpsSamples.Any(x => x.Passed == false) ? false : httpsSamples.All(x => x.Passed == true) ? true : null;
+                result = [
+                    Evidence(service, ServiceProbeStage.Application, httpsPassed, string.Join(" | ", httpsSamples.Select(x => x.Detail)), timer.Elapsed,
+                        httpsTimes.Length > 0 ? FinalistStabilityService.Median(httpsTimes) : null,
+                        p95: httpsTimes.Length >= 20 ? httpsTimes[(int)Math.Ceiling(httpsTimes.Length * .95) - 1] : null,
+                        loss: httpsSamples.All(x => x.Passed.HasValue) ? (double)httpsSamples.Count(x => x.Passed != true) / 3 : null)
+                        with { JitterMs = FlowJitter(httpsSamples.Select(x => x.FirstByteMs)), Attempts = httpsSamples.Length },
+                    Evidence(service, ServiceProbeStage.Gateway, dcPassed,
+                        string.Join(" | ", samples.Select(x => x.Detail)) + " | Voice: NOT_TESTED", timer.Elapsed,
+                        firstBytes.Length > 0 ? FinalistStabilityService.Median(firstBytes) : null, p95: dcP95, loss: dcLoss)
+                        with { JitterMs = FlowJitter(samples.Select(x => x.FirstByteMs)), Attempts = samples.Count }
+                ];
                 break;
             }
             case SelectedServices.Telegram:
@@ -372,6 +384,7 @@ public sealed class SelectedServiceProbeRunner
         return samples.GroupBy(x => x.Stage).Select(group =>
         {
             var ordered = group.OrderBy(x => x.StartedAt).ToArray();
+            if (ordered.Length == 1) return ordered[0];
             var latencies = ordered.Where(x => x.LatencyMs.HasValue).Select(x => (double)x.LatencyMs!.Value).ToArray();
             int failed = ordered.Count(x => x.Status != ServiceProbeStatus.Passed);
             var status = ordered.All(x => x.Status == ServiceProbeStatus.Passed)
@@ -386,7 +399,7 @@ public sealed class SelectedServiceProbeRunner
                 TimeSpan.FromTicks(ordered.Sum(x => x.Duration.Ticks)),
                 string.Join(" | ", ordered.Select(x => x.Detail)),
             LatencyMs: latencies.Length == 0 ? null : (long)Math.Round(SelectedServicePriorities.Percentile(latencies, 0.50)),
-                P95Ms: latencies.Length == 0 ? null : (long)Math.Round(SelectedServicePriorities.Percentile(latencies, 0.95)),
+                P95Ms: latencies.Length < 20 ? null : (long)Math.Round(SelectedServicePriorities.Percentile(latencies, 0.95)),
                 JitterMs: latencies.Length < 2 ? null : jitter,
                 LossRate: ordered.Length == 0 ? null : (double)failed / ordered.Length,
                 Attempts: ordered.Length,
