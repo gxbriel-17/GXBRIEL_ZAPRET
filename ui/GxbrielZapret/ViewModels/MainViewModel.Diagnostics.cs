@@ -1326,6 +1326,7 @@ public sealed partial class MainViewModel
     public void Shutdown()
     {
         _isShuttingDown = true;
+        StopScheduledDiagnostics();
         try { NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged; } catch { }
         try { Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
         lock (_networkRecoveryLock)

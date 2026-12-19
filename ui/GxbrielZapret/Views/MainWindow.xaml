@@ -2011,8 +2011,13 @@
                                             </Border>
                                             <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                                                 <StackPanel>
+                                                    <TextBlock Text="{loc:Loc 'YouTube'}" Style="{StaticResource H2}" Margin="0,0,0,8"/>
                                                     <CheckBox Content="{loc:Loc 'Окно TCP YouTube — по профилю / вкл. / выкл.'}"
                                                               IsThreeState="True" IsChecked="{Binding YouTubeWindowSizeOverride}" Margin="0,4,0,12"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                                                <StackPanel>
                                                     <TextBlock Text="{loc:Loc 'Игровой фильтр'}" Style="{StaticResource H2}" Margin="0,0,0,8"/>
                                                     <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
                                                                Text="{loc:Loc 'По умолчанию ВЫКЛ — обход не трогает игровой трафик (высокие порты), игры работают напрямую. Включите, только если оператор душит саму игру: обход распространится на порты выше 1023 (заодно покроет Discord-медиа). Чувствительный трафик LoL (2099, 5000-5500) и Riot Chat (5222-5223) изолирован и не перехватывается. Меняется на лету.'}"/>
@@ -2166,6 +2171,8 @@
                                                     <TextBlock Text="{loc:Loc 'Авто-починка'}" Style="{StaticResource H2}" Margin="0,0,0,8"/>
                                                     <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
                                                                Text="{loc:Loc 'Приложение фоном следит за доступностью Discord и YouTube. Если обход вдруг перестал работать — само переподбирает рабочую стратегию и перезапускает, без вашего участия.'}"/>
+                                                    <CheckBox Content="{loc:Loc 'Проверять выбранные сервисы каждые 30 минут'}"
+                                                              IsChecked="{Binding ScheduledDiagnosticsEnabled}" Margin="0,4,0,12"/>
                                                     <CheckBox Content="{loc:Loc 'Сам переподбирать обход, если он сломался'}"
                                                               IsChecked="{Binding AutoHeal}" Style="{StaticResource ToggleSwitch}"
                                                               Margin="0,4"/>
