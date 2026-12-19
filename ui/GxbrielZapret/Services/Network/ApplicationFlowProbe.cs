@@ -224,6 +224,7 @@ public static class ApplicationFlowProbe
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        var timer = Stopwatch.StartNew();
         using var socket = new ClientWebSocket();
         socket.Options.Proxy = null;
         try
@@ -243,7 +244,7 @@ public static class ApplicationFlowProbe
                 packet.Write(buffer, 0, message.Count);
                 if (!message.EndOfMessage) continue;
                 return IsGatewayHello(Encoding.UTF8.GetString(packet.ToArray()))
-                    ? new(true, "API + WebSocket Hello получены; вход в аккаунт и голос не проверены")
+                    ? new(true, "API + WebSocket Hello получены; вход в аккаунт и голос не проверены", FirstByteMs: timer.ElapsedMilliseconds)
                     : new(false, "Gateway не прислал корректный Hello");
             }
             return new(false, "Gateway прислал слишком большой ответ");

@@ -197,4 +197,10 @@ public sealed class ServiceAwarePipelineTests
             [new(SelectedServices.YouTube, 1)], now, TimeSpan.FromMinutes(1));
         Assert.Equal("work-4", ranked[0].CandidateId);
     }
+    [Fact]
+    public void FlowJitterUsesChronologicalSamplesAndRequiresCompleteEvidence()
+    {
+        Assert.Equal(90, SelectedServiceProbeRunner.FlowJitter([10, 100, 10, 100]));
+        Assert.Null(SelectedServiceProbeRunner.FlowJitter([10, null, 100]));
+    }
 }

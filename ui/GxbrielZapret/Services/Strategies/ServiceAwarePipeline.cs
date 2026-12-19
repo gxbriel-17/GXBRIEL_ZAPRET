@@ -215,7 +215,7 @@ public sealed class SelectedServiceProbeRunner
                 double? ytLoss = samples.All(x => x.Passed.HasValue) ? (double)samples.Count(x => x.Passed != true) / samples.Count : null;
                 result = [Evidence(service, ServiceProbeStage.Media, ytPassed,
                     string.Join(" | ", samples.Select(x => x.Detail)), timer.Elapsed,
-                    transfer.Length > 0 ? FinalistStabilityService.Median(transfer) : null, p95: ytP95, loss: ytLoss)];
+                    transfer.Length > 0 ? FinalistStabilityService.Median(transfer) : null, p95: ytP95, loss: ytLoss) with { JitterMs = FlowJitter(passedSamples.Select(x => x.TransferMs)) }];
                 break;
             }
             case SelectedServices.Discord:
@@ -232,12 +232,24 @@ public sealed class SelectedServiceProbeRunner
                 double? dcLoss = samples.All(x => x.Passed.HasValue) ? (double)samples.Count(x => x.Passed != true) / samples.Count : null;
                 result = [Evidence(service, ServiceProbeStage.Gateway, dcPassed,
                     string.Join(" | ", samples.Select(x => x.Detail)) + " | Voice: NOT_TESTED", timer.Elapsed,
-                    firstBytes.Length > 0 ? FinalistStabilityService.Median(firstBytes) : null, p95: dcP95, loss: dcLoss)];
+                    firstBytes.Length > 0 ? FinalistStabilityService.Median(firstBytes) : null, p95: dcP95, loss: dcLoss) with { JitterMs = FlowJitter(samples.Select(x => x.FirstByteMs)) }];
                 break;
             }
             case SelectedServices.Telegram:
             {
                 bool running = _telegram.IsRunning;
+                var bridgeEvidence = new List<ServiceProbeEvidence>();
+                if (running)
+                {
+                    foreach (int dc in new[] { 2, -2, 2 })
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var probe = await _telegram.ProbeBridgeAsync(dc, ct).ConfigureAwait(false);
+                        bridgeEvidence.Add(Evidence(service, ServiceProbeStage.Application, probe.Passed,
+                            $"Local MTProto resPQ handshake ({(dc < 0 ? "media" : "chat")} lane): {probe.Detail}. Candidate route attribution unconfirmed.",
+                            TimeSpan.FromMilliseconds(probe.ElapsedMs), probe.ElapsedMs));
+                    }
+                }
                 result =
                 [
                     Evidence(service, ServiceProbeStage.Process, running,
@@ -249,6 +261,7 @@ public sealed class SelectedServiceProbeRunner
                     Evidence(service, ServiceProbeStage.Stability, null,
                         "Telegram reconnect/recovery through the candidate strategy was not measured.", timer.Elapsed) with { Status = ServiceProbeStatus.NotMeasured }
                 ];
+                result = result.Concat(bridgeEvidence).ToArray();
                 break;
             }
             case SelectedServices.LeagueOfLegends:
@@ -341,6 +354,13 @@ public sealed class SelectedServiceProbeRunner
     public bool CanSkipStrategySearch(IReadOnlyList<SelectedServices> selectedServices) =>
         selectedServices.All(service => service is SelectedServices.YouTube or SelectedServices.Discord) &&
         selectedServices.Count > 0;
+
+    internal static double? FlowJitter(IEnumerable<long?> measurements)
+    {
+        var values = measurements.ToArray();
+        if (values.Length < 2 || values.Any(x => !x.HasValue)) return null;
+        return values.Zip(values.Skip(1), (a, b) => Math.Abs((double)b!.Value - a!.Value)).Average();
+    }
 
     private static IReadOnlyList<ServiceProbeEvidence> Aggregate(SelectedServices service,
         IReadOnlyList<ServiceProbeEvidence> samples, int plannedAttempts)
