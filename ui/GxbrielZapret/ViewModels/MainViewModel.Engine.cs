@@ -267,6 +267,7 @@ public sealed partial class MainViewModel
                 AppendLog(Loc.T("Остался конфликтующий обход: {0}", remaining));
             if (!cleanup.Clean) throw new InvalidOperationException(cleanup.Message);
 
+            _engine.YouTubeWindowSizeOverride = Settings.YouTubeWindowSizeOverride;
             _engine.GameFilter = Settings.GameFilter;
             _engine.LeagueTcp2099Bypass = Settings.LeagueTcp2099Bypass;
             _engine.RiotEntitlementsBypass = Settings.RiotEntitlementsBypass;
@@ -479,6 +480,7 @@ public sealed partial class MainViewModel
             string? hostlistPath = !string.IsNullOrWhiteSpace(ActiveHostlistPath) ? ActiveHostlistPath : null;
             State = EngineState.Starting;
 
+            _engine.YouTubeWindowSizeOverride = Settings.YouTubeWindowSizeOverride;
             _engine.GameFilter = Settings.GameFilter;
             _engine.LeagueTcp2099Bypass = Settings.LeagueTcp2099Bypass;
             _engine.RiotEntitlementsBypass = Settings.RiotEntitlementsBypass;

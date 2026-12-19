@@ -392,7 +392,7 @@ public sealed partial class MainViewModel
                                                Settings.DebugLog, Settings.LeagueTcp2099Bypass,
                                                Settings.RiotEntitlementsBypass,
                                                Settings.RiotXmppChatBypass,
-                                               Settings.FortniteBypass);
+                                               Settings.FortniteBypass, Settings.YouTubeWindowSizeOverride);
 
     // ---- hostlists ---------------------------------------------------------
 
