@@ -55,11 +55,12 @@ public sealed class IntelligentStrategySelector
     public static StrategyQualityScore Score(StrategyQualitySample sample, ServiceOptimizationProfile profile,
         IReadOnlyDictionary<OptimizationTarget, double>? priorities = null)
     {
-        var values = sample.LatenciesMs.Where(x => x >= 0).OrderBy(x => x).ToArray();
-        var median = Percentile(values, .50);
-        var p95 = Percentile(values, .95);
-        var p99 = Percentile(values, .99);
-        var jitter = values.Length < 2 ? 0 : values.Zip(values.Skip(1), (a, b) => Math.Abs(b - a)).Average();
+        var sequential = sample.LatenciesMs.Where(x => x >= 0).ToArray();
+        var sorted = sequential.OrderBy(x => x).ToArray();
+        var median = Percentile(sorted, .50);
+        var p95 = Percentile(sorted, .95);
+        var p99 = Percentile(sorted, .99);
+        var jitter = sequential.Length < 2 ? 0 : sequential.Zip(sequential.Skip(1), (a, b) => Math.Abs(b - a)).Average();
         var priority = Math.Max(.01, priorities?.GetValueOrDefault(sample.Target, profile.Priority) ?? profile.Priority);
         var score = priority * (1000
             - profile.LatencyWeight * median
