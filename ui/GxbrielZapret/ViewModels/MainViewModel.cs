@@ -93,6 +93,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         _healthMonitor.HealthChanged += snap => OnUi(() => OnHealthSnapshotReceived(snap));
         _healthMonitor.HealthDegraded += () => OnUi(OnWatchdogDegradedTriggered);
+        ConfigureScheduledDiagnostics();
         NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
