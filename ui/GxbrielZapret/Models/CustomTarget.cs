@@ -1,4 +1,4 @@
-using GxbrielZapret.Localization;
+﻿using GxbrielZapret.Localization;
 using GxbrielZapret.Mvvm;
 
 namespace GxbrielZapret.Models;
@@ -12,6 +12,13 @@ namespace GxbrielZapret.Models;
 public sealed class CustomTarget : ObservableObject
 {
     public required string Name { get; init; }   // root domain — also the file slug
+
+    private bool _isIncluded = true;
+    public bool IsIncluded
+    {
+        get => _isIncluded;
+        set => SetField(ref _isIncluded, value);
+    }
 
     private int _domainCount;
     public int DomainCount

@@ -430,7 +430,7 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,8">
                         <Button DockPanel.Dock="Right" Content="{loc:Loc 'Проверить'}" Command="{Binding QuickCheckServicesCommand}" Style="{StaticResource GhostButton}" Padding="12,4"/>
@@ -487,6 +487,26 @@
 </Border>
                     </UniformGrid><TextBlock Grid.Row="3" Text="{Binding ServiceProbeHint}" Style="{StaticResource DashboardCaption}" Margin="0,12,0,0"/>
                     <Button Grid.Row="4" Content="{loc:Loc 'Подробная диагностика'}" Command="{Binding GoToDiagnosticsCommand}" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,4"/>
+                    <Expander Grid.Row="5" Header="{loc:Loc 'Свои цели'}" Margin="0,8,0,0">
+                        <StackPanel Margin="0,6,0,0">
+                            <TextBlock Text="{loc:Loc 'Выбор доступен после остановки обхода и проверки.'}" Style="{StaticResource DashboardCaption}" TextWrapping="Wrap"/>
+                            <ItemsControl ItemsSource="{Binding CustomTargets}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,4,0,0">
+                                            <Button DockPanel.Dock="Right" Content="{loc:Loc 'Изменить'}" Style="{StaticResource GhostButton}" Padding="8,3"
+                                                Command="{Binding DataContext.EditDashboardTargetCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsIncluded, Mode=OneWay}"
+                                                Command="{Binding DataContext.ToggleCustomTargetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" ToolTip="{Binding Subtitle}"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="{loc:Loc 'Добавить цель'}" Command="{Binding AddDashboardTargetCommand}" Style="{StaticResource GhostButton}"
+                                HorizontalAlignment="Left" Padding="8,3" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Expander>
                 </Grid>
             </Border>
             <Grid>
