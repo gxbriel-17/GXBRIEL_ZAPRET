@@ -42,4 +42,33 @@ public sealed class IntelligentStrategySelectorTests
         };
         Assert.Equal("current", IntelligentStrategySelector.SelectWithHysteresis(ranked, "current"));
     }
+
+    [Fact]
+    public void JitterPreservesTemporalOrder_AndSkipsNegativeGaps()
+    {
+        var profile = IntelligentStrategySelector.DefaultProfiles.First(p => p.Target == OptimizationTarget.Poe2);
+        var alternating = IntelligentStrategySelector.Score(
+            new StrategyQualitySample("alt", OptimizationTarget.Poe2, [10, -1, 100, 10, 100], 20, 0),
+            profile);
+        var grouped = IntelligentStrategySelector.Score(
+            new StrategyQualitySample("grp", OptimizationTarget.Poe2, [10, 10, 100, 100], 0, 0),
+            profile);
+
+        Assert.Equal(90, alternating.JitterMs);
+        Assert.Equal(30, grouped.JitterMs);
+        Assert.Equal(alternating.MedianMs, grouped.MedianMs);
+        Assert.Equal(alternating.P95Ms, grouped.P95Ms);
+    }
+
+    [Fact]
+    public void EmptyLatencies_ReturnsFallbackPercentileAndZeroJitter()
+    {
+        var profile = IntelligentStrategySelector.DefaultProfiles.First(p => p.Target == OptimizationTarget.Poe2);
+        var empty = IntelligentStrategySelector.Score(
+            new StrategyQualitySample("empty", OptimizationTarget.Poe2, [-1, -1], 100, 1),
+            profile);
+
+        Assert.Equal(0, empty.JitterMs);
+        Assert.Equal(10000, empty.MedianMs);
+    }
 }
