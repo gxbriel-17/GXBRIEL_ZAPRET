@@ -21,6 +21,15 @@
     },
     "mdig.exe": {
       "sha256": "7e8bac317b031e37606d52db0180667528e0f4a33e6c0ccbc0bcc8ba8be5b131"
+    },
+    "lua/zapret-antidpi.lua": {
+      "sha256": "31c9dd75b0bd55e98e5306293f2be81e9d2ecadcbbf9157394ff37dcff7dc85a"
+    },
+    "lua/zapret-auto.lua": {
+      "sha256": "c2028f544134b0dec33f054ac54fe4f2315d969ba034601456f72017fd5f8528"
+    },
+    "lua/zapret-lib.lua": {
+      "sha256": "b67a470f23b00a8d6e732c4e5135a39b224511e0b71809d5f4616adf62674980"
     }
   }
 }
