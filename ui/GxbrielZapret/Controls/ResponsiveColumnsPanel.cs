@@ -16,10 +16,14 @@ public sealed class ResponsiveColumnsPanel : Panel
     public static readonly DependencyProperty StretchRowHeightsProperty = DependencyProperty.Register(
         nameof(StretchRowHeights), typeof(bool), typeof(ResponsiveColumnsPanel),
         new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsArrange));
+    public static readonly DependencyProperty FillAvailableHeightProperty = DependencyProperty.Register(
+        nameof(FillAvailableHeight), typeof(bool), typeof(ResponsiveColumnsPanel),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
 
     public double MinColumnWidth { get => (double)GetValue(MinColumnWidthProperty); set => SetValue(MinColumnWidthProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
     public bool StretchRowHeights { get => (bool)GetValue(StretchRowHeightsProperty); set => SetValue(StretchRowHeightsProperty, value); }
+    public bool FillAvailableHeight { get => (bool)GetValue(FillAvailableHeightProperty); set => SetValue(FillAvailableHeightProperty, value); }
 
     private UIElement[] VisibleChildren => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed).ToArray();
     private int ColumnCount(double width, int count) => Math.Clamp((int)((width + Gap) / (MinColumnWidth + Gap)), 1, Math.Max(1, count));
@@ -48,11 +52,16 @@ public sealed class ResponsiveColumnsPanel : Panel
         var children = VisibleChildren;
         int columns = ColumnCount(finalSize.Width, children.Length);
         double columnWidth = Math.Max(0, (finalSize.Width - (columns - 1) * Gap) / columns);
+        int rows = (children.Length + columns - 1) / columns;
+        double naturalHeight = Math.Max(0, rows - 1) * Gap;
+        for (int i = 0; i < children.Length; i += columns)
+            naturalHeight += children.Skip(i).Take(columns).Max(c => c.DesiredSize.Height);
+        double extra = FillAvailableHeight && rows > 0 ? Math.Max(0, finalSize.Height - naturalHeight) / rows : 0;
         double top = 0;
         for (int row = 0; row < children.Length; row += columns)
         {
             int count = Math.Min(columns, children.Length - row);
-            double height = children.Skip(row).Take(count).Max(c => c.DesiredSize.Height);
+            double height = children.Skip(row).Take(count).Max(c => c.DesiredSize.Height) + extra;
             if (count == 1 && columns > 1)
             {
                 double h = StretchRowHeights ? height : children[row].DesiredSize.Height;

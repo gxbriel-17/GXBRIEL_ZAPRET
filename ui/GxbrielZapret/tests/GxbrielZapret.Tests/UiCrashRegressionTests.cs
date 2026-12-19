@@ -286,7 +286,7 @@ public sealed class UiCrashRegressionTests
                         if (tab == 0)
                         {
                             var tools = window.HomeTools;
-                            var toolBounds = tools.Children.OfType<Border>()
+                            var toolBounds = tools.Children.OfType<FrameworkElement>()
                                 .Select(b => b.TransformToAncestor(tools).TransformBounds(new Rect(new Point(), b.RenderSize))).ToList();
                             Assert.Equal(2, toolBounds.Count);
                             for (int i = 0; i < toolBounds.Count; i++)
@@ -377,8 +377,8 @@ public sealed class UiCrashRegressionTests
 
                     if (size.Width >= 1200 && size.Height >= 680)
                     {
-                        var autoCard = window.HomeAutoSelectCard;
-                        var diagCard = window.HomeDiagnosticsCard;
+                        var autoCard = window.HomeStrategyCard;
+                        var diagCard = window.HomeServicesCard;
                         Assert.NotNull(autoCard);
                         Assert.NotNull(diagCard);
                         var autoBottom = autoCard.TransformToAncestor(rootElement).Transform(new Point(0, autoCard.ActualHeight));

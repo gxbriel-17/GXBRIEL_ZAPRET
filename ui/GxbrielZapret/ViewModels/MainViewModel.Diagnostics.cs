@@ -656,6 +656,7 @@ public sealed partial class MainViewModel
 
                 var stats = PoeTcpStatistics.Calculate(samples);
                 var okSamples = samples.Where(s => s.Succeeded).ToList();
+                UpdatePoe2Dashboard(okSamples.Count, samples.Count, target.IsInstance);
                 long? avgMs = okSamples.Count > 0 ? (long)okSamples.Average(s => s.LatencyMs) : null;
                 long? maxMs = okSamples.Count > 0 ? okSamples.Max(s => s.LatencyMs) : null;
                 bool authStuck = !target.IsInstance && samples.Count >= 5 && okSamples.Count == 0;

@@ -169,6 +169,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(TelegramProxyLaneSummary));
         OnPropertyChanged(nameof(TelegramReachabilityStatus));
         OnPropertyChanged(nameof(TelegramReachabilityText));
+        OnPropertyChanged(nameof(TelegramDashboardStatus));
         OnPropertyChanged(nameof(TelegramChatStatus));
         OnPropertyChanged(nameof(TelegramChatChannelText));
         OnPropertyChanged(nameof(TelegramMediaStatus));

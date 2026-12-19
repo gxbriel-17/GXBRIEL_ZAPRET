@@ -9,8 +9,8 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
 
-    <Border Margin="10" Background="{StaticResource CardBrush}" CornerRadius="20"
-            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}" MaxWidth="540"
+    <Border Margin="10" Background="{DynamicResource CardBrush}" CornerRadius="20"
+            BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}" MaxWidth="540"
             RenderOptions.ClearTypeHint="Enabled">
         <StackPanel Margin="24">
             <StackPanel MouseLeftButtonDown="OnDrag">
@@ -31,23 +31,23 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{StaticResource BgBrush}" BorderThickness="1"
+                            <Border Background="{DynamicResource BgBrush}" BorderThickness="1"
                                     CornerRadius="8" Padding="13,11" Margin="0,0,0,8">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush2}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Severity}" Value="Conflict">
-                                                <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                                                <Setter Property="BorderBrush" Value="{StaticResource WarnBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource WarnBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Severity}" Value="Ok">
-                                                <Setter Property="BorderBrush" Value="{StaticResource SuccessBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -71,7 +71,7 @@
                                             </Style>
                                         </TextBlock.Style>
                                         <Run Text="{loc:Loc 'Что делать: '}" FontWeight="SemiBold"
-                                             Foreground="{StaticResource AccentBrush}"/><Run Text="{Binding Action, Mode=OneWay}"/>
+                                             Foreground="{DynamicResource AccentBrush}"/><Run Text="{Binding Action, Mode=OneWay}"/>
                                     </TextBlock>
                                 </StackPanel>
                             </Border>

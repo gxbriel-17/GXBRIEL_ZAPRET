@@ -222,7 +222,7 @@ public sealed partial class MainViewModel
         return !p.ServiceAssessments.TryGetValue(key, out var assessment) ||
             !assessment.AllEvidence.All(e => e.IsCurrent(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5))) ||
             !ServiceAwareCandidateRanker.Rank([assessment], selected.Select(service =>
-                new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray(),
+                new ServiceAssessmentWeight(service, GetServicePriority(service))).ToArray(),
                 DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5)).Single().Eligible;
     }
     public int UntestedPresetCount => CanonicalPresets.Count(IsUntestedForActiveTargets);
@@ -380,7 +380,7 @@ public sealed partial class MainViewModel
         var selected = Settings.SelectedServices.ToServiceList();
         if (selected.Count == 0) return [];
         string key = string.Join(",", selected.OrderBy(x => x).Select(x => (int)x));
-        var weights = selected.Select(service => new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray();
+        var weights = selected.Select(service => new ServiceAssessmentWeight(service, GetServicePriority(service))).ToArray();
         var candidates = _presets.ReferencePresets
             .Where(p => p.ServiceAssessments.TryGetValue(key, out var assessment) &&
                 assessment.MeetsSelectedServices(selected) &&
@@ -418,7 +418,7 @@ public sealed partial class MainViewModel
         string networkFingerprint = NetworkFingerprint.Current() ?? "default";
         ReloadPresets(networkFingerprint);
         var selectedKey = string.Join(",", selectedServices.OrderBy(x => x).Select(x => (int)x));
-        var weights = selectedServices.Select(service => new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray();
+        var weights = selectedServices.Select(service => new ServiceAssessmentWeight(service, GetServicePriority(service))).ToArray();
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var ranked = _presets.ReferencePresets
             .Where(p => p.ServiceAssessments.TryGetValue(selectedKey, out var assessment) &&
@@ -487,7 +487,7 @@ public sealed partial class MainViewModel
             ? AutoScope.Both : webServices[0] == SelectedServices.YouTube ? AutoScope.YouTube : AutoScope.Discord;
         var targets = scope == AutoScope.SelectedServices ? Array.Empty<string>() : scope.GoalHosts();
         var selectedServiceWeights = selectedServices.Select(service =>
-            new ServiceAssessmentWeight(service, SelectedServicePriorities.Get(service))).ToArray();
+            new ServiceAssessmentWeight(service, GetServicePriority(service))).ToArray();
         var rawCandidates = _presets.ReferencePresets.ToList();
         var candidates = stopOnFirstPerfect
             ? BuildFastPickOrder(rawCandidates, targets)
@@ -832,7 +832,7 @@ public sealed partial class MainViewModel
             var completed = new ServiceCandidateAssessment(prior.CandidateId, mergedServices,
                 DateTimeOffset.UtcNow, key, prior.BaselineServices);
             var weights = selected.Select(service => new ServiceAssessmentWeight(service,
-                SelectedServicePriorities.Get(service))).ToArray();
+                GetServicePriority(service))).ToArray();
             var rank = ServiceAwareCandidateRanker.Rank([postApply], weights, DateTimeOffset.UtcNow,
                 TimeSpan.FromMinutes(5)).Single();
             bool passed = postApply.MeetsSelectedServices(selected) && rank.Eligible;

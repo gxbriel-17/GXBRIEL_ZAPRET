@@ -73,6 +73,7 @@ public sealed partial class MainViewModel
 
         if (networkChanged || resumedFromSleep)
         {
+            RecordDashboardEvent(Loc.T(resumedFromSleep ? "Система вышла из сна" : "Сеть изменилась"));
             _tgProxy.InvalidateNetworkEvidence();
             _lastTelegramReport = null;
             LastTelegramDiagnostics = null;

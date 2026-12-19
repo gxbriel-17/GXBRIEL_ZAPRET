@@ -9,8 +9,8 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
 
-    <Border Margin="10" Background="{StaticResource CardBrush}" CornerRadius="20"
-            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}" MaxWidth="430"
+    <Border Margin="10" Background="{DynamicResource CardBrush}" CornerRadius="20"
+            BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" Effect="{StaticResource CardSoftShadow}" MaxWidth="430"
             RenderOptions.ClearTypeHint="Enabled">
         <StackPanel Margin="24" MouseLeftButtonDown="OnDrag">
             <TextBlock x:Name="TitleText" Style="{StaticResource H2}"/>

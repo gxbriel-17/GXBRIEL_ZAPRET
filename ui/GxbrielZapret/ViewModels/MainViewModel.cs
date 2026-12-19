@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Net.NetworkInformation;
 using System.Windows;
@@ -63,6 +63,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        ThemeService.Apply(Settings.ThemeMode);
+        CycleServicePriorityCommand = new RelayCommand(CycleServicePriority);
         _initializer = InitializeCoreAsync;
         _unexpectedRecovery = new UnexpectedEngineRecovery(
             () => !_isShuttingDown && Settings.AutoHeal && Settings.DesiredBypassEnabled,
@@ -103,7 +105,7 @@ public sealed partial class MainViewModel : ObservableObject
                                          _ => IsAutoSelecting || (!IsDownloadingEngine && !IsTransitioning && (IsRunning || IsRecoveringEngine || CanStart)));
         CheckUpdateCommand = new RelayCommand(async _ => await CheckAndUpdateAsync(silent: false),
                                               _ => !IsUpdating);
-        ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); RecentLogLines.Clear(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
+        ClearLogCommand = new RelayCommand(_ => { LogLines.Clear(); RecentLogLines.Clear(); ClearDashboardEvents(); Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Журнал очищен.")); });
         ClearProxyLogCommand = new RelayCommand(_ => ProxyLogLines.Clear());
         CopyLogCommand = new RelayCommand(_ => CopyLinesToClipboard(LogView?.Cast<string>() ?? Array.Empty<string>(), Loc.T("Журнал движка")));
         CopyProxyLogCommand = new RelayCommand(_ => CopyLinesToClipboard(ProxyLogLines, Loc.T("Журнал Telegram")));

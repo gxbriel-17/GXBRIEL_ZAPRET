@@ -72,6 +72,10 @@ public sealed partial class MainViewModel
         {
             if (SetField(ref _state, value))
             {
+                if (value == EngineState.Running)
+                    RecordDashboardEvent(Loc.T("Обход запущен"));
+                else if (value == EngineState.Stopped)
+                    RecordDashboardEvent(Loc.T("Обход остановлен"));
                 UpdateUptimeTimer(value);
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(IsManagedAutostartRunning));
