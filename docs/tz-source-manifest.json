@@ -1,0 +1,74 @@
+[
+  {
+    "url": "https://github.com/bol-van/zapret2.git",
+    "sha": "b2be05b5b98474181af719c6b1bffb2fabe987ae",
+    "release": "v1.0.9",
+    "date": "2026-12-19T18:14:54.505416+00:00",
+    "license": "MIT (docs/LICENSE.txt)",
+    "purpose": "Engine compatibility and profiles"
+  },
+  {
+    "url": "https://github.com/bol-van/zapret-win-bundle.git",
+    "license": "Component-specific; root license not identified",
+    "sha": "12ca9245f2bac518ad412268e1387698f12e89d5",
+    "release": null,
+    "date": "2026-12-19",
+    "purpose": "Windows bundle lifecycle"
+  },
+  {
+    "url": "https://github.com/bol-van/zapret.git",
+    "sha": "5fa754d03113d290e6ce30dc9d0d08aa9d481612",
+    "release": "v72.13",
+    "date": "2026-12-19T18:14:54.229851+00:00",
+    "license": "MIT (docs/LICENSE.txt)",
+    "purpose": "Legacy profile compatibility"
+  },
+  {
+    "url": "https://github.com/Flowseal/zapret-discord-youtube.git",
+    "sha": "25e5ea9d7ac0938bbfbce8e13537cb15f14d227e",
+    "release": "2.0.0",
+    "date": "2026-12-19T18:15:24.386924+00:00",
+    "license": "MIT (LICENSE.txt)",
+    "purpose": "Windows service and YouTube modes"
+  },
+  {
+    "url": "https://github.com/StressOzz/Zapret-Manager.git",
+    "sha": "09439381dca2bc0bc5798d422b64eb2636a20a31",
+    "release": "ZapretManager_LuCI+WEB",
+    "date": "2026-12-19T18:15:15.453734+00:00",
+    "license": "Apache-2.0 (LICENSE, NOTICE)",
+    "purpose": "Service maintenance ideas"
+  },
+  {
+    "url": "https://github.com/hyperion-cs/dpi-checkers.git",
+    "sha": "9bd3d28e12e5bd859a3d149123aaee5211acaa87",
+    "release": "dpich-v0.15.0",
+    "date": "2026-12-19T18:15:12.833083+00:00",
+    "license": "Apache-2.0 (LICENSE)",
+    "purpose": "Typed DNS and network checks"
+  },
+  {
+    "url": "https://github.com/Flowseal/tg-ws-proxy.git",
+    "sha": "22e3bb111c68856f873bd1514be59afadc07e605",
+    "release": "v1.12.0",
+    "date": "2026-12-19T18:15:00.480583+00:00",
+    "license": "MIT (LICENSE)",
+    "purpose": "Telegram transport comparison"
+  },
+  {
+    "url": "https://github.com/IndeecFOX/zapret4rocket.git",
+    "sha": "3b7f302532d915d4bb7c5ea7898a9b3da2cb1219",
+    "release": null,
+    "date": "2026-12-19T18:15:05.698972+00:00",
+    "license": "GPL-3.0 (LICENSE)",
+    "purpose": "Strategy catalog comparison"
+  },
+  {
+    "url": "https://github.com/omdezo/lowpath.git",
+    "sha": "fbfdb7c77528e2761b47b53e3429f4b6ad8f594a",
+    "release": "v0.2.0",
+    "date": "2026-12-19T18:15:27.971294+00:00",
+    "license": "MIT (LICENSE)",
+    "purpose": "Optional relay feasibility"
+  }
+]
