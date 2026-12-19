@@ -2224,6 +2224,8 @@
                                             </Border>
                                             <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                                                 <StackPanel>
+                                                    <CheckBox Content="{loc:Loc 'Окно TCP YouTube — по профилю / вкл. / выкл.'}"
+                                                              IsThreeState="True" IsChecked="{Binding YouTubeWindowSizeOverride}" Margin="0,4,0,12"/>
                                                     <TextBlock Text="{loc:Loc 'Игровой фильтр'}" Style="{StaticResource H2}" Margin="0,0,0,8"/>
                                                     <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
                                                                Text="{loc:Loc 'По умолчанию ВЫКЛ — обход не трогает игровой трафик (высокие порты), игры работают напрямую. Включите, только если оператор душит саму игру: обход распространится на порты выше 1023 (заодно покроет Discord-медиа). Чувствительный трафик LoL (2099, 5000-5500) и Riot Chat (5222-5223) изолирован и не перехватывается. Меняется на лету.'}"/>

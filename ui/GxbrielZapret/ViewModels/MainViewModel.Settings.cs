@@ -239,6 +239,21 @@ public sealed partial class MainViewModel
 
     /// <summary>Flowseal-style game filter: widen capture to game ports (&gt;1023) when on.
     /// Pushes the value into the engine; a running engine is relaunched so it takes effect now.</summary>
+    public bool? YouTubeWindowSizeOverride
+    {
+        get => Settings.YouTubeWindowSizeOverride;
+        set
+        {
+            if (value == Settings.YouTubeWindowSizeOverride) return;
+            Settings.YouTubeWindowSizeOverride = value;
+            _engine.YouTubeWindowSizeOverride = value;
+            _settingsSvc.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CommandPreview));
+            Notify?.Invoke("GXBRIEL_ZAPRET", Loc.T("Режим окна YouTube сохранён. Применится при следующем запуске движка."));
+        }
+    }
+
     public bool GameFilter
     {
         get => Settings.GameFilter;

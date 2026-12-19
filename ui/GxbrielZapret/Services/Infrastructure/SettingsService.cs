@@ -74,6 +74,7 @@ public sealed class AppSettings
     /// ports (>1023) so throttled games get desynced too. When false (default), capture stays narrow
     /// (80,443 + Discord voice) so game traffic is left untouched and games run natively.</summary>
     public bool GameFilter { get; set; }
+    public bool? YouTubeWindowSizeOverride { get; set; }
 
     /// <summary>Targeted League of Legends session bypass from Flowseal community recipes:
     /// only TCP 2099 against ipset-lol, using syndata. Off by default because Riot often works

@@ -493,6 +493,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         _hostlists.SeedDefaults();
         ReloadHostlists();
+        _engine.YouTubeWindowSizeOverride = Settings.YouTubeWindowSizeOverride;
         _engine.GameFilter = Settings.GameFilter;
         _engine.LeagueTcp2099Bypass = Settings.LeagueTcp2099Bypass;
         _engine.RiotEntitlementsBypass = Settings.RiotEntitlementsBypass;
