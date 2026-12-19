@@ -19,29 +19,29 @@
     <mvvm:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVis"/>
 
     <!-- ====================== GXBRIEL Graphite design tokens ====================== -->
-    <Color x:Key="C.CanvasTop">#FF202329</Color>
-    <Color x:Key="C.Canvas">#FF17191E</Color>
-    <Color x:Key="C.CanvasBottom">#FF13151A</Color>
-    <Color x:Key="C.WindowGround">#FF13151A</Color>
-    <Color x:Key="C.Bg">#FF1A1C22</Color>
-    <Color x:Key="C.DeepBg">#FF15171C</Color>
+    <Color x:Key="C.CanvasTop">#FF1B1B1A</Color>
+    <Color x:Key="C.Canvas">#FF181817</Color>
+    <Color x:Key="C.CanvasBottom">#FF151514</Color>
+    <Color x:Key="C.WindowGround">#FF151514</Color>
+    <Color x:Key="C.Bg">#FF191918</Color>
+    <Color x:Key="C.DeepBg">#FF161615</Color>
 
     <!-- Deep Monolithic Panels & Sidebar (Complex Dark Matte Surface with Subtle Plum Lift) -->
-    <Color x:Key="C.Sidebar">#FF191B20</Color>
-    <Color x:Key="C.Card">#FF20232A</Color>
-    <Color x:Key="C.Surface">#FF20232A</Color>
-    <Color x:Key="C.SurfaceRaised">#FF272A32</Color>
-    <Color x:Key="C.SurfaceAlt">#FF252830</Color>
-    <Color x:Key="C.SurfaceElevated">#FF30343E</Color>
-    <Color x:Key="C.SurfaceHover">#FF353A45</Color>
-    <Color x:Key="C.Border">#FF343842</Color>
-    <Color x:Key="C.BorderStrong">#FF484D59</Color>
-    <Color x:Key="C.BorderHover">#FF646B79</Color>
+    <Color x:Key="C.Sidebar">#FF222221</Color>
+    <Color x:Key="C.Card">#FF242423</Color>
+    <Color x:Key="C.Surface">#FF242423</Color>
+    <Color x:Key="C.SurfaceRaised">#FF2D2D2B</Color>
+    <Color x:Key="C.SurfaceAlt">#FF292928</Color>
+    <Color x:Key="C.SurfaceElevated">#FF343432</Color>
+    <Color x:Key="C.SurfaceHover">#FF3B3B38</Color>
+    <Color x:Key="C.Border">#FF353532</Color>
+    <Color x:Key="C.BorderStrong">#FF484843</Color>
+    <Color x:Key="C.BorderHover">#FF62625D</Color>
 
     <!-- Clean Typography (Soft Crisp White & High-Contrast Mauve Gray) -->
-    <Color x:Key="C.Fg">#FFF3F1F6</Color>
-    <Color x:Key="C.FgMuted">#FFB9B2C4</Color>
-    <Color x:Key="C.Muted2">#FF9E97AB</Color>
+    <Color x:Key="C.Fg">#FFF1F0EC</Color>
+    <Color x:Key="C.FgMuted">#FFB4B2AB</Color>
+    <Color x:Key="C.Muted2">#FF929088</Color>
 
     <!-- Neutral graphite support colors -->
     <Color x:Key="C.MauveGlow">#FF707987</Color>
@@ -51,10 +51,10 @@
     <Color x:Key="C.RoseGlow">#FFE8EAF0</Color>
 
     <!-- Visible accent is dusty mauve / rose, not burgundy. Burgundy remains only as hidden depth. -->
-    <Color x:Key="C.Accent">#FF9B8AFB</Color>
-    <Color x:Key="C.AccentHover">#FFB3A7FF</Color>
-    <Color x:Key="C.AccentPressed">#FF7E6DE0</Color>
-    <Color x:Key="C.AccentSoft">#269B8AFB</Color>
+    <Color x:Key="C.Accent">#FFD2D0C8</Color>
+    <Color x:Key="C.AccentHover">#FFE3E1D9</Color>
+    <Color x:Key="C.AccentPressed">#FFB9B7AF</Color>
+    <Color x:Key="C.AccentSoft">#26D2D0C8</Color>
     <Color x:Key="C.Highlight">#FFECE9FF</Color>
     <Color x:Key="C.Rose">#FFD3C8FF</Color>
 
@@ -101,11 +101,12 @@
     <SolidColorBrush x:Key="PalePinkTintBrush"  Color="#22D3D7DF"/>
 
     <!-- Rose / mauve accent brushes -->
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FF242420"/>
     <SolidColorBrush x:Key="AccentBrush"        Color="{StaticResource C.Accent}"/>
     <SolidColorBrush x:Key="AccentHoverBrush"   Color="{StaticResource C.AccentHover}"/>
     <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource C.AccentPressed}"/>
     <SolidColorBrush x:Key="AccentSoftBrush"    Color="{StaticResource C.AccentSoft}"/>
-    <SolidColorBrush x:Key="AccentTintBrush"    Color="#1F9B8AFB"/>
+    <SolidColorBrush x:Key="AccentTintBrush"    Color="#1FD2D0C8"/>
     <SolidColorBrush x:Key="HighlightBrush"     Color="{StaticResource C.Highlight}"/>
     <SolidColorBrush x:Key="RoseBrush"          Color="{StaticResource C.Rose}"/>
 
@@ -144,10 +145,7 @@
     <DropShadowEffect x:Key="ShellSoftShadow" Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.22"/>
 
     <!-- Atmospheric Card Gradients -->
-    <LinearGradientBrush x:Key="HeroCardBg" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#F4272A32" Offset="0"/>
-        <GradientStop Color="#F420232A" Offset="1"/>
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="HeroCardBg" Color="{StaticResource C.Card}"/>
 
     <SolidColorBrush x:Key="NavActiveBg" Color="{StaticResource C.SurfaceElevated}"/>
 
@@ -158,8 +156,8 @@
     </LinearGradientBrush>
 
     <!-- Bundled OFL fonts and system fallbacks -->
-    <FontFamily x:Key="UiFont">pack://application:,,,/Assets/Fonts/#Hanken Grotesk</FontFamily>
-    <FontFamily x:Key="DisplayFont">pack://application:,,,/Assets/Fonts/#Space Grotesk</FontFamily>
+    <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFont">Segoe UI</FontFamily>
     <Thickness x:Key="Space.1">4</Thickness>
     <Thickness x:Key="Space.2">8</Thickness>
     <Thickness x:Key="Space.3">12</Thickness>
@@ -408,7 +406,7 @@
     <!-- ====================== Buttons ====================== -->
     <Style x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
@@ -418,7 +416,7 @@
         <Setter Property="Padding" Value="14,7"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Effect" Value="{x:Null}"/>
-        <Setter Property="ctrl:CursorGlowBehavior.IsEnabled" Value="True"/>
+        <Setter Property="ctrl:CursorGlowBehavior.IsEnabled" Value="False"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -452,7 +450,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-                            <Setter TargetName="glowOverlay" Property="Opacity" Value="1"/>
+                            <Setter TargetName="glowOverlay" Property="Opacity" Value="0"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentPressedBrush}"/>
@@ -487,7 +485,7 @@
     <Style x:Key="HeroActionButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
         <Setter Property="Padding" Value="22,12"/>
         <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Cursor" Value="Hand"/>

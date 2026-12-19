@@ -17,9 +17,11 @@
 
 Снимки диагностики также доступны [до](tz-acceptance/diagnostics-before.png) и [после](tz-acceptance/diagnostics-after.png).
 
+| Компоновка | [#145](https://github.com/gxbriel-17/GXBRIEL_ZAPRET/pull/145) | Боковая навигация и тема по референсам Purge и Zapret-Manager, [снимки](issue-143-composition/README.md) |
+
 ## Windows
 
-Локальный прогон после интеграции графика и сравнения дал 858 успешных и 7 пропущенных тестов. Публикация Release win-x64 завершилась успешно. CI результатов отдельных PR доступны по ссылкам выше.
+Локальный прогон после интеграции графика и сравнения дал 861 успешный и 7 пропущенных тестов. Публикация Release win-x64 завершилась успешно. CI результатов отдельных PR доступны по ссылкам выше.
 
 ```powershell
 dotnet test ui/GxbrielZapret/tests/GxbrielZapret.Tests/GxbrielZapret.Tests.csproj -c Release
