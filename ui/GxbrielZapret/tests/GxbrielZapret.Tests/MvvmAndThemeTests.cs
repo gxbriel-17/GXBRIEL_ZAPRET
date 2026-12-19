@@ -11,12 +11,12 @@ namespace GxbrielZapret.Tests;
 public class MvvmAndThemeTests
 {
     [Fact]
-    public void DesignSystem_ProvidesGraphiteTokensBundledTypographyAndResponsiveSpacing()
+    public void DesignSystem_ProvidesCharcoalTokensTypographyAndResponsiveSpacing()
     {
         var theme = Application.LoadComponent(new Uri("/GXBRIEL_ZAPRET;component/Themes/Theme.xaml", UriKind.Relative)) as ResourceDictionary;
 
         Assert.NotNull(theme);
-        Assert.Equal(Color.FromRgb(0x17, 0x19, 0x1E), ((Color)theme!["C.Canvas"]));
+        Assert.Equal(Color.FromRgb(0x18, 0x18, 0x17), ((Color)theme!["C.Canvas"]));
         Assert.IsType<SolidColorBrush>(theme["AccentBrush"]);
         Assert.IsType<Thickness>(theme["Space.5"]);
         Assert.IsType<CornerRadius>(theme["Radius.Panel"]);

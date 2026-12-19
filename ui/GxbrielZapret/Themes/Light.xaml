@@ -23,11 +23,12 @@
     <SolidColorBrush x:Key="RoseGlowBrush" Color="#FF323B52"/>
     <SolidColorBrush x:Key="MauveTintBrush" Color="#26707987"/>
     <SolidColorBrush x:Key="PalePinkTintBrush" Color="#22D3D7DF"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#FF654BC9"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF7459D8"/>
-    <SolidColorBrush x:Key="AccentPressedBrush" Color="#FF5137B3"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#26654BC9"/>
-    <SolidColorBrush x:Key="AccentTintBrush" Color="#1F9B8AFB"/>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF55534D"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF66645D"/>
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#FF45433E"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2655534D"/>
+    <SolidColorBrush x:Key="AccentTintBrush" Color="#1F55534D"/>
     <SolidColorBrush x:Key="HighlightBrush" Color="#FF403078"/>
     <SolidColorBrush x:Key="RoseBrush" Color="#FF5743A7"/>
     <SolidColorBrush x:Key="SteelDarkBrush" Color="#FFEAF1F7"/>
