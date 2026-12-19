@@ -64,8 +64,13 @@ public sealed class StrategyOptimizationCoordinator
             }
         }
 
-        var ranking = RankAcrossTargets(samples, request.Targets, request.Priorities);
-        var selected = IntelligentStrategySelector.SelectWithHysteresis(ranking, request.CurrentStrategyId, request.MinimumImprovementPercent);
+        // A missing measurement cannot establish a working strategy.
+        var eligible = samples.GroupBy(s => s.StrategyId, StringComparer.OrdinalIgnoreCase)
+            .Where(g => request.Targets.Distinct().All(t => g.Any(s => s.Target == t &&
+                s.LatenciesMs.Any(v => v >= 0))) && g.All(s => _profiles.Any(p => p.Target == s.Target)))
+            .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ranking = RankAcrossTargets(samples.Where(s => eligible.Contains(s.StrategyId)).ToArray(), request.Targets, request.Priorities);
+        var selected = ranking.Count == 0 ? null : IntelligentStrategySelector.SelectWithHysteresis(ranking, request.CurrentStrategyId, request.MinimumImprovementPercent);
         var explanation = selected is null
             ? "Недостаточно данных для выбора стратегии."
             : $"Выбрана {selected}. Рейтинг рассчитан по {samples.Count} прикладным пробам с учётом приоритетов и стабильности.";

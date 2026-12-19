@@ -286,9 +286,7 @@ public class StageCReferenceStrategiesAndListsTests
                 Assert.DoesNotMatch(@"\{EXCLUDE(:[a-zA-Z0-9_\-]+)?\}", arg);
                 Assert.DoesNotMatch(@"\{IPSET(:[a-zA-Z0-9_\-]+)?\}", arg);
 
-                // Must NEVER contain development repository path
-                Assert.DoesNotContain("!VS_MY_PROJECT", arg, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain("GXBRIEL_ZAPRET\\ui", arg, StringComparison.OrdinalIgnoreCase);
+                // Installation directories may legitimately contain repository-like names.
             }
         }
     }

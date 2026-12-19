@@ -186,4 +186,15 @@ public sealed class ServiceAwarePipelineTests
         Assert.False(result.HasFailure(AutoScope.Both));
         Assert.Contains("Voice: NOT_TESTED", result.Summary);
     }
+    [Fact]
+    public void FiveWorkCandidatesPreferLowerMeasuredJitter()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var candidates = Enumerable.Range(1, 5).Select(i => Candidate($"work-{i}", now,
+            Sample(SelectedServices.YouTube, ServiceProbeStatus.Passed, now, 50) with
+            { JitterMs = i == 4 ? 1 : 30 })).ToArray();
+        var ranked = ServiceAwareCandidateRanker.Rank(candidates,
+            [new(SelectedServices.YouTube, 1)], now, TimeSpan.FromMinutes(1));
+        Assert.Equal("work-4", ranked[0].CandidateId);
+    }
 }
