@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Net.NetworkInformation;
 using System.Windows;
@@ -65,6 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ThemeService.Apply(Settings.ThemeMode);
         CycleServicePriorityCommand = new RelayCommand(CycleServicePriority);
+        InitializeComparison();
         _initializer = InitializeCoreAsync;
         _unexpectedRecovery = new UnexpectedEngineRecovery(
             () => !_isShuttingDown && Settings.AutoHeal && Settings.DesiredBypassEnabled,
