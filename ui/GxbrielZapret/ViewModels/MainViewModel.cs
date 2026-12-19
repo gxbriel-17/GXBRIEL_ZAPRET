@@ -166,6 +166,7 @@ public sealed partial class MainViewModel : ObservableObject
         ApplyRiotFriendsDnsFixCommand = new RelayCommand(async _ => await ApplyRiotFriendsDnsFixAsync(), _ => !IsRiotDiagnosing);
         RunFortniteDiagnosticsCommand = new RelayCommand(async _ => await RunFortniteDiagnosticsAsync(), _ => !IsFortniteDiagnosing && !IsAutoRunning);
         StopFortniteDiagnosticsCommand = new RelayCommand(_ => _fortniteDiagCts?.Cancel(), _ => IsFortniteDiagnosing);
+        ExportPoe2ReportCommand = new RelayCommand(_ => ExportPoe2Report(), _ => _lastPoeReport is not null);
         RunPoe2DiagnosticsCommand = new RelayCommand(async _ => await RunPoe2DiagnosticsAsync(), _ => !IsPoe2Diagnosing && !IsAutoRunning);
         StopPoe2DiagnosticsCommand = new RelayCommand(_ => _poe2DiagCts?.Cancel(), _ => IsPoe2Diagnosing);
         RunPriorityOptimizeCommand = new RelayCommand(async _ => await RunPriorityOptimizeAsync(), _ => !IsPoe2Diagnosing && !IsAutoRunning);
@@ -357,6 +358,7 @@ public sealed partial class MainViewModel : ObservableObject
     public RelayCommand ApplyRiotFriendsDnsFixCommand { get; }
     public RelayCommand RunFortniteDiagnosticsCommand { get; }
     public RelayCommand StopFortniteDiagnosticsCommand { get; }
+    public RelayCommand ExportPoe2ReportCommand { get; }
     public RelayCommand RunPoe2DiagnosticsCommand { get; }
     public RelayCommand StopPoe2DiagnosticsCommand { get; }
     public RelayCommand RunPriorityOptimizeCommand { get; }

@@ -81,7 +81,9 @@ public sealed partial class Poe2DiagnosticsService
         "PathOfExileSteam",
         "PathOfExile",
         "PathOfExile_x64",
-        "PathOfExile2"
+        "PathOfExile2",
+        "PathOfExile2Steam",
+        "PathOfExile2_x64"
     ];
 
     [GeneratedRegex(@"^(\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+.*Async connecting to\s+([^\s:]+):(\d+)", RegexOptions.IgnoreCase)]
@@ -237,6 +239,7 @@ public sealed partial class Poe2DiagnosticsService
                 Succeeded: true,
                 IsSpike: ms >= SpikeThresholdMs);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             sw.Stop();
@@ -246,7 +249,7 @@ public sealed partial class Poe2DiagnosticsService
                 port,
                 sw.ElapsedMilliseconds,
                 Succeeded: false,
-                IsSpike: true,
+                IsSpike: false,
                 Error: ex.Message);
         }
     }
@@ -341,6 +344,7 @@ public sealed partial class Poe2DiagnosticsService
                     hops.Add(new Poe2HopSample(ttl, "*", null, true));
                 }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch
             {
                 hops.Add(new Poe2HopSample(ttl, "*", null, true));

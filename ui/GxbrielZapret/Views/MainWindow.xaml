@@ -1573,6 +1573,7 @@
                                     <Button Content="{loc:Loc 'Остановить Fortnite'}" Command="{Binding StopFortniteDiagnosticsCommand}"
                                             Style="{StaticResource DangerButton}" Margin="0,0,8,8"
                                             Visibility="{Binding IsFortniteDiagnosing, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Content="PoE 2 JSON" Command="{Binding ExportPoe2ReportCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
                                     <Button Content="PoE 2" Command="{Binding RunPoe2DiagnosticsCommand}"
                                             Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"
                                             ToolTip="{loc:Loc 'Проверить Path of Exile 2 (инстанс, задержка RTT, спайки, DNS)'}"

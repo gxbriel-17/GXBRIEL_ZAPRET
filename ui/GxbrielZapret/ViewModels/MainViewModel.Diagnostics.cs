@@ -617,6 +617,18 @@ public sealed partial class MainViewModel
         }
     }
 
+    private string? _lastPoeReport;
+
+    private void ExportPoe2Report()
+    {
+        if (_lastPoeReport is null) return;
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "poe2-diagnostics.json", Filter = "JSON (*.json)|*.json", DefaultExt = ".json" };
+        if (dialog.ShowDialog() != true) return;
+        try { System.IO.File.WriteAllText(dialog.FileName, _lastPoeReport); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        { AutoStatusText = ex.Message; }
+    }
+
     private async Task RunPoe2DiagnosticsAsync()
     {
         if (IsPoe2Diagnosing) return;
@@ -630,20 +642,9 @@ public sealed partial class MainViewModel
             var pids = await Task.Run(Poe2DiagnosticsService.DetectGamePids, ct);
             bool hasDnsProxy = await Task.Run(Poe2DiagnosticsService.HasLocalLoopbackDnsProxy, ct);
 
-            string targetHost = "sto.login.pathofexile2.com";
-            int targetPort = Poe2DiagnosticsService.AuthPort;
-
-            string steamLog = @"F:\SteamLibrary\steamapps\common\Path of Exile 2\logs\Client.txt";
-            if (System.IO.File.Exists(steamLog))
-            {
-                var logEvents = await Task.Run(() => Poe2DiagnosticsService.ReadRecentClientLogEvents(steamLog, 120), ct);
-                var lastConnect = logEvents.LastOrDefault(e => e.Kind is "InstanceConnect" or "AuthConnect" && e.Port.HasValue);
-                if (lastConnect is not null && !string.IsNullOrWhiteSpace(lastConnect.TargetHostOrIp))
-                {
-                    targetHost = lastConnect.TargetHostOrIp;
-                    targetPort = lastConnect.Port!.Value;
-                }
-            }
+            var target = await Task.Run(() => Poe2TargetResolver.Resolve(pids), ct);
+            string targetHost = target.Host;
+            int targetPort = target.Port;
 
             var samples = new List<Poe2ProbeSample>();
             for (int i = 0; i < 5; i++)
@@ -665,7 +666,11 @@ public sealed partial class MainViewModel
             var cause = Poe2DiagnosticsService.AnalyzeCause(samples, hasDnsProxy, authStuck);
             string summary = Poe2DiagnosticsService.BuildSummary(cause, avgMs, maxMs, spikes, criticalSpikes);
             string procInfo = pids.Count > 0 ? $"Процесс PoE 2 найден (PID: {string.Join(", ", pids)})." : "Процесс PoE 2 не запущен.";
-            AutoStatusText = $"{procInfo} {summary}";
+            AutoStatusText = $"{procInfo} [{target.Source}; TCP connect] {summary}";
+            var stats = PoeTcpStatistics.Calculate(samples);
+            AppendLog($"[PoE 2 TCP connect] source={target.Source}, median={stats.MedianMs:F0}ms, jitter={stats.JitterMs:F1}ms, spikes 500/1000/2000={stats.Spikes500}/{stats.Spikes1000}/{stats.Spikes2000}, failures={stats.Failures}/{stats.Attempts}; game RTT unavailable.");
+            _lastPoeReport = PoeTcpStatistics.Export(samples, target.IsInstance);
+            ExportPoe2ReportCommand.RaiseCanExecuteChanged();
         }
         catch (OperationCanceledException)
         {
