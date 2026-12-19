@@ -96,5 +96,14 @@ public static class EngineValidator
             throw new InvalidOperationException(
                 $"SECURITY ERROR: winws2.exe SHA-256 mismatch!\nExpected: {entry.Sha256}\nActual:   {actualHash}\nExecution blocked to prevent untrusted code execution.");
         }
+
+        string root = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        foreach (string relative in new[] { "WinDivert.dll", "WinDivert64.sys", "cygwin1.dll",
+            "lua/zapret-lib.lua", "lua/zapret-antidpi.lua", "lua/zapret-auto.lua" })
+        {
+            string dependency = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(dependency) || !VerifyBinary(dependency, relative))
+                throw new InvalidOperationException($"SECURITY ERROR: missing or unverified engine dependency: {relative}");
+        }
     }
 }

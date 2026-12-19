@@ -11,6 +11,22 @@ namespace GxbrielZapret.Tests;
 public class EngineValidatorTests
 {
     [Fact]
+    public void EmbeddedRuntimeMatchesEveryPinnedDependency()
+    {
+        using var stream = typeof(EngineValidator).Assembly.GetManifestResourceStream("GXBRIEL_ZAPRET.engine.zapret2-runtime.zip");
+        Assert.NotNull(stream);
+        using var archive = new System.IO.Compression.ZipArchive(stream!);
+        foreach (var (name, entry) in EngineValidator.LoadManifest().Files)
+        {
+            var file = archive.GetEntry(name);
+            Assert.NotNull(file);
+            using var content = file!.Open();
+            string actual = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+            Assert.Equal(entry.Sha256, actual);
+        }
+    }
+
+    [Fact]
     public void Manifest_LoadsSuccessfully_AndContainsWinws2()
     {
         var manifest = EngineValidator.LoadManifest();
