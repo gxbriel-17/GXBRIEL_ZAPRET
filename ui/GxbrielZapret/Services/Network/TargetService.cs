@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -31,6 +31,15 @@ public sealed class TargetService
     public const string AggregateName = "targets";
 
     private readonly HttpClient _http;
+    private HashSet<string> _disabledTargets = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsIncluded(string name) => !_disabledTargets.Contains(name);
+
+    public void SetDisabledTargets(IEnumerable<string>? names, bool updateAggregate)
+    {
+        _disabledTargets = new HashSet<string>(names ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        if (updateAggregate) WriteAggregate();
+    }
 
     public TargetService()
     {
@@ -51,7 +60,7 @@ public sealed class TargetService
                 .Select(f => Path.GetFileNameWithoutExtension(f)!.Substring(Prefix.Length))
                 .Where(n => n.Length > 0 && !IsGeneratedPlaceholderName(n))
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                .Select(n => new CustomTarget { Name = n, DomainCount = ReadDomains(n).Count })
+                .Select(n => new CustomTarget { Name = n, DomainCount = ReadDomains(n).Count, IsIncluded = IsIncluded(n) })
                 .Where(t => t.DomainCount > 0)
                 .ToList();
         }
@@ -81,7 +90,7 @@ public sealed class TargetService
         try
         {
             return Directory.EnumerateFiles(AppPaths.ListsDir, Prefix + "*.txt")
-                .Where(f => !IsGeneratedPlaceholderName(Path.GetFileNameWithoutExtension(f)!.Substring(Prefix.Length)))
+                .Where(f => !IsGeneratedPlaceholderName(Path.GetFileNameWithoutExtension(f)!.Substring(Prefix.Length)) && IsIncluded(Path.GetFileNameWithoutExtension(f)!.Substring(Prefix.Length)))
                 .SelectMany(f => File.ReadAllLines(f))
                 .Select(l => l.Trim().ToLowerInvariant())
                 .Where(IsUsableDomainLine)

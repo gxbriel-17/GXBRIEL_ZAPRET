@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Mvvm;
@@ -8,6 +8,27 @@ namespace GxbrielZapret.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    public RelayCommand ToggleCustomTargetCommand { get; }
+    public RelayCommand EditDashboardTargetCommand { get; }
+    public RelayCommand AddDashboardTargetCommand { get; }
+    private bool CanEditCustomTargets => !IsRunning && !IsTransitioning && !IsAutoSelecting &&
+        !IsDiagnosing && !IsTestingSelectedPreset && !IsProfileVerifying;
+
+    private void ToggleCustomTarget(object? parameter)
+    {
+        if (parameter is not CustomTarget target || IsRunning || IsTransitioning ||
+            IsAutoSelecting || IsDiagnosing || IsTestingSelectedPreset || IsProfileVerifying) return;
+        var disabled = new HashSet<string>(Settings.DisabledCustomTargets ?? new(), StringComparer.OrdinalIgnoreCase);
+        if (target.IsIncluded) disabled.Add(target.Name);
+        else disabled.Remove(target.Name);
+        _targets.SetDisabledTargets(disabled, updateAggregate: true);
+        Settings.DisabledCustomTargets = disabled.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        _settingsSvc.Save();
+        target.IsIncluded = _targets.IsIncluded(target.Name);
+        RebuildDiagRows();
+        RecordDashboardEvent(Loc.T("Изменён выбор собственных целей"));
+    }
+
     public RelayCommand CycleServicePriorityCommand { get; }
 
     private int PriorityLevel(SelectedServices service) =>

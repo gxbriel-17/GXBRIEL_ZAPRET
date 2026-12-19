@@ -66,6 +66,9 @@ public sealed partial class MainViewModel : ObservableObject
         ThemeService.Apply(Settings.ThemeMode);
         CycleServicePriorityCommand = new RelayCommand(CycleServicePriority);
         InitializeComparison();
+        ToggleCustomTargetCommand = new RelayCommand(ToggleCustomTarget, _ => CanEditCustomTargets);
+        EditDashboardTargetCommand = new RelayCommand(p => OpenTargetPopup(p as CustomTarget), _ => CanEditCustomTargets);
+        AddDashboardTargetCommand = new RelayCommand(() => OpenTargetPopup(null), () => CanEditCustomTargets);
         _initializer = InitializeCoreAsync;
         _unexpectedRecovery = new UnexpectedEngineRecovery(
             () => !_isShuttingDown && Settings.AutoHeal && Settings.DesiredBypassEnabled,
@@ -262,6 +265,7 @@ public sealed partial class MainViewModel : ObservableObject
         // silently expand the everyday list to hundreds of near-duplicates.
         FilterMode = PresetFilterMode.Catalog;
 
+        _targets.SetDisabledTargets(Settings.DisabledCustomTargets, updateAggregate: true);
         RebuildDiagRows();
         ReloadTargets();
         InitializeDiscovery();
@@ -711,6 +715,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RaiseCommandStates()
     {
+        ToggleCustomTargetCommand?.RaiseCanExecuteChanged();
+        EditDashboardTargetCommand?.RaiseCanExecuteChanged();
+        AddDashboardTargetCommand?.RaiseCanExecuteChanged();
         StartCommand.RaiseCanExecuteChanged();
         StopCommand.RaiseCanExecuteChanged();
         ToggleCommand.RaiseCanExecuteChanged();
