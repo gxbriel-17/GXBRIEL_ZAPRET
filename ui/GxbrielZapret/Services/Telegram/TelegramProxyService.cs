@@ -1023,9 +1023,15 @@ public sealed class TelegramProxyService : IDisposable
     /// <param name="dcIdx">DC index to announce, exactly as a client would: positive for the chat lane,
     /// NEGATIVE for the media one. The two now take different upstreams by default, so a chat-only
     /// self-test no longer exercises the path file transfers actually use.</param>
-    public async Task<string> BridgeSelfTestAsync(int dcIdx = 2, CancellationToken ct = default)
+    public async Task<string> BridgeSelfTestAsync(int dcIdx = 2, CancellationToken ct = default) =>
+        (await ProbeBridgeAsync(dcIdx, ct)).Detail;
+
+    public sealed record BridgeProbeResult(bool Passed, string Detail, long ElapsedMs);
+
+    public async Task<BridgeProbeResult> ProbeBridgeAsync(int dcIdx, CancellationToken ct = default)
     {
-        if (!IsRunning) return Loc.T("тест моста: прокси не запущен");
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        if (!IsRunning) return new(false, Loc.T("тест моста: прокси не запущен"), timer.ElapsedMilliseconds);
         LogLine?.Invoke(Loc.T("[tg-proxy] ── тест моста, полоса «{0}» (loopback-клиент через реальный мост) ──",
             LaneName(dcIdx < 0)));
         using var cli = new TcpClient { NoDelay = true };
@@ -1051,7 +1057,8 @@ public sealed class TelegramProxyService : IDisposable
             BinaryPrimitives.WriteInt64LittleEndian(msg.AsSpan(8), msgId);
             BinaryPrimitives.WriteInt32LittleEndian(msg.AsSpan(16), 20);
             BinaryPrimitives.WriteUInt32LittleEndian(msg.AsSpan(20), 0xbe7e8ef1);
-            TgProxyProto.RandomBytes(16).CopyTo(msg, 24);
+            var nonce = TgProxyProto.RandomBytes(16);
+            nonce.CopyTo(msg, 24);
             var framed = new byte[4 + msg.Length];
             BinaryPrimitives.WriteInt32LittleEndian(framed, msg.Length);
             msg.CopyTo(framed, 4);
@@ -1066,29 +1073,32 @@ public sealed class TelegramProxyService : IDisposable
             to.CancelAfter(9000);
             try
             {
-                while (plain.Count < 28)
+                while (plain.Count < 44)
                 {
                     int n = await ns.ReadAsync(buf, to.Token);
                     if (n <= 0) break;
                     plain.AddRange(recv.Update(buf.AsSpan(0, n).ToArray()));
                 }
             }
-            catch (OperationCanceledException) { /* timed out */ }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* timed out */ }
 
             string verdict;
-            if (plain.Count < 28)
+            bool valid = false;
+            if (plain.Count < 44)
                 verdict = Loc.T("МОСТ: resPQ не дошёл ({0}б) — мост не донёс ответ Telegram до клиента", plain.Count);
             else
             {
                 uint ctor = BinaryPrimitives.ReadUInt32LittleEndian(plain.ToArray().AsSpan(24, 4));
-                verdict = ctor == 0x05162463
+                valid = ctor == 0x05162463 && plain.Skip(28).Take(16).SequenceEqual(nonce);
+                verdict = valid
                     ? Loc.T("МОСТ OK: resPQ прошёл через мост неповреждённым — re-encryption и splitter исправны")
                     : Loc.T("МОСТ ПОВРЕЖДЁН: ждал resPQ 0x05162463, пришло 0x{0:x8} — баг в мосте (не сеть!)", ctor);
             }
             LogLine?.Invoke("[tg-proxy] " + verdict);
-            return verdict;
+            return new(valid, verdict, timer.ElapsedMilliseconds);
         }
-        catch (Exception ex) { return Loc.T("тест моста: ошибка ") + ex.Message; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return new(false, Loc.T("тест моста: ошибка ") + ex.Message, timer.ElapsedMilliseconds); }
     }
 
     /// <returns>How the bridge ended: <see cref="BridgeOutcome.DeadFront"/> (relayed nothing),
