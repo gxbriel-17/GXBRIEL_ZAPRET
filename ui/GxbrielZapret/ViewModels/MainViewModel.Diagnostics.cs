@@ -647,30 +647,43 @@ public sealed partial class MainViewModel
             int targetPort = target.Port;
 
             var samples = new List<Poe2ProbeSample>();
-            for (int i = 0; i < 5; i++)
+            while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                AutoStatusText = $"PoE 2: замер {i + 1}/5 ({targetHost}:{targetPort})...";
                 var sample = await Poe2DiagnosticsService.ProbeTcpLatencyAsync(targetHost, targetPort, 5000, ct);
                 samples.Add(sample);
-                if (i < 4) await Task.Delay(500, ct);
+                if (samples.Count > 120) samples.RemoveAt(0);
+
+                var stats = PoeTcpStatistics.Calculate(samples);
+                var okSamples = samples.Where(s => s.Succeeded).ToList();
+                long? avgMs = okSamples.Count > 0 ? (long)okSamples.Average(s => s.LatencyMs) : null;
+                long? maxMs = okSamples.Count > 0 ? okSamples.Max(s => s.LatencyMs) : null;
+                bool authStuck = !target.IsInstance && samples.Count >= 5 && okSamples.Count == 0;
+                var cause = Poe2DiagnosticsService.AnalyzeCause(samples, hasDnsProxy, authStuck);
+                string summary = Poe2DiagnosticsService.BuildSummary(cause, avgMs, maxMs, stats.Spikes500, stats.Spikes2000);
+                string procInfo = pids.Count > 0 ? $"PoE 2 запущен (PID: {string.Join(", ", pids)})." : "PoE 2 не запущен.";
+                AutoStatusText = $"{procInfo} [{target.Source}; TCP connect] {summary} Замеров {stats.Attempts}, скачки 500/1000/2000: {stats.Spikes500}/{stats.Spikes1000}/{stats.Spikes2000}.";
+                _lastPoeReport = PoeTcpStatistics.Export(samples, target.IsInstance);
+                ExportPoe2ReportCommand.RaiseCanExecuteChanged();
+
+                if (pids.Count == 0 && samples.Count >= 5) break;
+                if (samples.Count < 5)
+                {
+                    await Task.Delay(500, ct);
+                    continue;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                pids = await Task.Run(Poe2DiagnosticsService.DetectGamePids, ct);
+                if (pids.Count == 0) break;
+                var next = await Task.Run(() => Poe2TargetResolver.Resolve(pids), ct);
+                if (next.Host != targetHost || next.Port != targetPort)
+                {
+                    samples.Clear();
+                    target = next;
+                    targetHost = next.Host;
+                    targetPort = next.Port;
+                }
             }
-
-            var okSamples = samples.Where(s => s.Succeeded).ToList();
-            long? avgMs = okSamples.Count > 0 ? (long)okSamples.Average(s => s.LatencyMs) : null;
-            long? maxMs = okSamples.Count > 0 ? okSamples.Max(s => s.LatencyMs) : null;
-            int spikes = samples.Count(s => s.IsSpike);
-            int criticalSpikes = samples.Count(s => !s.Succeeded || s.LatencyMs >= Poe2DiagnosticsService.CriticalSpikeThresholdMs);
-            bool authStuck = targetPort == Poe2DiagnosticsService.AuthPort && okSamples.Count == 0;
-
-            var cause = Poe2DiagnosticsService.AnalyzeCause(samples, hasDnsProxy, authStuck);
-            string summary = Poe2DiagnosticsService.BuildSummary(cause, avgMs, maxMs, spikes, criticalSpikes);
-            string procInfo = pids.Count > 0 ? $"Процесс PoE 2 найден (PID: {string.Join(", ", pids)})." : "Процесс PoE 2 не запущен.";
-            AutoStatusText = $"{procInfo} [{target.Source}; TCP connect] {summary}";
-            var stats = PoeTcpStatistics.Calculate(samples);
-            AppendLog($"[PoE 2 TCP connect] source={target.Source}, median={stats.MedianMs:F0}ms, jitter={stats.JitterMs:F1}ms, spikes 500/1000/2000={stats.Spikes500}/{stats.Spikes1000}/{stats.Spikes2000}, failures={stats.Failures}/{stats.Attempts}; game RTT unavailable.");
-            _lastPoeReport = PoeTcpStatistics.Export(samples, target.IsInstance);
-            ExportPoe2ReportCommand.RaiseCanExecuteChanged();
         }
         catch (OperationCanceledException)
         {
