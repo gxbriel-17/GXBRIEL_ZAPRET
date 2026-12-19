@@ -1,0 +1,7 @@
+{
+  "dateUtc": "2026-12-19T19:10:01Z",
+  "mode": "baseline, winws2 not running",
+  "durationSecondsApprox": 11,
+  "youtube": { "htmlAndJavaScript": true, "videoPassed": null, "videoBytes": 0, "megabitsPerSecond": null, "firstByteMs": null },
+  "discord": { "gatewayHello": true, "firstByteMs": 907, "voice": "not tested" }
+}
