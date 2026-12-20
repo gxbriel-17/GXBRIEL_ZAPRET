@@ -23,7 +23,8 @@ public sealed record ServiceHealthSnapshot(
     DateTime Timestamp,
     long Revision = 0,
     string DiscordDetails = "",
-    string YouTubeDetails = "")
+    string YouTubeDetails = "",
+    DateTime DiscordCheckedUtc = default, DateTime YouTubeCheckedUtc = default)
 {
     public bool IsFullyHealthy => Discord == ServiceHealthState.Working && YouTube == ServiceHealthState.Working;
     public bool IsHealthyFor(AutoScope scope) => scope switch
@@ -81,6 +82,7 @@ public sealed class ServiceHealthMonitor : IDisposable
     private long _generation;
     private long _revision;
     private DateTime _timestamp;
+    private DateTime _discordCheckedUtc, _youTubeCheckedUtc;
     private int _activeProbes;
     private bool _disposed;
     private AutoScope _watchdogScope;
@@ -116,6 +118,7 @@ public sealed class ServiceHealthMonitor : IDisposable
             _generation++;
             _revision++;
             _timestamp = default;
+            _discordCheckedUtc = _youTubeCheckedUtc = default;
             DiscordState = ServiceHealthState.NotChecked;
             YouTubeState = ServiceHealthState.NotChecked;
             DiscordDetails = Loc.T("Не проверено");
@@ -184,11 +187,13 @@ public sealed class ServiceHealthMonitor : IDisposable
                 {
                     DiscordState = dcOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
                     DiscordDetails = dcText;
+                    _discordCheckedUtc = DateTime.UtcNow;
                 }
                 if (checkYouTube)
                 {
                     YouTubeState = ytOk switch { true => ServiceHealthState.Working, false => ServiceHealthState.Failed, _ => ServiceHealthState.Inconclusive };
                     YouTubeDetails = ytText;
+                    _youTubeCheckedUtc = DateTime.UtcNow;
                 }
                 _timestamp = DateTime.UtcNow;
                 _revision++;
@@ -208,11 +213,13 @@ public sealed class ServiceHealthMonitor : IDisposable
                     {
                         DiscordState = ServiceHealthState.NotChecked;
                         DiscordDetails = Loc.T("Проверка отменена");
+                        _discordCheckedUtc = default;
                     }
                     if (scope is AutoScope.Both or AutoScope.YouTube)
                     {
                         YouTubeState = ServiceHealthState.NotChecked;
                         YouTubeDetails = Loc.T("Проверка отменена");
+                        _youTubeCheckedUtc = default;
                     }
                     _timestamp = default;
                     _revision++;
@@ -233,11 +240,13 @@ public sealed class ServiceHealthMonitor : IDisposable
                     {
                         DiscordState = ServiceHealthState.Inconclusive;
                         DiscordDetails = ex.Message;
+                        _discordCheckedUtc = DateTime.UtcNow;
                     }
                     if (scope is AutoScope.Both or AutoScope.YouTube)
                     {
                         YouTubeState = ServiceHealthState.Inconclusive;
                         YouTubeDetails = ex.Message;
+                        _youTubeCheckedUtc = DateTime.UtcNow;
                     }
                     _timestamp = DateTime.UtcNow;
                     _revision++;
@@ -393,7 +402,7 @@ public sealed class ServiceHealthMonitor : IDisposable
     public ServiceHealthSnapshot GetSnapshot()
     {
         lock (_stateLock)
-            return new(DiscordState, YouTubeState, TelegramState, _timestamp, _revision, DiscordDetails, YouTubeDetails);
+            return new(DiscordState, YouTubeState, TelegramState, _timestamp, _revision, DiscordDetails, YouTubeDetails, _discordCheckedUtc, _youTubeCheckedUtc);
     }
 
     public void Dispose()

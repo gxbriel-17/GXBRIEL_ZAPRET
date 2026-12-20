@@ -171,7 +171,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(TelegramReachabilityText));
         OnPropertyChanged(nameof(TelegramDashboardStatus));
         OnPropertyChanged(nameof(TelegramChatStatus));
-            OnPropertyChanged(nameof(TelegramServiceDashboardText));
+        OnPropertyChanged(nameof(TelegramServiceDashboardText));
+        OnPropertyChanged(nameof(TelegramDashboardResult));
         OnPropertyChanged(nameof(TelegramChatChannelText));
         OnPropertyChanged(nameof(TelegramMediaStatus));
         OnPropertyChanged(nameof(TelegramMediaChannelText));
@@ -373,6 +374,7 @@ public sealed partial class MainViewModel
         {
             var report = await _tgProxy.DetailedDiagnosticCheckAsync();
             _lastTelegramReport = report;
+            RefreshServiceCheckTimes();
             LastTelegramDiagnostics = report.ToSafeDiagnosticText();
             TelegramProxyStatus = report.Summary;
             _tgProxy.RaiseLogLine(Loc.T("[tg-proxy] Результаты проверки:\n{0}", LastTelegramDiagnostics));
@@ -388,6 +390,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(TelegramReachabilityText));
             OnPropertyChanged(nameof(TelegramChatStatus));
             OnPropertyChanged(nameof(TelegramServiceDashboardText));
+            OnPropertyChanged(nameof(TelegramDashboardResult));
             OnPropertyChanged(nameof(TelegramChatChannelText));
             OnPropertyChanged(nameof(TelegramMediaStatus));
             OnPropertyChanged(nameof(TelegramMediaChannelText));

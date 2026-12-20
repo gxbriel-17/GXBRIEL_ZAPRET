@@ -324,6 +324,7 @@ public sealed partial class MainViewModel
             NetworkReachabilityText = Loc.T("Не проверено");
         }
         OnPropertyChanged(nameof(NetworkHealthSummaryText));
+        RefreshServiceCheckTimes();
 
         if (_pendingWatchdogRecoveryAfterGame && !RiotDiagnosticsService.IsActiveGameMatchRunning())
         {
@@ -525,6 +526,8 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            _riotCheckedUtc = DateTime.UtcNow;
+            RefreshServiceCheckTimes();
             IsRiotDiagnosing = false;
             _riotDiagCts?.Dispose();
             _riotDiagCts = null;
@@ -611,6 +614,8 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            _fortniteCheckedUtc = DateTime.UtcNow;
+            RefreshServiceCheckTimes();
             IsFortniteDiagnosing = false;
             _fortniteDiagCts?.Dispose();
             _fortniteDiagCts = null;

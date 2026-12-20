@@ -80,6 +80,7 @@ public sealed partial class MainViewModel
             LastTelegramDiagnostics = null;
             OnPropertyChanged(nameof(TelegramChatStatus));
             OnPropertyChanged(nameof(TelegramServiceDashboardText));
+            OnPropertyChanged(nameof(TelegramDashboardResult));
             OnPropertyChanged(nameof(TelegramMediaStatus));
             OnPropertyChanged(nameof(TelegramReachabilityStatus));
         }
