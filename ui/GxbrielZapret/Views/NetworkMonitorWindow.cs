@@ -18,6 +18,7 @@ internal sealed class NetworkMonitorWindow : Window
     private readonly TextBox dns = new() { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly Button start = new() { Content = "Старт", Margin = new Thickness(4) };
     private readonly Button stop = new() { Content = "Стоп", Margin = new Thickness(4), IsEnabled = false };
+    private readonly Button dnsCheck = new() { Content = "Проверить DNS vs DoH", Margin = new Thickness(4) };
     private readonly Button export = new() { Content = "Экспорт отчёта", Margin = new Thickness(4) };
     private CancellationTokenSource? session;
 
@@ -28,7 +29,7 @@ internal sealed class NetworkMonitorWindow : Window
         var root = new DockPanel { Margin = new Thickness(12) };
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal };
         toolbar.Children.Add(new TextBlock { Text = "IP сервера", VerticalAlignment = VerticalAlignment.Center });
-        toolbar.Children.Add(target); toolbar.Children.Add(start); toolbar.Children.Add(stop); toolbar.Children.Add(export);
+        toolbar.Children.Add(target); toolbar.Children.Add(start); toolbar.Children.Add(stop); toolbar.Children.Add(dnsCheck); toolbar.Children.Add(export);
         DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
         var tabs = new TabControl();
         tabs.Items.Add(new TabItem { Header = "TCP IPv4", Content = tcp });
@@ -39,6 +40,7 @@ internal sealed class NetworkMonitorWindow : Window
         dns.Text = BuildDnsSnapshot();
         start.Click += async (_, _) => await StartAsync();
         stop.Click += (_, _) => session?.Cancel();
+        dnsCheck.Click += async (_, _) => await RunDnsBenchmarkAsync();
         export.Click += (_, _) => ExportReport();
         Closed += (_, _) => session?.Cancel();
         Loaded += async (_, _) => await StartAsync();
@@ -154,6 +156,31 @@ internal sealed class NetworkMonitorWindow : Window
             lines.Add($"Ошибка чтения DNS: {ex.Message}");
         }
         return string.Join(Environment.NewLine, lines);
+    }
+
+    private async Task RunDnsBenchmarkAsync()
+    {
+        dnsCheck.IsEnabled = false;
+        try
+        {
+            string probeDomain = !string.IsNullOrWhiteSpace(target.Text) && !IPAddress.TryParse(target.Text.Trim(), out _)
+                ? target.Text.Trim()
+                : "sto.login.pathofexile2.com";
+            dns.Text = BuildDnsSnapshot() + Environment.NewLine + Environment.NewLine + $"Проверка DNS vs DoH для {probeDomain}...";
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var results = await NetworkToolsDiagnosticsService.BenchmarkDnsVsDohAsync(probeDomain, cts.Token);
+            dns.Text = BuildDnsSnapshot() + Environment.NewLine + Environment.NewLine +
+                       $"=== Сравнение DNS vs DoH ({probeDomain}) ===" + Environment.NewLine +
+                       NetworkToolsDiagnosticsService.FormatDnsBenchmarkReport(results);
+        }
+        catch (Exception ex)
+        {
+            dns.Text = BuildDnsSnapshot() + Environment.NewLine + Environment.NewLine + $"Ошибка DNS-проверки: {ex.Message}";
+        }
+        finally
+        {
+            dnsCheck.IsEnabled = true;
+        }
     }
 
     private void ExportReport()
