@@ -1,0 +1,123 @@
+﻿<Window x:Class="GxbrielZapret.Views.StrategyComparisonWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:GxbrielZapret.Localization"
+        Title="Сравнение стратегий" Width="1000" Height="570" MinWidth="600" MinHeight="360"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBgBrush}"
+        Foreground="{DynamicResource FgBrush}" FontFamily="{StaticResource UiFont}">
+    <Window.Resources>
+        <Style x:Key="ComparisonChoice" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="choice" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush2}"
+                                                BorderThickness="1" CornerRadius="8" Padding="10,6">
+                                            <DockPanel>
+                                                <Path DockPanel.Dock="Right" Data="M 0,0 L 4,4 8,0" Stroke="{DynamicResource FgMutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                <ContentPresenter/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="choice" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              IsHitTestVisible="False" Margin="10,0,26,0" VerticalAlignment="Center"/>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False">
+                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" CornerRadius="8" Padding="3">
+                                    <ScrollViewer MaxHeight="260"><ItemsPresenter/></ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="Opacity" Value="0.9"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="item" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="{DynamicResource SurfaceHoverBrush}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="{DynamicResource MauveTintBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ComparisonCellText" TargetType="TextBlock">
+            <Setter Property="Margin" Value="8,5"/>
+            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+        </Style>
+        <Style x:Key="ComparisonHeader" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+            <Setter Property="Padding" Value="8,7"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush2}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="{loc:Loc 'Сравнение стратегий'}" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock Text="{loc:Loc 'Результаты текущего сеанса подбора по сервисам и этапам.'}" Foreground="{DynamicResource FgMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+        <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+            <TextBlock Text="{loc:Loc 'Сервис'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox Style="{StaticResource ComparisonChoice}" ItemsSource="{Binding ComparisonServices}" SelectedItem="{Binding ComparisonService}" MinWidth="140" Margin="0,0,16,0" AutomationProperties.Name="Сервис"/>
+            <TextBlock Text="{loc:Loc 'Сортировка'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox Style="{StaticResource ComparisonChoice}" ItemsSource="{Binding ComparisonSortOptions}" SelectedItem="{Binding ComparisonSort}" MinWidth="140" AutomationProperties.Name="Сортировка"/>
+        </WrapPanel>
+        <Grid Grid.Row="2">
+            <DataGrid ItemsSource="{Binding ComparisonView}" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column"
+                      Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource FgBrush}"
+                      RowBackground="{DynamicResource SurfaceBrush}" AlternatingRowBackground="{DynamicResource SurfaceAltBrush}"
+                      BorderBrush="{DynamicResource BorderBrush2}" GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="{DynamicResource BorderBrush2}" ColumnHeaderStyle="{StaticResource ComparisonHeader}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="Стратегия" Binding="{Binding Candidate}" Width="*"/>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="Сервис" Binding="{Binding Service}" Width="Auto"/>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="Этап" Binding="{Binding StageText}" Width="Auto"/>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="Статус" Binding="{Binding StatusText}" Width="Auto"/>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="p95, мс" Binding="{Binding P95Ms, TargetNullValue=—}" Width="Auto"/>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="Ошибки этапа" Binding="{Binding FailedStages, TargetNullValue=—}" Width="Auto"/>
+                    <DataGridTextColumn ElementStyle="{StaticResource ComparisonCellText}" Header="Время проверки" Binding="{Binding CheckedAt, StringFormat={}{0:dd.MM.yyyy HH:mm:ss zzz}, TargetNullValue=—}" Width="Auto"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock Text="{loc:Loc 'Результатов пока нет. Запустите подбор стратегии.'}" Foreground="{DynamicResource FgMutedBrush}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ComparisonView.IsEmpty}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="{loc:Loc 'Закрыть'}" Style="{StaticResource GhostButton}" Click="CloseClick" IsCancel="True" Margin="12,0,0,0"/>
+            <TextBlock Text="{loc:Loc 'Прочерк означает отсутствие измерения. p95 доступен при достаточном числе проб.'}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource FgMutedBrush}"/>
+        </DockPanel>
+    </Grid>
+</Window>

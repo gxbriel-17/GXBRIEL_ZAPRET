@@ -92,9 +92,11 @@ public sealed partial class MainViewModel
 
     private void UpdatePoe2Dashboard(int successful, int total, bool isInstance)
     {
+        _poeCheckedUtc = DateTime.UtcNow;
         Poe2DashboardSeverity = total == 0 ? DiagStatus.Skip :
             successful == total ? DiagStatus.Ok : successful == 0 ? DiagStatus.Fail : DiagStatus.Skip;
         Poe2DashboardStatus = Loc.T(isInstance ? "TCP инстанса: {0}/{1} · {2}" : "TCP входа: {0}/{1} · {2}", successful, total, DateTime.Now.ToString("HH:mm"));
+        OnPropertyChanged(nameof(PoeDashboardResult));
     }
 
     public ObservableCollection<string> DashboardEvents { get; } = new();

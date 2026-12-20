@@ -87,6 +87,48 @@ internal static class ScreenshotHarness
 
             var vm = (MainViewModel)window.DataContext;
 
+            if (Environment.GetCommandLineArgs().Contains("--monitor-review", StringComparer.OrdinalIgnoreCase))
+            {
+                vm.IsSimpleMode = false;
+                foreach (bool light in new[] { false, true })
+                {
+                    if (light) vm.ThemeIsLight = true;
+                    else vm.ThemeIsDark = true;
+                    var preview = new Views.NetworkMonitorWindow(true) { Owner = window, Width = 950, Height = 620 };
+                    preview.SetRoutePreviewForHarness();
+                    preview.Show();
+                    await SettleAndSnap(preview, Path.Combine(outDir, $"monitor-{(light ? "light" : "dark")}.png"));
+                    preview.Close();
+                    var details = new Views.ServiceDetailsWindow(
+                        new Views.ServiceDetails("YouTube", "HTML + JS + видео", "Пример результата проверки доступности.", DateTime.UtcNow),
+                        () => { }, true) { Owner = window };
+                    details.Show();
+                    await SettleAndSnap(details, Path.Combine(outDir, $"details-{(light ? "light" : "dark")}.png"));
+                    details.Close();
+                    if (vm.AutoCandidates.Count == 0)
+                    {
+                        var service = Models.SelectedServices.YouTube;
+                        var now = DateTimeOffset.UtcNow;
+                        foreach (var item in new[] { (Name: "Пример A", Ms: 95L, Pass: true), (Name: "Пример B", Ms: 150L, Pass: false) })
+                        {
+                            var evidence = new Services.Strategies.ServiceProbeEvidence(service, Services.Strategies.ServiceProbeStage.Application,
+                                item.Pass ? Services.Strategies.ServiceProbeStatus.Passed : Services.Strategies.ServiceProbeStatus.Failed,
+                                now, TimeSpan.FromMilliseconds(item.Ms), "Пример", item.Ms, item.Ms + 20);
+                            var assessment = new Services.Strategies.ServiceCandidateAssessment(item.Name,
+                                new Dictionary<Models.SelectedServices, IReadOnlyList<Services.Strategies.ServiceProbeEvidence>> { [service] = new[] { evidence } }, now);
+                            var row = new AutoCandidateRow(item.Name);
+                            row.Apply(new Services.Strategies.AutoScore(item.Name, item.Pass ? 1 : 0, item.Pass ? 0 : 1, 1, Assessment: assessment));
+                            vm.AutoCandidates.Add(row);
+                        }
+                    }
+                    var comparison = new StrategyComparisonWindow { Owner = window, DataContext = vm };
+                    comparison.Show();
+                    await SettleAndSnap(comparison, Path.Combine(outDir, $"comparison-{(light ? "light" : "dark")}.png"));
+                    comparison.Close();
+                }
+                return;
+            }
+
             if (Environment.GetCommandLineArgs().Contains("--tools-review", StringComparer.OrdinalIgnoreCase))
             {
                 vm.UseExampleDnsForScreenshot = true;

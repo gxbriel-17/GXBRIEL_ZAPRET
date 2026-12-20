@@ -30,5 +30,7 @@ public class ComparisonTests
         Assert.Null(row.P95Ms);
         Assert.Null(row.FailedStages);
         Assert.Null(row.DurationMs);
+        Assert.Equal(evidence.StartedAt, row.CheckedAt);
+        Assert.Equal("Не проверено", row.StatusText);
     }
 }
