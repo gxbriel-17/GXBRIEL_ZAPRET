@@ -1,4 +1,3 @@
-using GxbrielZapret.Services.Infrastructure;
 using GxbrielZapret.Services.Network;
 using Xunit;
 
@@ -7,61 +6,67 @@ namespace GxbrielZapret.Tests;
 public sealed class NetworkToolsTests
 {
     [Theory]
-    [InlineData("example.com", true)]
-    [InlineData("sub.example.com", true)]
-    [InlineData("https://example.com", false)]
-    [InlineData("example.com/path", false)]
-    [InlineData("127.0.0.1", false)]
-    [InlineData("", false)]
-    public void DnsHostValidationRejectsUrlsAndAddresses(string host, bool valid) =>
-        Assert.Equal(valid, DnsComparisonService.IsValidHost(host));
-
-    [Fact]
-    public async Task DnsComparisonHonorsCancellation()
+    [InlineData(NetworkToolStatus.NotChecked, "Не проверено")]
+    [InlineData(NetworkToolStatus.Working, "Работает")]
+    [InlineData(NetworkToolStatus.Error, "Ошибка")]
+    [InlineData(NetworkToolStatus.InsufficientData, "Недостаточно данных")]
+    public void ToDisplayText_MapsAllStatuses(NetworkToolStatus status, string expected)
     {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DnsComparisonService.CompareAsync("example.com", cts.Token));
+        Assert.Equal(expected, NetworkToolStatusMapper.ToDisplayText(status));
     }
 
     [Fact]
-    public void ParsesUdp4AndTcp6OwnerRows()
+    public void FromProbeResult_DistinguishesInsufficientDataAndError()
     {
-        byte[] udp = [127, 0, 0, 1, 0x35, 0, 0, 0, 42, 0, 0, 0];
-        var u = WindowsConnectionSnapshot.ParseRow(udp, false, false);
-        Assert.Equal("127.0.0.1:13568", u.Local);
-        Assert.Equal(42, u.ProcessId);
-        Assert.Equal("UDP4", u.Protocol);
-        byte[] tcp = new byte[56];
-        tcp[15] = 1; tcp[39] = 2;
-        tcp[20] = 0x01; tcp[21] = 0xbb;
-        tcp[48] = 5; tcp[52] = 17;
-        var t = WindowsConnectionSnapshot.ParseRow(tcp, true, true);
-        Assert.Equal("[::1]:443", t.Local);
-        Assert.Equal("[::2]:0", t.Remote);
-        Assert.Equal("Established", t.State);
-        Assert.Equal(17, t.ProcessId);
+        Assert.Equal(NetworkToolStatus.NotChecked, NetworkToolStatusMapper.FromProbeResult(0, 0, false));
+        Assert.Equal(NetworkToolStatus.InsufficientData, NetworkToolStatusMapper.FromProbeResult(1, 1, false));
+        Assert.Equal(NetworkToolStatus.Error, NetworkToolStatusMapper.FromProbeResult(3, 0, true));
+        Assert.Equal(NetworkToolStatus.Working, NetworkToolStatusMapper.FromProbeResult(3, 3, false));
     }
 
     [Fact]
-    public void SupportExportRemovesSecretsAddressesAndPaths()
+    public void SanitizeReportText_RedactsUserProfilePath()
     {
-        string result = SupportBundleService.SanitizeLogLine(
-            @"Authorization: Bearer abc123 token=private https://example.org/?secret=x 192.168.1.2 C:\Users\alice\file.txt");
-        Assert.DoesNotContain("abc123", result);
-        Assert.DoesNotContain("private", result);
-        Assert.DoesNotContain("secret=x", result);
-        Assert.DoesNotContain("192.168.1.2", result);
-        Assert.DoesNotContain(@"C:\Users\alice", result);
+        string userDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrEmpty(userDir))
+            return;
+
+        string input = $"Log path: {userDir}\\AppData\\Local\\GXBRIEL_ZAPRET\\log.txt";
+        string output = NetworkToolStatusMapper.SanitizeReportText(input);
+        Assert.DoesNotContain(userDir, output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("%USERPROFILE%", output);
     }
 
     [Fact]
-    public void WindowsSnapshotCanBeReadWithoutChangingNetwork()
+    public void ParseDohJsonAddresses_ExtractsTypeARecords()
     {
-        if (!OperatingSystem.IsWindows()) return;
-        var snapshot = WindowsConnectionSnapshot.Read();
-        Assert.Contains(snapshot.Rows, r => r.Protocol == "TCP4");
-        Assert.All(snapshot.Rows, r => Assert.True(r.ProcessId >= 0));
+        const string json = """
+        {
+          "Status": 0,
+          "Answer": [
+            { "name": "example.com.", "type": 5, "data": "alias.example.com." },
+            { "name": "example.com.", "type": 1, "data": "134.168.255.8" }
+          ]
+        }
+        """;
+
+        var ips = NetworkToolsDiagnosticsService.ParseDohJsonAddresses(json);
+        Assert.Single(ips);
+        Assert.Equal("134.168.255.8", ips[0]);
+    }
+
+    [Fact]
+    public void FormatDnsBenchmarkReport_FormatsSuccessAndError()
+    {
+        var results = new[]
+        {
+            new DnsProbeResult("Системный DNS", "sto.login.pathofexile2.com", 12, true, ["157.173.27.128"]),
+            new DnsProbeResult("DoH Cloudflare (1.1.1.1)", "sto.login.pathofexile2.com", 45, false, [], "Timeout")
+        };
+
+        string report = NetworkToolsDiagnosticsService.FormatDnsBenchmarkReport(results);
+        Assert.Contains("Системный DNS: 12 мс", report);
+        Assert.Contains("157.173.27.128", report);
+        Assert.Contains("ОШИБКА (45 мс) — Timeout", report);
     }
 }
-

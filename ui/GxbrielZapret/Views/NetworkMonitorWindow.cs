@@ -25,6 +25,8 @@ internal sealed class NetworkMonitorWindow : Window
     private readonly TabControl tabs = new();
     private readonly Action<bool, int>? onResult;
     private CancellationTokenSource? session;
+    private CancellationTokenSource? dnsSession;
+    private IReadOnlyList<DnsProbeResult> dnsResults = [];
     private List<MonitorDisplayRow> latest = [];
     private readonly Dictionary<ConnectionEndpoint, DateTime> firstSeen = new();
     private IReadOnlyList<RouteSample> latestRoute = [];
@@ -36,6 +38,9 @@ internal sealed class NetworkMonitorWindow : Window
         Width = 950; Height = 620; MinWidth = 600; MinHeight = 380;
         SetResourceReference(BackgroundProperty, "CanvasBgBrush");
         SetResourceReference(ForegroundProperty, "FgBrush");
+        grid.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        grid.SetResourceReference(ForegroundProperty, "FgBrush");
+        grid.SetResourceReference(BorderBrushProperty, "BorderBrush2");
         var root = new DockPanel { Margin = new Thickness(12) };
         var toolbar = new WrapPanel();
         toolbar.Children.Add(new TextBlock { Text = "IP для маршрута", VerticalAlignment = VerticalAlignment.Center });
@@ -55,6 +60,33 @@ internal sealed class NetworkMonitorWindow : Window
         connections.Children.Add(grid);
         tabs.Items.Add(new TabItem { Header = "Соединения", Content = connections });
         tabs.Items.Add(new TabItem { Header = "Маршрут ICMP", Content = route });
+        var dnsPanel = new DockPanel { Margin = new Thickness(6) };
+        var dnsBar = new WrapPanel();
+        var dnsHost = new TextBox { Text = "example.com", MinWidth = 180, Margin = new Thickness(4) };
+        var dnsStart = new Button { Content = "Проверить DNS / DoH", Margin = new Thickness(4) };
+        var dnsStop = new Button { Content = "Отмена", Margin = new Thickness(4), IsEnabled = false };
+        var dnsText = new TextBox { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        dnsBar.Children.Add(dnsHost); dnsBar.Children.Add(dnsStart); dnsBar.Children.Add(dnsStop);
+        DockPanel.SetDock(dnsBar, Dock.Top); dnsPanel.Children.Add(dnsBar); dnsPanel.Children.Add(dnsText);
+        tabs.Items.Add(new TabItem { Header = "DNS / DoH", Content = dnsPanel });
+        dnsStart.Click += async (_, _) =>
+        {
+            string host = dnsHost.Text.Trim();
+            if (!NetworkToolsDiagnosticsService.IsValidHost(host)) { dnsText.Text = "Введите домен без протокола и пути."; return; }
+            using var current = new CancellationTokenSource();
+            dnsSession = current;
+            dnsStart.IsEnabled = false; dnsStop.IsEnabled = true; dnsHost.IsReadOnly = true;
+            dnsText.Text = "Проверка DNS / DoH…";
+            try
+            {
+                dnsResults = await NetworkToolsDiagnosticsService.BenchmarkDnsVsDohAsync(host, current.Token);
+                dnsText.Text = NetworkToolsDiagnosticsService.FormatDnsBenchmarkReport(dnsResults);
+            }
+            catch (OperationCanceledException) { dnsText.Text = "Отменено"; }
+            catch (Exception ex) { dnsText.Text = "Ошибка: " + ex.GetType().Name; }
+            finally { dnsSession = null; dnsStart.IsEnabled = true; dnsStop.IsEnabled = false; dnsHost.IsReadOnly = false; }
+        };
+        dnsStop.Click += (_, _) => dnsSession?.Cancel();
         tabs.SelectedIndex = routeFirst ? 1 : 0;
         root.Children.Add(tabs); Content = root;
         target.Text = DetectTarget() ?? "";
@@ -62,7 +94,7 @@ internal sealed class NetworkMonitorWindow : Window
         start.Click += async (_, _) => await StartAsync();
         stop.Click += (_, _) => session?.Cancel();
         export.Click += (_, _) => Export();
-        Closed += (_, _) => session?.Cancel();
+        Closed += (_, _) => { session?.Cancel(); dnsSession?.Cancel(); };
     }
 
     private static string? DetectTarget()
@@ -181,7 +213,8 @@ internal sealed class NetworkMonitorWindow : Window
         {
             var report = new { TimestampUtc = DateTime.UtcNow, Connections = latest.GroupBy(r => (r.Protocol, r.State))
                 .Select(g => new { g.Key.Protocol, g.Key.State, Count = g.Count() }),
-                Route = latestRoute.Select(r => new { r.Hop, Status = r.Status.ToString(), r.LatencyMs }) };
+                Route = latestRoute.Select(r => new { r.Hop, Status = r.Status.ToString(), r.LatencyMs }),
+                Dns = dnsResults.Select(r => new { r.ResolverName, r.LatencyMs, r.Succeeded }) };
             File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
             status.Text = "Отчёт сохранён";
         }

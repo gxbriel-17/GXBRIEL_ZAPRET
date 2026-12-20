@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
             try
             {
                 if (UseExampleDnsForScreenshot) return "192.0.2.53";
-                var servers = DnsComparisonService.ConfiguredServers();
+                var servers = NetworkToolsDiagnosticsService.ConfiguredServers();
                 return servers.Length == 0 ? Loc.T("DNS не обнаружен") : string.Join(", ", servers);
             }
             catch (System.Net.NetworkInformation.NetworkInformationException) { return Loc.T("DNS недоступен"); }
@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
     {
         if (_dnsCancellation != null) return;
         string host = DnsHost.Trim();
-        if (!DnsComparisonService.IsValidHost(host))
+        if (!NetworkToolsDiagnosticsService.IsValidHost(host))
         {
             DnsToolStatus = Loc.T("Введите доменное имя без протокола и пути");
             return;
@@ -63,12 +63,12 @@ public sealed partial class MainViewModel
         DnsToolStatus = Loc.T("Проверяется");
         try
         {
-            var results = await DnsComparisonService.CompareAsync(host, cts.Token);
+            var results = await NetworkToolsDiagnosticsService.BenchmarkDnsVsDohAsync(host, cts.Token);
             foreach (var result in results)
-                DnsResults.Add(result.Error == null
-                    ? $"{result.Source}: {result.ElapsedMs} мс · {result.AddressCount} IP"
-                    : $"{result.Source}: {result.Error}");
-            DnsToolStatus = $"{DateTime.Now:HH:mm} · {results.Count(r => r.Error == null)}/{results.Count} " + Loc.T("ответов");
+                DnsResults.Add(result.Succeeded
+                    ? $"{result.ResolverName}: {result.LatencyMs} мс · {result.Addresses.Count} IP"
+                    : $"{result.ResolverName}: {result.Error}");
+            DnsToolStatus = $"{DateTime.Now:HH:mm} · {results.Count(r => r.Succeeded)}/{results.Count} " + Loc.T("ответов");
             OnPropertyChanged(nameof(ConfiguredDnsText));
         }
         catch (OperationCanceledException) { DnsToolStatus = Loc.T("Отменено"); }
