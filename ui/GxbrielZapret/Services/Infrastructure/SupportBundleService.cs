@@ -45,7 +45,7 @@ public sealed class SupportBundleService
                     _settings.Settings.LeagueTcp2099Bypass,
                     _settings.Settings.RiotEntitlementsBypass,
                     _settings.Settings.MinimizeToTray,
-                    SelectedPreset = _settings.Settings.ActivePresetName
+                    SelectedPreset = SanitizeLogLine(_settings.Settings.ActivePresetName ?? "")
                 }
             };
             var jsonOpts = new JsonSerializerOptions { WriteIndented = true };
@@ -60,7 +60,7 @@ public sealed class SupportBundleService
             {
                 sbConflicts.AppendLine($"- [{c.Severity}] {c.Title}: {c.Detail}");
             }
-            await File.WriteAllTextAsync(Path.Combine(tempDir, "conflicts.txt"), sbConflicts.ToString(), ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "conflicts.txt"), SanitizeLogLine(sbConflicts.ToString()), ct).ConfigureAwait(false);
 
             // 3. Engine logs (sanitized tail of up to 2 latest session logs)
             var logFiles = Directory.Exists(AppPaths.LogsDir)
@@ -116,11 +116,22 @@ public sealed class SupportBundleService
         }
     }
 
-    private static string SanitizeLogLine(string line)
+    internal static string SanitizeLogLine(string line)
     {
         if (string.IsNullOrWhiteSpace(line)) return line;
-        var sanitized = line.Replace(Environment.UserName, "USER", StringComparison.OrdinalIgnoreCase);
-        sanitized = sanitized.Replace(Environment.MachineName, "HOST", StringComparison.OrdinalIgnoreCase);
+        string sanitized = GxbrielZapret.Services.Platform.AntigravityReportSanitizer.Sanitize(line);
+        sanitized = sanitized.Replace(Environment.UserName, "USER", StringComparison.OrdinalIgnoreCase)
+            .Replace(Environment.MachineName, "HOST", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            sanitized = System.Text.RegularExpressions.Regex.Replace(sanitized, @"(?i)\b(?:token|api[_-]?key|password|secret)\s*[:=]\s*[^\s,;}]+", "[REDACTED]",
+                System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+            sanitized = System.Text.RegularExpressions.Regex.Replace(sanitized, @"(?i)\b(?:https?|wss?)://\S+", "[URL]",
+                System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+            sanitized = System.Text.RegularExpressions.Regex.Replace(sanitized, @"\b\d{1,3}(?:\.\d{1,3}){3}\b|(?<![0-9a-fA-F:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F:%]+", "[IP]",
+                System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return "[REDACTED]"; }
         return sanitized;
     }
 }

@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using GxbrielZapret.Localization;
 using GxbrielZapret.Models;
 using GxbrielZapret.Mvvm;
@@ -67,6 +67,14 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(LeaguePriorityText));
         OnPropertyChanged(nameof(FortnitePriorityText));
     }
+    public string TelegramServiceDashboardText => TelegramChatStatus switch
+    {
+        DiagStatus.Ok => Loc.T("Чат работает"),
+        DiagStatus.Fail => Loc.T("Нет пути"),
+        DiagStatus.Running => Loc.T("Недостаточно данных"),
+        _ => Loc.T("Не проверено")
+    };
+
     public string TelegramDashboardStatus => Loc.T("Прокси: {0}", TelegramReachabilityText);
 
     private string _poe2DashboardStatus = Loc.T("Не проверено");
@@ -98,9 +106,25 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasDashboardEvents));
     }
 
+    private string? _lastDashboardMessage;
+    private DateTime _lastDashboardTime;
+    private int _dashboardRepeatCount;
+
     private void RecordDashboardEvent(string message)
     {
-        DashboardEvents.Insert(0, $"{DateTime.Now:HH:mm}  {message}");
+        var now = DateTime.Now;
+        if (_lastDashboardMessage == message && now - _lastDashboardTime < TimeSpan.FromMinutes(1) && DashboardEvents.Count > 0)
+        {
+            _dashboardRepeatCount++;
+            DashboardEvents[0] = $"{now:HH:mm}  {message} ×{_dashboardRepeatCount}";
+        }
+        else
+        {
+            _lastDashboardMessage = message;
+            _dashboardRepeatCount = 1;
+            DashboardEvents.Insert(0, $"{now:HH:mm}  {message}");
+        }
+        _lastDashboardTime = now;
         while (DashboardEvents.Count > 5) DashboardEvents.RemoveAt(DashboardEvents.Count - 1);
         OnPropertyChanged(nameof(HasDashboardEvents));
     }

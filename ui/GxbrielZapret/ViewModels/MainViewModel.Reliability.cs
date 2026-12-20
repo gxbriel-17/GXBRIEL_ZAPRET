@@ -73,11 +73,13 @@ public sealed partial class MainViewModel
 
         if (networkChanged || resumedFromSleep)
         {
+            OnPropertyChanged(nameof(ConfiguredDnsText));
             RecordDashboardEvent(Loc.T(resumedFromSleep ? "Система вышла из сна" : "Сеть изменилась"));
             _tgProxy.InvalidateNetworkEvidence();
             _lastTelegramReport = null;
             LastTelegramDiagnostics = null;
             OnPropertyChanged(nameof(TelegramChatStatus));
+            OnPropertyChanged(nameof(TelegramServiceDashboardText));
             OnPropertyChanged(nameof(TelegramMediaStatus));
             OnPropertyChanged(nameof(TelegramReachabilityStatus));
         }
