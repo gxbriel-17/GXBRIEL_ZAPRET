@@ -39,6 +39,6 @@ public static class NetworkToolStatusMapper
         if (!string.IsNullOrEmpty(userProfile))
             sanitized = sanitized.Replace(userProfile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
 
-        return sanitized;
+        return GxbrielZapret.Services.Infrastructure.SupportBundleService.SanitizeLogLine(sanitized);
     }
 }

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows.Media.Imaging;
 using System.Windows.Media;
 using System.Windows;
@@ -87,6 +87,40 @@ internal static class ScreenshotHarness
 
             var vm = (MainViewModel)window.DataContext;
 
+            if (Environment.GetCommandLineArgs().Contains("--tools-review", StringComparer.OrdinalIgnoreCase))
+            {
+                vm.UseExampleDnsForScreenshot = true;
+                window.DismissInAppToastForHarness();
+                vm.UiScale = 1;
+                vm.IsSimpleMode = false;
+                vm.SetSimulatedStateForHarness(Services.Engine.EngineState.Stopped);
+                foreach (bool light in new[] { false, true })
+                {
+                    if (light) vm.ThemeIsLight = true;
+                    else vm.ThemeIsDark = true;
+                    foreach (var size in new[] { (1280, 720), (1920, 1080), (880, 560) })
+                    {
+                        window.Width = size.Item1;
+                        window.Height = size.Item2;
+                        foreach (int tab in new[] { 0, MainViewModel.NetworkToolsTabIndex })
+                        {
+                            vm.SelectedTabIndex = tab;
+                            window.DismissInAppToastForHarness();
+                            await SettleAndSnap(window, Path.Combine(outDir,
+                                $"tools-{(light ? "light" : "dark")}-{tab}-{size.Item1}x{size.Item2}.png"));
+                        }
+                    }
+                }
+                foreach (double scale in new[] { 1.25, 1.5, 2.0 })
+                {
+                    vm.UiScale = scale;
+                    window.Width = 1280;
+                    window.Height = 720;
+                    vm.SelectedTabIndex = MainViewModel.NetworkToolsTabIndex;
+                    await SettleAndSnap(window, Path.Combine(outDir, $"tools-scale-{scale * 100:F0}.png"));
+                }
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--dashboard-review", StringComparer.OrdinalIgnoreCase))
             {
                 window.DismissInAppToastForHarness();
@@ -129,7 +163,7 @@ internal static class ScreenshotHarness
                 {
                     window.Width = size.Item1;
                     window.Height = size.Item2;
-                    foreach (int tab in new[] { 0, 1, 2, 3, 4, MainViewModel.PatcherTabIndex, MainViewModel.SettingsTabIndex })
+                    foreach (int tab in new[] { 0, 1, 2, 3, 4, MainViewModel.PatcherTabIndex, MainViewModel.SettingsTabIndex, MainViewModel.NetworkToolsTabIndex })
                     {
                         vm.SelectedTabIndex = tab;
                         if (tab == 4) window.DismissInAppToastForHarness();

@@ -171,6 +171,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(TelegramReachabilityText));
         OnPropertyChanged(nameof(TelegramDashboardStatus));
         OnPropertyChanged(nameof(TelegramChatStatus));
+            OnPropertyChanged(nameof(TelegramServiceDashboardText));
         OnPropertyChanged(nameof(TelegramChatChannelText));
         OnPropertyChanged(nameof(TelegramMediaStatus));
         OnPropertyChanged(nameof(TelegramMediaChannelText));
@@ -386,6 +387,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(TelegramReachabilityStatus));
             OnPropertyChanged(nameof(TelegramReachabilityText));
             OnPropertyChanged(nameof(TelegramChatStatus));
+            OnPropertyChanged(nameof(TelegramServiceDashboardText));
             OnPropertyChanged(nameof(TelegramChatChannelText));
             OnPropertyChanged(nameof(TelegramMediaStatus));
             OnPropertyChanged(nameof(TelegramMediaChannelText));

@@ -37,6 +37,9 @@ public sealed class UiCrashRegressionTests
                 app.InitializeComponent();
                 var window = new MainWindow();
                 var vm = (MainViewModel)window.DataContext;
+                var networkWindow = new NetworkMonitorWindow();
+                Render((FrameworkElement)networkWindow.Content, new Size(850, 550));
+                networkWindow.Close();
                 bool originalMinimize = vm.MinimizeToTray;
                 vm.MinimizeToTray = !originalMinimize;
                 using (File.Open(GxbrielZapret.Services.Infrastructure.AppPaths.SettingsFile,
