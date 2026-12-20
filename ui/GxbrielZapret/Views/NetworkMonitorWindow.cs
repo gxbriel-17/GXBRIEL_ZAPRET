@@ -15,8 +15,10 @@ internal sealed class NetworkMonitorWindow : Window
     private readonly TextBox target = new() { MinWidth = 180, Margin = new Thickness(4) };
     private readonly TextBox tcp = new() { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBox route = new() { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly TextBox dns = new() { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly Button start = new() { Content = "Старт", Margin = new Thickness(4) };
     private readonly Button stop = new() { Content = "Стоп", Margin = new Thickness(4), IsEnabled = false };
+    private readonly Button export = new() { Content = "Экспорт отчёта", Margin = new Thickness(4) };
     private CancellationTokenSource? session;
 
     public NetworkMonitorWindow()
@@ -26,15 +28,18 @@ internal sealed class NetworkMonitorWindow : Window
         var root = new DockPanel { Margin = new Thickness(12) };
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal };
         toolbar.Children.Add(new TextBlock { Text = "IP сервера", VerticalAlignment = VerticalAlignment.Center });
-        toolbar.Children.Add(target); toolbar.Children.Add(start); toolbar.Children.Add(stop);
+        toolbar.Children.Add(target); toolbar.Children.Add(start); toolbar.Children.Add(stop); toolbar.Children.Add(export);
         DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
         var tabs = new TabControl();
         tabs.Items.Add(new TabItem { Header = "TCP IPv4", Content = tcp });
         tabs.Items.Add(new TabItem { Header = "Маршрут ICMP", Content = route });
+        tabs.Items.Add(new TabItem { Header = "DNS / DoH", Content = dns });
         root.Children.Add(tabs); Content = root;
         target.Text = DetectTarget() ?? "";
+        dns.Text = BuildDnsSnapshot();
         start.Click += async (_, _) => await StartAsync();
         stop.Click += (_, _) => session?.Cancel();
+        export.Click += (_, _) => ExportReport();
         Closed += (_, _) => session?.Cancel();
         Loaded += async (_, _) => await StartAsync();
     }
@@ -128,5 +133,45 @@ internal sealed class NetworkMonitorWindow : Window
                 }));
             await Task.Delay(1000, ct);
         }
+    }
+
+    private static string BuildDnsSnapshot()
+    {
+        var lines = new List<string> { "Активные DNS-серверы интерфейсов:" };
+        try
+        {
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up)
+                    continue;
+                var addrs = nic.GetIPProperties().DnsAddresses.Select(a => a.ToString()).ToArray();
+                if (addrs.Length > 0)
+                    lines.Add($"- {nic.Name}: {string.Join(", ", addrs)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"Ошибка чтения DNS: {ex.Message}");
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private void ExportReport()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Экспорт обезличенного отчёта",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            FileName = $"gxbriel-zapret-net-{DateTime.Now:yyyyMMdd-HHmmss}.txt"
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        string raw = string.Join(Environment.NewLine + Environment.NewLine,
+            "=== GXBRIEL_ZAPRET Network Report (без секретов; проверьте IP/пути перед публикацией) ===",
+            "--- TCP IPv4 ---\n" + tcp.Text,
+            "--- Маршрут ICMP ---\n" + route.Text,
+            "--- DNS / DoH ---\n" + dns.Text);
+        File.WriteAllText(dialog.FileName, NetworkToolStatusMapper.SanitizeReportText(raw));
     }
 }
