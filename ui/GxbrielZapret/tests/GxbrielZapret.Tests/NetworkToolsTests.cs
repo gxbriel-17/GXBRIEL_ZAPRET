@@ -36,4 +36,37 @@ public sealed class NetworkToolsTests
         Assert.DoesNotContain(userDir, output, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("%USERPROFILE%", output);
     }
+
+    [Fact]
+    public void ParseDohJsonAddresses_ExtractsTypeARecords()
+    {
+        const string json = """
+        {
+          "Status": 0,
+          "Answer": [
+            { "name": "example.com.", "type": 5, "data": "alias.example.com." },
+            { "name": "example.com.", "type": 1, "data": "134.168.255.8" }
+          ]
+        }
+        """;
+
+        var ips = NetworkToolsDiagnosticsService.ParseDohJsonAddresses(json);
+        Assert.Single(ips);
+        Assert.Equal("134.168.255.8", ips[0]);
+    }
+
+    [Fact]
+    public void FormatDnsBenchmarkReport_FormatsSuccessAndError()
+    {
+        var results = new[]
+        {
+            new DnsProbeResult("Системный DNS", "sto.login.pathofexile2.com", 12, true, ["157.173.27.128"]),
+            new DnsProbeResult("DoH Cloudflare (1.1.1.1)", "sto.login.pathofexile2.com", 45, false, [], "Timeout")
+        };
+
+        string report = NetworkToolsDiagnosticsService.FormatDnsBenchmarkReport(results);
+        Assert.Contains("Системный DNS: 12 мс", report);
+        Assert.Contains("157.173.27.128", report);
+        Assert.Contains("ОШИБКА (45 мс) — Timeout", report);
+    }
 }
