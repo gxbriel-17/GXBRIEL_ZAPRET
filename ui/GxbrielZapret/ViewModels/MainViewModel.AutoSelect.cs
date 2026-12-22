@@ -542,7 +542,9 @@ public sealed partial class MainViewModel
             }
 
             SetAutoStatus(Loc.T("Очищаю окружение перед сканированием…"));
-            var cleanup = await new BypassCleanupService().StopAndVerifyCleanAsync(_autoCts.Token);
+            using var cleanupCts = CancellationTokenSource.CreateLinkedTokenSource(_autoCts.Token);
+            cleanupCts.CancelAfter(TimeSpan.FromSeconds(10));
+            var cleanup = await new BypassCleanupService().StopAndVerifyCleanAsync(cleanupCts.Token);
             if (!cleanup.Clean)
             {
                 SetAutoStatus(cleanup.Message);
@@ -553,6 +555,7 @@ public sealed partial class MainViewModel
                 return;
             }
 
+            SetAutoStatus(Loc.T("Базовая проверка сети без обхода…"));
             using var probeSvc = new Canonical5ProbeService();
             var serviceProbeRunner = new SelectedServiceProbeRunner(_tgProxy);
             var baselineServices = await serviceProbeRunner.MeasureBaselineOffAsync(selectedServices, _autoCts.Token);
