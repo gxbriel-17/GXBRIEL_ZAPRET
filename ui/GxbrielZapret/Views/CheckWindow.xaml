@@ -8,7 +8,8 @@
         ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="True" Loaded="OnLoaded" StateChanged="OnWindowStateChanged"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.BitmapScalingMode="HighQuality">
 
     <Window.Resources>
         <!-- Self-contained expand chevron with smooth rotation -->
