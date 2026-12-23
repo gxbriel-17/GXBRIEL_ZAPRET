@@ -67,19 +67,45 @@ public sealed class AppUpdateService
     }
     public async Task<AppRelease?> FetchLatestAsync(CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
-        response.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        var root = doc.RootElement;
-        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return null;
-        string tag = root.GetProperty("tag_name").GetString() ?? "";
-        if (!Regex.IsMatch(tag, @"^v\d+\.\d+\.\d+(?:\.\d+)?$")) return null;
-        if (ParseVersion(tag[1..]) <= ParseVersion(UpdaterService.AppVersion)) return null;
+        string? tag = await FetchLatestTagViaApiAsync(ct).ConfigureAwait(false)
+            ?? await FetchLatestTagViaWebAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(tag) || !Regex.IsMatch(tag, @"^v\d+\.\d+\.\d+(?:\.\d+)?$"))
+            return null;
+        if (ParseVersion(tag[1..]) <= ParseVersion(UpdaterService.AppVersion))
+            return null;
         var bytes = await SmallAsync(AssetUri(tag, "app-update.json"), 32768, ct);
         var signature = await SmallAsync(AssetUri(tag, "app-update.sig"), 1024, ct);
         var manifest = VerifyManifest(bytes, signature, _publicKey, tag);
         return new(tag, manifest, bytes, signature);
+    }
+
+    private async Task<string?> FetchLatestTagViaApiAsync(CancellationToken ct)
+    {
+        using var response = await _http.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", ct).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound) return "";
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            return null;
+        response.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        var root = doc.RootElement;
+        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return "";
+        return root.GetProperty("tag_name").GetString() ?? "";
+    }
+
+    private async Task<string?> FetchLatestTagViaWebAsync(CancellationToken ct)
+    {
+        using var response = await _http.GetAsync($"https://github.com/{Repository}/releases/latest", ct).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        string? redirectedPath = response.RequestMessage?.RequestUri?.AbsolutePath;
+        if (!string.IsNullOrEmpty(redirectedPath))
+        {
+            var m = Regex.Match(redirectedPath, @"/releases/tag/(v\d+\.\d+\.\d+(?:\.\d+)?)/?$");
+            if (m.Success) return m.Groups[1].Value;
+        }
+        string html = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var htmlMatch = Regex.Match(html, @"/releases/tag/(v\d+\.\d+\.\d+(?:\.\d+)?)");
+        return htmlMatch.Success ? htmlMatch.Groups[1].Value : null;
     }
     internal static void VerifyFile(string path, AppUpdateManifest manifest)
     {
