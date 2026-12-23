@@ -131,6 +131,39 @@ public sealed class AppUpdateTests
         Assert.False(loaded!.AppUpdateNotificationsEnabled);
     }
 
+    [Fact]
+    public async Task ApiRateLimit403_FallsBackToGitHubReleasesWeb()
+    {
+        using var key = RSA.Create(2048);
+        var cur = AppUpdateService.ParseVersion(UpdaterService.AppVersion);
+        string futureVer = $"{cur.Major + 1}.0.0";
+        var manifest = new AppUpdateManifest(futureVer, "GXBRIEL_ZAPRET.exe", AppUpdateService.AssetUri("v" + futureVer, "GXBRIEL_ZAPRET.exe").AbsoluteUri, new string('a', 64), 123);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(manifest);
+        byte[] signature = key.SignData(bytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+        var service = new AppUpdateService(new HttpClient(new Handler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.Host == "api.github.com")
+                return new(HttpStatusCode.Forbidden) { ReasonPhrase = "rate limit exceeded" };
+            if (uri.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"<a href=\"/gxbriel-17/GXBRIEL_ZAPRET/releases/tag/v{futureVer}\">v{futureVer}</a>")
+                };
+                resp.RequestMessage = new HttpRequestMessage(HttpMethod.Get, $"https://github.com/gxbriel-17/GXBRIEL_ZAPRET/releases/tag/v{futureVer}");
+                return resp;
+            }
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(uri.AbsolutePath.EndsWith(".sig") ? signature : bytes) };
+        })), key.ExportSubjectPublicKeyInfoPem());
+
+        var release = await service.FetchLatestAsync();
+        Assert.NotNull(release);
+        Assert.Equal("v" + futureVer, release!.Tag);
+        Assert.Equal(manifest, release.Manifest);
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(response(request));
