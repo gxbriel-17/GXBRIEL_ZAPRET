@@ -1738,46 +1738,58 @@
                 <!-- ===================== Патчер Antigravity ===================== -->
                 <TabItem Header="{loc:Loc 'Antigravity'}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="20,10,22,18">
-                            <TextBlock Text="Antigravity" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,0,10">
+                        <StackPanel Margin="20,14,22,22">
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="Antigravity" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="SemiBold"/>
+                                <TextBlock Text="{loc:Loc 'Управление патчами, встроенным маршрутом и процессами официального клиента'}" Foreground="{DynamicResource FgMutedBrush}" FontSize="12.5" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <Border Style="{StaticResource CardInteractive}" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="Доступ аккаунта · официальный клиент" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,3"/>
-                                    <TextBlock Text="{Binding AntigravityEligibilitySummary}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource FgMutedBrush}"/>
+                                    <TextBlock Text="Доступ аккаунта · официальный клиент" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{Binding AntigravityEligibilitySummary}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource FgMutedBrush}"/>
                                 </StackPanel>
                             </Border>
-                            <WrapPanel x:Name="PatcherActions" Margin="0,0,0,10">
-                                <Button Content="{loc:Loc 'Проверить файлы'}" Command="{Binding CheckPatcherStatusCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                                <Button Content="{loc:Loc 'Применить доступные патчи'}" Command="{Binding PatchAllComponentsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" ToolTip="{Binding PatcherPatchAllReason}" ToolTipService.ShowOnDisabled="True"/>
-                                <Button Content="{loc:Loc 'Восстановить исходные файлы'}" Command="{Binding RestoreAllComponentsCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" ToolTip="{Binding PatcherRestoreAllReason}" ToolTipService.ShowOnDisabled="True"/>
-                                <Button Content="{loc:Loc 'Запустить Antigravity'}" Command="{Binding LaunchAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" ToolTip="{Binding PatcherLaunchReason}" ToolTipService.ShowOnDisabled="True"/>
-                                <Button Command="{Binding RestartAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Width="34" Height="32" Padding="0" ToolTip="{Binding PatcherLaunchReason, StringFormat='Перезапустить выбранную установку: {0}'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Перезапустить Antigravity">
-                                    <Path Data="{StaticResource Icon.Refresh}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform"/>
-                                </Button>
-                                <Button Command="{Binding TerminateAntigravityProcessesCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Width="34" Height="32" Padding="0" ToolTip="{Binding PatcherLaunchReason, StringFormat='Закрыть выбранную установку: {0}'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Закрыть Antigravity">
-                                    <Path Data="{StaticResource Icon.Close}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform"/>
-                                </Button>
-                                <Button Command="{Binding CancelPatcherCommand}" Style="{StaticResource GhostButton}" Width="34" Height="32" Padding="0" Margin="0,0,0,8" ToolTip="{loc:Loc 'Остановить операцию'}" AutomationProperties.Name="Остановить операцию" Visibility="{Binding IsPatcherBusy, Converter={StaticResource BoolToVis}}">
-                                    <Path Data="{StaticResource Icon.Stop}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform"/>
-                                </Button>
-                            </WrapPanel>
-                            <Button Content="Завершить все процессы" Command="{Binding ForceCloseAntigravityCommand}" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,0,0,12" ToolTip="Принудительное завершение Antigravity и фоновых процессов выбранной установки. Несохранённые изменения будут потеряны."/>
-                            <Expander Header="Встроенный маршрут Antigravity" IsExpanded="False" Margin="0,0,0,12">
-                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,6,0,0">
+                            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="Без отдельного VPN-клиента и ручного ввода прокси. Включите маршрут, затем перезапустите Antigravity кнопкой GX." TextWrapping="Wrap" Foreground="{DynamicResource FgMutedBrush}" FontSize="11" Margin="0,0,0,8"/>
+                                    <TextBlock Text="{loc:Loc 'Действия и состояние'}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,10"/>
+                                    <WrapPanel x:Name="PatcherActions" Margin="0,0,0,4">
+                                        <Button Content="{loc:Loc 'Проверить файлы'}" Command="{Binding CheckPatcherStatusCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
+                                        <Button Content="{loc:Loc 'Применить доступные патчи'}" Command="{Binding PatchAllComponentsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" ToolTip="{Binding PatcherPatchAllReason}" ToolTipService.ShowOnDisabled="True"/>
+                                        <Button Content="{loc:Loc 'Восстановить исходные файлы'}" Command="{Binding RestoreAllComponentsCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" ToolTip="{Binding PatcherRestoreAllReason}" ToolTipService.ShowOnDisabled="True"/>
+                                        <Button Content="{loc:Loc 'Запустить Antigravity'}" Command="{Binding LaunchAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" ToolTip="{Binding PatcherLaunchReason}" ToolTipService.ShowOnDisabled="True"/>
+                                        <Button Command="{Binding RestartAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Width="34" Height="32" Padding="0" ToolTip="{Binding PatcherLaunchReason, StringFormat='Перезапустить выбранную установку: {0}'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Перезапустить Antigravity">
+                                            <Path Data="{StaticResource Icon.Refresh}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform"/>
+                                        </Button>
+                                        <Button Command="{Binding TerminateAntigravityProcessesCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Width="34" Height="32" Padding="0" ToolTip="{Binding PatcherLaunchReason, StringFormat='Закрыть выбранную установку: {0}'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Закрыть Antigravity">
+                                            <Path Data="{StaticResource Icon.Close}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform"/>
+                                        </Button>
+                                        <Button Command="{Binding CancelPatcherCommand}" Style="{StaticResource GhostButton}" Width="34" Height="32" Padding="0" Margin="0,0,8,8" ToolTip="{loc:Loc 'Остановить операцию'}" AutomationProperties.Name="Остановить операцию" Visibility="{Binding IsPatcherBusy, Converter={StaticResource BoolToVis}}">
+                                            <Path Data="{StaticResource Icon.Stop}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform"/>
+                                        </Button>
+                                        <Button Content="Завершить все процессы" Command="{Binding ForceCloseAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,0,8" ToolTip="Принудительное завершение Antigravity и фоновых процессов выбранной установки. Несохранённые изменения будут потеряны."/>
+                                    </WrapPanel>
+                                    <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,4,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding PatcherStatusMessage}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource FgMutedBrush}"/>
+                                            <TextBlock Text="{Binding PatcherActionSummary}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                            <Expander Header="Встроенный маршрут Antigravity" IsExpanded="False" Margin="0,0,0,10">
+                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,6,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Без отдельного VPN-клиента и ручного ввода прокси. Включите маршрут, затем перезапустите Antigravity кнопкой GX." TextWrapping="Wrap" Foreground="{DynamicResource FgMutedBrush}" FontSize="12" Margin="0,0,0,10"/>
                                     <WrapPanel>
-                                        <Button Content="{Binding BuiltinAntigravityRoutingLabel}" Command="{Binding ToggleBuiltinAntigravityCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/>
-                                        <Button Content="Проверить маршрут" Command="{Binding CheckBuiltinAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,6,6"/>
+                                        <Button Content="{Binding BuiltinAntigravityRoutingLabel}" Command="{Binding ToggleBuiltinAntigravityCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"/>
+                                        <Button Content="Проверить маршрут" Command="{Binding CheckBuiltinAntigravityCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,6"/>
                                         <Button Content="Следующий маршрут" Command="{Binding NextBuiltinAntigravityRouteCommand}" Style="{StaticResource GhostButton}" Margin="0,0,0,6" ToolTip="Переключает публичный сервис и переподключает API. Текущий запрос Antigravity может прерваться."/>
                                     </WrapPanel>
-                                    <TextBlock Text="{Binding BuiltinAntigravityStatus}" TextWrapping="Wrap" FontSize="11" Margin="0,2,0,0"/>
-                                    <TextBlock Text="Работает, пока GX запущен, в том числе в трее. TLS не расшифровывается. Системный DNS не меняется. Серверы DNS-AI / MagicDNS предоставлены сторонними сервисами." TextWrapping="Wrap" Foreground="{DynamicResource FgMutedBrush}" FontSize="10.5" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{Binding BuiltinAntigravityStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Работает, пока GX запущен, в том числе в трее. TLS не расшифровывается. Системный DNS не меняется. Серверы DNS-AI / MagicDNS предоставлены сторонними сервисами." TextWrapping="Wrap" Foreground="{DynamicResource FgMutedBrush}" FontSize="11" Margin="0,6,0,0"/>
                                 </StackPanel>
                             </Border>
                             </Expander>
-                            <TextBlock Text="{Binding PatcherStatusMessage}" TextWrapping="Wrap" Margin="0,0,0,8" FontSize="12" Foreground="{DynamicResource FgMutedBrush}"/>
-                            <TextBlock Text="{Binding PatcherActionSummary}" TextWrapping="Wrap" Margin="0,0,0,6" FontSize="12"/>
                             <Expander Header="Каталог установки и технические сведения" IsExpanded="False" Margin="0,0,0,10">
                             <StackPanel Margin="0,8,0,0">
                             <TextBlock Text="{Binding PatcherStatusDetails}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource FgMutedBrush}" Margin="0,0,0,8"/>
