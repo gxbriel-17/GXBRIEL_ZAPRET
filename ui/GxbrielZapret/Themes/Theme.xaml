@@ -514,13 +514,14 @@
     <Style x:Key="SecondaryButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
         <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-        <Setter Property="Background" Value="#FF1E1D25"/>
-        <Setter Property="BorderBrush" Value="#FF302E3B"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Padding" Value="13,7"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Padding" Value="13,6"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -534,12 +535,12 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="#FF292734"/>
-                            <Setter TargetName="b" Property="BorderBrush" Value="#FF444154"/>
-                            <Setter Property="Foreground" Value="White"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                            <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="#FF17161E"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource SurfaceBrush}"/>
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
@@ -569,12 +570,13 @@
 
     <Style x:Key="GhostButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
-        <Setter Property="Foreground" Value="{DynamicResource FgMutedBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
         <Setter Property="Background" Value="#00000000"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Padding" Value="11,6"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">

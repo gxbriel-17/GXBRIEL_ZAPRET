@@ -129,6 +129,8 @@ internal sealed class AntigravityUpdateMonitor
     }
 
     private static AntigravityComponentStatus? AutoComponent(AntigravityStatusResult status) =>
+        !status.SelectionRequired && status.LanguageServer.CanPatch ? status.LanguageServer :
+        status.Agy.CanPatch && (!status.SelectionRequired || status.Agy.IsStandaloneCli) ? status.Agy :
         !status.SelectionRequired && status.VsCode.CanPatch && status.VsCode.PatchRule == "hub-installer-1.11-v1" ? status.VsCode : null;
 
     private static Stamp[] Capture(string? root) => (!string.IsNullOrWhiteSpace(root) && !Directory.Exists(root)

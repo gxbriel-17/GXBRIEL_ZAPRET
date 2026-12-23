@@ -24,12 +24,15 @@ public sealed class AntigravityComponentStatus
     public bool RequiredForIde { get; set; }
     public bool IsFound => !string.IsNullOrWhiteSpace(Path);
     public bool IsStandaloneCli => Key == "Agy" && IsFound && AntigravityDiscovery.InstallRootFor(Path!) is null;
-    public bool IsPatched => Key == "VsCode" && PatchRule == "hub-installer-1.11-v1" && State == "Patched";
-    public bool CanPatch => Key == "VsCode" && PatchRule == "hub-installer-1.11-v1" && IsFound && (State is "Unpatched" or "Partial");
+    public bool IsPatched => (Key == "VsCode" && PatchRule == "hub-installer-1.11-v1" && State == "Patched") ||
+                             (Key is "LanguageServer" or "Agy" && PatchRule == "inexigible-v1" && State == "Patched");
+    public bool CanPatch => ((Key == "VsCode" && PatchRule == "hub-installer-1.11-v1") ||
+                             (Key is "LanguageServer" or "Agy" && PatchRule == "inexigible-v1")) &&
+                            IsFound && (State is "Unpatched" or "Partial");
     // A valid manifest is bound to the exact current target hash and path, so it can authorize
     // restoration even when the current component version/signature is otherwise unknown.
     public bool CanRestore => IsFound && HasBackup && State is not ("Error" or "NotChecked" or "NotFound");
-    public string PatchLabel => Loc.T(State == "NotChecked" ? "Не проверен" : State is "PackedCompanion" or "NotRequired" ? "Не требуется" : State == "PackedUnsupported" ? "Не поддерживается" : State is "ExternalPatch" or "ExternalPartial" ? "Другой патч" : State == "LegacyModified" ? "Устаревшее изменение" : !IsFound ? "Недоступен" : "Только диагностика");
+    public string PatchLabel => Loc.T(State == "NotChecked" ? "Не проверен" : State is "PackedCompanion" or "NotRequired" ? "Не требуется" : State == "PackedUnsupported" ? "Не поддерживается" : State is "ExternalPatch" or "ExternalPartial" ? "Другой патч" : State == "LegacyModified" ? "Устаревшее изменение" : IsPatched ? "Патч применён" : CanPatch ? "Готов к патчу" : !IsFound ? "Недоступен" : "Только диагностика");
     public string PatchReason => Loc.T(State switch
     {
         "NotChecked" => "Сначала проверьте файлы компонента.",
@@ -38,6 +41,9 @@ public sealed class AntigravityComponentStatus
         "NotFound" when Key is "Agy" or "VsCode" => "Дополнительный компонент не найден. Для запуска IDE он не обязателен.",
         "NotFound" => "Компонент не установлен или не найден в выбранном каталоге.",
         "Patched" when Key == "VsCode" && PatchRule == "hub-installer-1.11-v1" => "Подтверждено локальное правило установщика Hub. Доступ аккаунта или ответ модели не проверены.",
+        "Patched" when Key is "LanguageServer" or "Agy" && PatchRule == "inexigible-v1" => "Патч проверки допуска (ineligible -> inexigible) применён; исходный файл сохранён в SHA-256 копии.",
+        "Unpatched" when Key is "LanguageServer" or "Agy" && PatchRule == "inexigible-v1" => "Найдено поле ineligible; компонент готов к патчу inexigible (как в Antigravity Unlocker).",
+        "Partial" when Key is "LanguageServer" or "Agy" && PatchRule == "inexigible-v1" => "Обнаружено смешанное состояние ineligible/inexigible; можно допатчить оставшиеся вхождения.",
         "Patched" or "LegacyModified" => "Обнаружено изменение старым патчером. Оно не подтверждает доступ и не будет повторно применено.",
         "Unknown" => "Версия не поддерживается: запись запрещена до проверки сигнатуры.",
         "ExternalPatch" or "ExternalPartial" => "Обнаружен другой способ патча. Накладывать патч GX поверх него нельзя.",
@@ -65,12 +71,13 @@ public sealed class AntigravityComponentStatus
         "PackedUnsupported" => "Упакованный интерфейс · патч не поддерживается",
         "PackedCompanion" => "Основной файл · правило применяется к Language Server",
         "Patched" when Key == "VsCode" && PatchRule == "hub-installer-1.11-v1" => "Hub installer rule · model access not tested",
+        "Patched" when Key is "LanguageServer" or "Agy" && PatchRule == "inexigible-v1" => Loc.T("Патч применён (inexigible)"),
         "Patched" or "LegacyModified" => Loc.T("Обнаружено прежнее изменение · доступ не подтверждён"), "Unpatched" => Loc.T("Исходное состояние"),
         "Partial" => Loc.T("Частичный патч"), "Unknown" => Loc.T("Неизвестная версия"),
         "ExternalPatch" => "Альтернативный патч", "ExternalPartial" => "Альтернативный / смешанный патч",
         "Error" => Loc.T("Ошибка проверки"), "NotChecked" => Loc.T("Не проверен"), _ => Loc.T("Не найден")
     };
-    public string StateColor => State switch { "NotRequired" => "#75BB9F", "Unpatched" => "#A4A0AD", "LegacyModified" or "Partial" => "#C5B76B", "Error" => "#E594A1", _ => "#A4A0AD" };
+    public string StateColor => State switch { "NotRequired" => "#75BB9F", "Patched" when IsPatched => "#75BB9F", "Unpatched" => "#A4A0AD", "LegacyModified" or "Partial" => "#C5B76B", "Error" => "#E594A1", _ => "#A4A0AD" };
     public string StateBadgeBg => "#202024";
 }
 
@@ -105,15 +112,15 @@ public static class AntigravityPatcherService
     public static Task<AntigravityStatusResult> GetStatusAsync(CancellationToken ct = default, string? root = null) => ExecuteAsync("Status", "All", root, ct);
     public static async Task<AntigravityStatusResult> PatchAsync(string target = "All", CancellationToken ct = default, string? root = null)
     {
-        if (target is not ("All" or "VsCode"))
+        if (target is not ("All" or "VsCode" or "LanguageServer" or "Agy"))
         {
             var denied = await GetStatusAsync(ct, root).ConfigureAwait(false);
             denied.Succeeded = false;
-            denied.Summary = "Изменение Language Server, IDE и CLI отключено: сигнатуры затрагивают серверную eligibility или внутренние проверки. Выполнена диагностика без записи.";
+            denied.Summary = "Изменение IDE main.js отключено: используйте Language Server, CLI agy или расширение VS Code.";
             return denied;
         }
         var status = await GetStatusAsync(ct, root).ConfigureAwait(false);
-        if (!status.VsCode.CanPatch && target == "VsCode")
+        if (!status.VsCode.CanPatch && !status.VsCode.IsPatched && target == "VsCode")
         {
             status.Succeeded = false;
             status.Summary = "Установщик Hub не совпадает с проверенной версией. NO WRITE; компоненты не изменены.";
@@ -457,13 +464,13 @@ public static class AntigravityPatcherService
             return "UNKNOWN";
         if (found.All(c => c.State == "NotRequired"))
             return "NOT_REQUIRED";
-        if (found.All(c => c.State is "NotRequired" or "PackedCompanion" || c.State == "Patched" && c.Key == "VsCode" && c.PatchRule == "hub-installer-1.11-v1"))
-            return found.Any(c => c.State == "Patched") ? "LOCAL_RULES_VERIFIED" : "NOT_REQUIRED";
+        if (found.All(c => c.State is "NotRequired" or "PackedCompanion" || c.IsPatched))
+            return found.Any(c => c.IsPatched) ? "LOCAL_RULES_VERIFIED" : "NOT_REQUIRED";
         if (found.All(c => c.State is "NotRequired" or "PackedCompanion" ||
             c.State == "Unpatched" && c.PatchRule == "eligibility-read-only-v1" ||
             c.State == "PackedUnsupported" && c.AsarInspection is not null))
             return "READ_ONLY_DIAGNOSTIC";
-        bool legacyModified = found.Any(c => c.State is "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial" || c.State == "Patched" && !(c.Key == "VsCode" && c.PatchRule == "hub-installer-1.11-v1"));
+        bool legacyModified = found.Any(c => c.State is "LegacyModified" or "Partial" or "ExternalPatch" or "ExternalPartial" || c.State == "Patched" && !c.IsPatched);
         bool ambiguous = found.Any(c => c.State is "Unknown" or "PackedUnsupported" or "Error" or "Partial" or "Unpatched");
         if (ambiguous) return legacyModified ? "PARTIAL" : "UNKNOWN";
         if (legacyModified) return "LEGACY_MODIFIED";

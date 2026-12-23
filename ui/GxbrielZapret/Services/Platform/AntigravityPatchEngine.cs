@@ -29,6 +29,10 @@ internal static class AntigravityPatchEngine
     private static readonly TimeSpan OperationLockTimeout = TimeSpan.FromSeconds(5);
     internal static Action<string>? TransactionCheckpointForTests { get; set; }
 
+    private const int PatchChunkSize = 4 * 1024 * 1024;
+    private static readonly byte[] FieldFromBytes = Encoding.ASCII.GetBytes("ineligible");
+    private static readonly byte[] FieldToBytes = Encoding.ASCII.GetBytes("inexigible");
+
     public static AntigravityPatchPlan Analyze(Stream stream, string component)
     {
         stream.Position = 0;
@@ -43,11 +47,111 @@ internal static class AntigravityPatchEngine
         if (component is not ("LanguageServer" or "Agy")) return Unknown("Неизвестный компонент.");
         using var pe = new PEReader(stream, PEStreamOptions.LeaveOpen);
         if (pe.PEHeaders.CoffHeader.Machine != Machine.Amd64) return Unknown("Проверка встроенных схем ограничена x64; архитектура неизвестна для этого анализатора.");
-        if (InspectAlternativePatch(stream) is { } alternative) return alternative;
-        bool cli = component == "Agy";
-        var region = AntigravityRegionSchema.Analyze(stream, pe.PEHeaders);
-        var codeAssist = cli ? AntigravityCodeAssistSchema.Analyze(stream, pe.PEHeaders) : null;
-        return AnalyzeNativeSchemas(component, region, codeAssist);
+        if (pe.PEHeaders.CorHeader is not null) return Unknown("Компонент является .NET-сборкой; ожидается нативный бинарник Antigravity.");
+        if (InspectAlternativePatch(stream) is { } alternative && alternative.Details.Contains("прокси-строки=найдены", StringComparison.Ordinal))
+            return alternative;
+        return AnalyzeInexigible(stream);
+    }
+
+    internal static AntigravityPatchPlan AnalyzeInexigible(Stream stream)
+    {
+        long saved = stream.Position;
+        int overlap = FieldFromBytes.Length - 1;
+        byte[] buffer = new byte[PatchChunkSize + overlap];
+        int bufOffset = 0, carryFrom = 0, carryTo = 0;
+        int totalFrom = 0, totalTo = 0;
+        try
+        {
+            stream.Position = 0;
+            while (true)
+            {
+                int n = stream.Read(buffer, bufOffset, buffer.Length - bufOffset);
+                bool eof = n == 0;
+                int totalLen = bufOffset + n;
+                if (totalLen == 0 && eof) break;
+
+                int fromStart = Math.Max(0, bufOffset - carryFrom);
+                (int cFrom, int nextCarryFrom) = CountWithCarry(buffer.AsSpan(fromStart, totalLen - fromStart), FieldFromBytes, overlap, eof);
+                totalFrom += cFrom;
+                carryFrom = nextCarryFrom;
+
+                int toStart = Math.Max(0, bufOffset - carryTo);
+                (int cTo, int nextCarryTo) = CountWithCarry(buffer.AsSpan(toStart, totalLen - toStart), FieldToBytes, overlap, eof);
+                totalTo += cTo;
+                carryTo = nextCarryTo;
+
+                if (eof) break;
+                int keep = Math.Min(totalLen, Math.Max(carryFrom, carryTo));
+                if (keep > 0) Buffer.BlockCopy(buffer, totalLen - keep, buffer, 0, keep);
+                bufOffset = keep;
+            }
+
+            if (totalFrom == 0 && totalTo == 0)
+                return Unknown("Поле ineligible/inexigible не найдено в бинарнике; файл не изменён.");
+            if (totalFrom > 0 && totalTo == 0)
+                return new("Unpatched", $"Найдено {totalFrom} вхождений поля ineligible (готово к патчу inexigible).", [], RuleId: "inexigible-v1");
+            if (totalTo > 0 && totalFrom == 0)
+                return new("Patched", $"Патч inexigible применён ({totalTo} вхождений).", [], RuleId: "inexigible-v1");
+            return new("Partial", $"Частичный патч: осталось {totalFrom} ineligible, уже заменено {totalTo} inexigible.", [], RuleId: "inexigible-v1");
+        }
+        finally { stream.Position = saved; }
+    }
+
+    private static (int Count, int NextCarry) CountWithCarry(ReadOnlySpan<byte> data, ReadOnlySpan<byte> needle, int overlap, bool eof)
+    {
+        int count = 0, pos = 0;
+        while (pos <= data.Length - needle.Length)
+        {
+            int idx = data[pos..].IndexOf(needle);
+            if (idx < 0) break;
+            count++;
+            pos += idx + needle.Length;
+        }
+        if (eof) return (count, 0);
+        int carryStart = Math.Max(pos, Math.Max(0, data.Length - overlap));
+        return (count, data.Length - carryStart);
+    }
+
+    private static int StreamReplaceBytes(string sourcePath, string destinationPath, ReadOnlySpan<byte> oldBytes, ReadOnlySpan<byte> newBytes)
+    {
+        int overlap = oldBytes.Length - 1;
+        byte[] buffer = new byte[PatchChunkSize + overlap];
+        int carryLen = 0, replaced = 0;
+        using var src = File.OpenRead(sourcePath);
+        using var dst = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.WriteThrough);
+        while (true)
+        {
+            int n = src.Read(buffer, carryLen, buffer.Length - carryLen);
+            bool eof = n == 0;
+            int totalLen = carryLen + n;
+            if (totalLen == 0 && eof) break;
+
+            var data = buffer.AsSpan(0, totalLen);
+            int pos = 0;
+            while (pos <= data.Length - oldBytes.Length)
+            {
+                int idx = data[pos..].IndexOf(oldBytes);
+                if (idx < 0) break;
+                int m = pos + idx;
+                if (m > pos) dst.Write(data[pos..m]);
+                dst.Write(newBytes);
+                replaced++;
+                pos = m + oldBytes.Length;
+            }
+
+            if (eof)
+            {
+                if (pos < data.Length) dst.Write(data[pos..]);
+                break;
+            }
+
+            int carryStart = Math.Max(pos, Math.Max(0, data.Length - overlap));
+            if (carryStart > pos) dst.Write(data[pos..carryStart]);
+            carryLen = data.Length - carryStart;
+            if (carryLen > 0) Buffer.BlockCopy(buffer, carryStart, buffer, 0, carryLen);
+        }
+        dst.Flush(flushToDisk: true);
+        return replaced;
     }
 
     internal static AntigravityPatchPlan AnalyzeNativeSchemas(string component, AntigravityPatchPlan? region, AntigravityPatchPlan? codeAssist)
@@ -267,22 +371,39 @@ internal static class AntigravityPatchEngine
     internal static void Apply(string path, string component, CancellationToken ct)
     {
         path = Path.GetFullPath(path);
-        if (component != "VsCode") throw new InvalidOperationException("Изменение Language Server, IDE и CLI отключено; доступны диагностика и безопасное восстановление.");
+        if (component is not ("VsCode" or "LanguageServer" or "Agy"))
+            throw new InvalidOperationException("Изменение IDE main.js отключено; доступны диагностика и безопасное восстановление.");
         using var operationLock = AcquireOperationLock(path, ct);
         RejectLink(path);
         CleanupTransactionTemps(path);
         string originalHash = Hash(path);
         AntigravityPatchPlan plan;
         using (var source = File.OpenRead(path)) plan = Analyze(source, component);
-        if (plan.RuleId != "hub-installer-1.11-v1" || plan.State is not ("Unpatched" or "Partial") || plan.Text is null)
-            throw new InvalidOperationException("NO WRITE: файл не соответствует проверенной схеме установщика Hub.");
+        if (component == "VsCode")
+        {
+            if (plan.RuleId != "hub-installer-1.11-v1" || plan.State is not ("Unpatched" or "Partial") || plan.Text is null)
+                throw new InvalidOperationException("NO WRITE: файл не соответствует проверенной схеме установщика Hub.");
+        }
+        else
+        {
+            if (plan.RuleId != "inexigible-v1" || plan.State is not ("Unpatched" or "Partial"))
+                throw new InvalidOperationException("NO WRITE: компонент не соответствует проверенной схеме ineligible -> inexigible.");
+        }
         string temporary = path + ".gx-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             ct.ThrowIfCancellationRequested();
-            WriteBytesDurably(temporary, plan.Text);
+            if (component == "VsCode")
+            {
+                WriteBytesDurably(temporary, plan.Text!);
+            }
+            else
+            {
+                int replaced = StreamReplaceBytes(path, temporary, FieldFromBytes, FieldToBytes);
+                if (replaced == 0) throw new IOException("Не найдено вхождений поля ineligible для замены.");
+            }
             using (var check = File.OpenRead(temporary))
-                if (Analyze(check, component).State != "Patched") throw new IOException("Проверка подготовленного Hub installer файла не прошла.");
+                if (Analyze(check, component).State != "Patched") throw new IOException("Проверка подготовленного файла после патча не прошла.");
             if (Hash(path) != originalHash) throw new IOException("Установщик изменился во время операции. Запись отменена.");
             string directory = Store(path);
             Directory.CreateDirectory(directory);
