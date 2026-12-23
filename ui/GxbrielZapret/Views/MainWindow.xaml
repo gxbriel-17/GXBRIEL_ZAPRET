@@ -6,12 +6,13 @@
         xmlns:controls="clr-namespace:GxbrielZapret.Controls"
         Title="GXBRIEL_ZAPRET" Height="720" Width="1280" MinHeight="560" MinWidth="880"
         WindowStartupLocation="CenterScreen"
-        WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
+        WindowStyle="None" ResizeMode="CanResize"
         Icon="/GXBRIEL_ZAPRET;component/Assets/app.ico"
-        Background="Transparent"
+        Background="{DynamicResource CanvasBgBrush}"
         FontFamily="{StaticResource UiFont}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.BitmapScalingMode="HighQuality">
 
     <Window.Resources>
         <!-- Segmented control for Простой / Расширенный -->
@@ -49,11 +50,11 @@
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6"
-                            CornerRadius="24" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+                            CornerRadius="0" GlassFrameThickness="0,0,0,1" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
 
     <!-- ============ Outer Floating Main Shell ============ -->
-    <Border x:Name="RootBorder" Margin="0" CornerRadius="16" Background="{DynamicResource CanvasBgBrush}"
+    <Border x:Name="RootBorder" Margin="0" CornerRadius="0" Background="{DynamicResource CanvasBgBrush}"
             BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
             ClipToBounds="True" RenderOptions.ClearTypeHint="Enabled">
         <!-- ContentRoot carries the app-wide UI-scale ScaleTransform (see MainWindow.ApplyUiScale) -->
@@ -110,7 +111,7 @@
                 </Border>
 
                 <!-- Right: Help (?), Settings (⚙), Window Controls -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button Command="{Binding GoToHelpCommand}" Style="{StaticResource GhostButton}"
                             Width="30" Height="30" Padding="0" Margin="0,0,4,0" ToolTip="{loc:Loc 'Справка и документация'}">
@@ -2553,7 +2554,7 @@
 
             <Border Grid.Row="2" Background="{DynamicResource SurfaceAltBrush}"
                     BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="0,1,0,0"
-                    MinHeight="36" Padding="14,6">
+                    MinHeight="36" Padding="16,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

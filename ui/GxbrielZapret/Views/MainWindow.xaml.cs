@@ -260,7 +260,7 @@ public partial class MainWindow : Window
         bool maximized = WindowState == WindowState.Maximized;
         ApplyDwmCornerPreference(new System.Windows.Interop.WindowInteropHelper(this).Handle, round: !maximized);
         RootBorder.Margin = new Thickness(0);
-        RootBorder.CornerRadius = maximized ? new CornerRadius(0) : new CornerRadius(20);
+        RootBorder.CornerRadius = new CornerRadius(0);
         RootBorder.BorderThickness = maximized ? new Thickness(0) : new Thickness(1);
         UpdateMaxButtonGlyph();
     }
