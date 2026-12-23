@@ -2606,28 +2606,32 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left: Engine Status Dot & Text + Strategy Pill + Scope Pill -->
+                    <!-- Left: Clickable Engine Toggle Button + Strategy Pill + Scope Pill -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Dot Indicator -->
-                        <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{DynamicResource FgMutedBrush}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsTransitioning}" Value="True">
-                                            <Setter Property="Fill" Value="{DynamicResource WarnBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-
-                        <!-- Engine State Text -->
-                        <TextBlock Text="{Binding HeroButtonText}" FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource FgBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button Command="{Binding ToggleCommand}" Style="{StaticResource GhostButton}"
+                                Padding="8,3" MinHeight="24" Margin="0,0,10,0"
+                                ToolTip="{Binding HeroSubtitleText}"
+                                AutomationProperties.Name="{Binding HeroButtonText}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource FgMutedBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsTransitioning}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource WarnBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Text="{Binding HeroButtonText}" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource FgBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
 
                         <!-- Strategy Pill -->
                         <Border Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="1"
