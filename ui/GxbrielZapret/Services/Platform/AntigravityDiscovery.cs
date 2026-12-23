@@ -57,7 +57,7 @@ internal static class AntigravityDiscovery
         {
             if (string.Equals(root, desktopRoot, StringComparison.OrdinalIgnoreCase))
             {
-                Add("LanguageServer", new[] { "resources/bin/language_server.exe", "resources/app/extensions/antigravity/bin/language_server_windows_x64.exe", "bin/language_server.exe", "language_server.exe" }.Select(p => Path.Combine(root, p)));
+                Add("LanguageServer", EnumerateLanguageServerCandidates(root));
                 Add("Ide", new[] { "resources/app/out/main.js", "app/out/main.js", "out/main.js", "main.js", "resources/app.asar" }.Select(p => Path.Combine(root, p)));
                 Add("VsCode", new[] { "resources/app/extensions/agy/vscode/extension.js", "resources/app/extensions/antigravity/extension.js" }
                     .Select(p => Path.Combine(root, p)));
@@ -83,5 +83,37 @@ internal static class AntigravityDiscovery
             }
         }
         return result;
+    }
+
+    private static IEnumerable<string> EnumerateLanguageServerCandidates(string root)
+    {
+        string[] fixedCandidates =
+        [
+            "resources/bin/language_server.exe",
+            "resources/bin/language_server_windows_x64.exe",
+            "resources/app/extensions/antigravity/bin/language_server_windows_x64.exe",
+            "resources/app/extensions/agy/bin/language_server_windows_x64.exe",
+            "bin/language_server.exe",
+            "language_server.exe"
+        ];
+        foreach (string rel in fixedCandidates)
+            yield return Path.Combine(root, rel);
+
+        string[] wildcardDirs =
+        [
+            Path.Combine(root, "resources", "bin"),
+            Path.Combine(root, "resources", "app", "extensions", "antigravity", "bin"),
+            Path.Combine(root, "resources", "app", "extensions", "agy", "bin"),
+            Path.Combine(root, "bin")
+        ];
+        foreach (string dir in wildcardDirs)
+        {
+            if (!Directory.Exists(dir)) continue;
+            string[] matches;
+            try { matches = Directory.GetFiles(dir, "language_server*.exe"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            Array.Sort(matches, StringComparer.OrdinalIgnoreCase);
+            foreach (string m in matches) yield return m;
+        }
     }
 }

@@ -175,4 +175,80 @@ public sealed class AntigravityPatcherTests : IDisposable
         Assert.Equal(before, AntigravityPatchEngine.Hash(path));
         Assert.DoesNotContain(result!.Status!.Components, c => c.IsPatched);
     }
+
+    [Fact]
+    public async Task LanguageServerAndAgy_PatchInexigibleAndRestoreExactOriginal()
+    {
+        byte[] BuildPe(byte[] payload)
+        {
+            const int peHeaderOffset = 0x80;
+            const int optHeaderSize = 0xF0;
+            const int sectionTableOffset = peHeaderOffset + 4 + 20 + optHeaderSize;
+            const int rawDataOffset = 0x400;
+            int totalSize = rawDataOffset + Math.Max(0x200, payload.Length);
+            byte[] pe = new byte[totalSize];
+            pe[0] = (byte)'M'; pe[1] = (byte)'Z';
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(pe.AsSpan(0x3C), peHeaderOffset);
+            pe[peHeaderOffset] = (byte)'P'; pe[peHeaderOffset + 1] = (byte)'E';
+            int coff = peHeaderOffset + 4;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(pe.AsSpan(coff), (ushort)System.Reflection.PortableExecutable.Machine.Amd64);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(pe.AsSpan(coff + 2), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(pe.AsSpan(coff + 16), optHeaderSize);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(pe.AsSpan(coff + 18), 0x0022);
+            int opt = coff + 20;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(pe.AsSpan(opt), 0x020B);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(opt + 0x38), 0x2000);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(opt + 0x3C), rawDataOffset);
+            Encoding.ASCII.GetBytes(".rdata").CopyTo(pe, sectionTableOffset);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(sectionTableOffset + 8), (uint)payload.Length);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(sectionTableOffset + 12), 0x1000);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(sectionTableOffset + 16), (uint)(totalSize - rawDataOffset));
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(sectionTableOffset + 20), rawDataOffset);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(sectionTableOffset + 36), 0x40000040);
+            payload.CopyTo(pe, rawDataOffset);
+            return pe;
+        }
+
+        // Put one "ineligible" inside the first chunk and another spanning the 4 MiB boundary (0x400 + offset).
+        int boundaryOffset = (4 * 1024 * 1024) - 0x400 - 4;
+        byte[] payload = new byte[boundaryOffset + 64];
+        Encoding.ASCII.GetBytes("ineligible").CopyTo(payload, 10);
+        Encoding.ASCII.GetBytes("ineligible").CopyTo(payload, boundaryOffset);
+
+        string lsPath = Path.Combine(_root, "resources", "app", "extensions", "antigravity", "bin", "language_server_windows_x64.exe");
+        string agyPath = Path.Combine(_root, "agy.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(lsPath)!);
+        File.WriteAllBytes(lsPath, BuildPe(payload));
+        File.WriteAllBytes(agyPath, BuildPe(Encoding.ASCII.GetBytes("AuthResult.ineligible")));
+        string lsOrigHash = AntigravityPatchEngine.Hash(lsPath);
+        string agyOrigHash = AntigravityPatchEngine.Hash(agyPath);
+
+        var status = await AntigravityPatcherService.GetStatusAsync(root: _root);
+        Assert.Equal("Unpatched", status.LanguageServer.State);
+        Assert.Equal("inexigible-v1", status.LanguageServer.PatchRule);
+        Assert.True(status.LanguageServer.CanPatch);
+        Assert.True(status.Agy.CanPatch);
+
+        var patched = await AntigravityPatcherService.PatchAsync("All", root: _root);
+        Assert.True(patched.Succeeded, patched.Summary);
+        Assert.Equal(2, patched.ChangedCount);
+        Assert.True(patched.LanguageServer.IsPatched);
+        Assert.True(patched.Agy.IsPatched);
+        Assert.True(patched.LanguageServer.CanRestore);
+
+        string lsText = Encoding.Latin1.GetString(File.ReadAllBytes(lsPath));
+        Assert.DoesNotContain("ineligible", lsText, StringComparison.Ordinal);
+        Assert.Contains("inexigible", lsText, StringComparison.Ordinal);
+
+        // Re-patching should be idempotent.
+        var repatched = await AntigravityPatcherService.PatchAsync("All", root: _root);
+        Assert.True(repatched.Succeeded, repatched.Summary);
+        Assert.Equal(0, repatched.ChangedCount);
+
+        var restored = await AntigravityPatcherService.RestoreAsync("All", root: _root);
+        Assert.True(restored.Succeeded, restored.Summary);
+        Assert.Equal(2, restored.ChangedCount);
+        Assert.Equal(lsOrigHash, AntigravityPatchEngine.Hash(lsPath));
+        Assert.Equal(agyOrigHash, AntigravityPatchEngine.Hash(agyPath));
+    }
 }
